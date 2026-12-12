@@ -9,7 +9,9 @@ import {
   emptyGamePoints,
   type FinishedGame,
   FORM_SIZE,
+  GAME_PAGE_SIZE,
   gameMetrics,
+  gamePage,
   LAST_SESSION_POSITION,
   MIN_RATE_GAMES,
   mean,
@@ -21,7 +23,7 @@ import {
 } from "./game-metrics.ts";
 
 type GameMetrics = ReturnType<typeof gameMetrics>;
-type Best = { gameId: string; points: number };
+type Best = { gameId: string; competitionId: string; points: number };
 
 function rate(count: number, total: number, games: number) {
   return games >= MIN_RATE_GAMES && total > 0 ? count / total : null;
@@ -72,7 +74,9 @@ export function headToHead(
       (a, b) =>
         a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
     )
-    .map(gameMetrics);
+    .map((game, index) =>
+      gameMetrics(game, index >= games.length - GAME_PAGE_SIZE),
+    );
   const record = totals();
   const longestStreak = { v: 0, o: 0 };
   let lastWinner: Side | null = null;
@@ -87,7 +91,7 @@ export function headToHead(
   const intervals: number[] = [];
 
   for (const game of ordered) {
-    const { winner, id, winnerDeficit } = game;
+    const { winner, id, competitionId, winnerDeficit } = game;
     addResult(record, game);
     streakLength = lastWinner === winner ? streakLength + 1 : 1;
     lastWinner = winner;
@@ -98,14 +102,18 @@ export function headToHead(
       gamePoints[side].converted += game.gamePoints[side].converted;
       gamePoints[side].saved += game.gamePoints[side].saved;
       if (game.longestRun[side] > (longestRuns[side]?.points ?? 0)) {
-        longestRuns[side] = { gameId: id, points: game.longestRun[side] };
+        longestRuns[side] = {
+          gameId: id,
+          competitionId,
+          points: game.longestRun[side],
+        };
       }
     }
     if (winnerDeficit >= COMEBACK_DEFICIT) {
       const comeback = comebacks[winner];
       comeback.count++;
       if (winnerDeficit > (comeback.biggest?.points ?? 0)) {
-        comeback.biggest = { gameId: id, points: winnerDeficit };
+        comeback.biggest = { gameId: id, competitionId, points: winnerDeficit };
       }
     }
     for (const interval of game.intervals) intervals.push(interval);
@@ -150,14 +158,6 @@ export function headToHead(
       medianIntervalMs: median(intervals),
       sessions: sessionMetrics(ordered),
     },
-    games: newest.map(
-      ({
-        start: _start,
-        end: _end,
-        intervals: _intervals,
-        gamePoints: _gamePoints,
-        ...game
-      }) => game,
-    ),
+    ...gamePage(newest),
   };
 }

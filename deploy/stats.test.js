@@ -97,12 +97,15 @@ test("score progression finds lead changes, the final lead, runs, comeback and s
   const aggregate = headToHead([fixture, opposite]);
   assert.deepEqual(aggregate.decisive.deuceWins, { v: 1, o: 0 });
   assert.deepEqual(aggregate.comebacks, {
-    v: { count: 1, biggest: { gameId: "comeback", points: 4 } },
+    v: {
+      count: 1,
+      biggest: { gameId: "comeback", competitionId: "competition", points: 4 },
+    },
     o: { count: 0, biggest: null },
   });
   assert.deepEqual(aggregate.longestRuns, {
-    v: { gameId: "comeback", points: 9 },
-    o: { gameId: "opposite", points: 11 },
+    v: { gameId: "comeback", competitionId: "competition", points: 9 },
+    o: { gameId: "opposite", competitionId: "competition", points: 11 },
   });
 });
 
@@ -136,6 +139,12 @@ test("result totals, win streaks and form are ordered, with rates available from
     all.form.map(({ gameId }) => gameId),
     ["11", "10", "9", "8", "7", "6", "5", "4", "3", "2"],
   );
+  assert.deepEqual(
+    all.games.map(({ id }) => id),
+    all.form.map(({ gameId }) => gameId),
+  );
+  assert.equal(all.nextGameCursor, "2");
+  assert.equal(headToHead(games.slice(0, 10)).nextGameCursor, null);
   assert.deepEqual(all.tempo.sessions[3], {
     position: 4,
     games: 9,
@@ -145,6 +154,7 @@ test("result totals, win streaks and form are ordered, with rates available from
   });
   const empty = headToHead([]);
   assert.deepEqual(empty.games, []);
+  assert.equal(empty.nextGameCursor, null);
   assert.deepEqual(empty.trends, { weeks: [], months: [] });
   assert.deepEqual(empty.calendar, { weekdays: [], hours: [] });
   assert.equal(empty.record.currentStreak, null);

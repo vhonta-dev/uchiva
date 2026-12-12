@@ -6,7 +6,7 @@ Players can review individual games today. A head-to-head view lets them see how
 
 ## What Changes
 
-- Add a private, responsive Stats page with an opponent picker, results and trends, decisive moments, runs and comebacks, tempo and session statistics, local calendar patterns, and per-game score progression.
+- Add a private, responsive Stats page with an opponent picker, results and trends, decisive moments, runs and comebacks, tempo and session statistics, local calendar patterns, and a paginated game list with score progression.
 - Show score progression beside the rally list on the finished web scoreboard.
 - Compute analytics from existing finished games and effective rally history. Keep scoring and persistence inputs as they are.
 

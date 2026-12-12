@@ -1240,6 +1240,8 @@ test("NestJS player and competition API persists and authorizes requests through
       };
       const stats = (opponent, zone = "America/Los_Angeles") =>
         `stats/head-to-head?${new URLSearchParams({ opponentId: opponent.id, timeZone: zone })}`;
+      const older = (opponent, before) =>
+        `stats/head-to-head/games?${new URLSearchParams({ opponentId: opponent.id, before })}`;
       async function read(path, email) {
         const response = await fetchPrivateSite(
           new Request(`${origin}/api/${path}`),
@@ -1254,6 +1256,11 @@ test("NestJS player and competition API persists and authorizes requests through
 
       const readsBeforeUnauthenticated = d1Reads;
       await request(stats(alex), {
+        status: 401,
+        code: "AUTHENTICATION_REQUIRED",
+      });
+      assert.equal(d1Reads, readsBeforeUnauthenticated);
+      await request(older(alex, reverse.id), {
         status: 401,
         code: "AUTHENTICATION_REQUIRED",
       });
@@ -1284,6 +1291,7 @@ test("NestJS player and competition API persists and authorizes requests through
       assert.equal(empty.excludedGames, 0);
       assert.equal(empty.record.games, 0);
       assert.deepEqual(empty.games, []);
+      assert.equal(empty.nextGameCursor, null);
       assert.deepEqual(empty.record.pointShare, { v: null, o: null });
       assert.equal(JSON.stringify(empty).includes(lee.id), false);
 
@@ -1309,7 +1317,11 @@ test("NestJS player and competition API persists and authorizes requests through
       ]);
       assert.deepEqual(data.comebacks.v, {
         count: 1,
-        biggest: { gameId: comeback.id, points: 4 },
+        biggest: {
+          gameId: comeback.id,
+          competitionId: comeback.competitionId,
+          points: 4,
+        },
       });
       assert.deepEqual(data.decisive, {
         deuceWins: { v: 1, o: 0 },
@@ -1352,15 +1364,18 @@ test("NestJS player and competition API persists and authorizes requests through
         { id: session, playerId: player.id, expiresAt },
         now,
       );
-      const browserResponse = await fetchPrivateSite(
-        new Request(`${sessionOrigin}/api/${stats(alex)}`, {
-          headers: { Cookie: `__Host-ping-pong-access=${token}` },
-        }),
-        { ...env, APPLICATION_SESSION_ORIGIN: sessionOrigin },
-        {},
-      );
-      assert.equal(browserResponse.status, 200);
-      const all = await browserResponse.json();
+      async function browserRead(path) {
+        const response = await fetchPrivateSite(
+          new Request(`${sessionOrigin}/api/${path}`, {
+            headers: { Cookie: `__Host-ping-pong-access=${token}` },
+          }),
+          { ...env, APPLICATION_SESSION_ORIGIN: sessionOrigin },
+          {},
+        );
+        assert.equal(response.status, 200);
+        return response.json();
+      }
+      const all = await browserRead(stats(alex));
       assert.equal(all.record.games, 5);
       assert.deepEqual(all.record.pointShare, { v: 35 / 68, o: 33 / 68 });
       assert.equal(
@@ -1369,6 +1384,54 @@ test("NestJS player and competition API persists and authorizes requests through
         ).length,
         3,
       );
+
+      const recentIds = await fixture.addPaginationGames();
+      const orderedIds = [...recentIds, ...all.games.map(({ id }) => id)];
+      const firstPage = await browserRead(stats(alex));
+      assert.equal(firstPage.record.games, 22);
+      assert.equal(firstPage.excludedGames, 2);
+      assert.deepEqual(firstPage.record.wins, { v: 12, o: 10 });
+      assert.deepEqual(
+        firstPage.games.map(({ id }) => id),
+        orderedIds.slice(0, 10),
+      );
+      assert.equal(firstPage.nextGameCursor, orderedIds[9]);
+      assert.deepEqual(firstPage.comebacks.v.biggest, data.comebacks.v.biggest);
+      const beforeOlder = d1Reads;
+      const secondPage = await read(
+        older(alex, firstPage.nextGameCursor),
+        maya.email,
+      );
+      assert.equal(d1Reads - beforeOlder, 2);
+      assert.deepEqual(
+        secondPage.games.map(({ id }) => id),
+        orderedIds.slice(10, 20),
+      );
+      assert.deepEqual(
+        secondPage.games.find(({ id }) => id === comeback.id),
+        corrected,
+      );
+      assert.equal(secondPage.nextGameCursor, orderedIds[19]);
+      const lastPage = await browserRead(
+        older(alex, secondPage.nextGameCursor),
+      );
+      assert.deepEqual(
+        lastPage.games.map(({ id }) => id),
+        orderedIds.slice(20),
+      );
+      assert.equal(lastPage.nextGameCursor, null);
+
+      for (const [opponent, before] of [
+        [alex, fixture.otherOpponent.id],
+        [alex, fixture.live.id],
+        [lee, firstPage.nextGameCursor],
+      ]) {
+        assert.deepEqual(await read(older(opponent, before), maya.email), {
+          games: [],
+          nextGameCursor: null,
+        });
+      }
+      await request(older(alex, "invalid"), { email: maya.email, status: 400 });
     },
   );
 });

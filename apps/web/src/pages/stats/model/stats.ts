@@ -7,7 +7,7 @@ export type Totals = {
   points: Pair<number>;
 };
 export type Trend = Totals & { period: string };
-export type Best = { gameId: string; points: number };
+export type Best = { gameId: string; competitionId: string; points: number };
 export type Bucket = { bucket: number; games: number; winShare: number };
 type GamePoints = {
   opportunities: number;
@@ -46,7 +46,11 @@ export type StatsGame = {
   medianIntervalMs: number | null;
   meanIntervalMs: number | null;
 };
-export type HeadToHead = {
+export type GamePage = {
+  games: StatsGame[];
+  nextGameCursor: string | null;
+};
+export type HeadToHead = GamePage & {
   timeZone: string;
   excludedGames: number;
   record: Totals & {
@@ -65,5 +69,4 @@ export type HeadToHead = {
     meanIntervalMs: number | null;
     sessions: Session[];
   };
-  games: StatsGame[];
 };

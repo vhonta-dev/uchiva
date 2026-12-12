@@ -12,7 +12,9 @@ The active Wear voice and live scoreboard change concerns scoring interactions, 
 
 In `apps/backend`, the stats controller forwards the verified application identity to the stats service. The service calls `PlayersService.require` to resolve the registered viewer, then passes the player ID to the stats DAO. Each analytics read uses one Kysely statement through the private Worker D1 gateway. The opponent list joins only opponents from finished games. The detail read selects both player orders of the exact pair and joins correction commands and their original effects only for finished games. Missing authentication and registration use existing API errors. Unshared opponent IDs return empty analytics without disclosing the player's profile. Read failures use the usual API error and retry UI.
 
-The data contract adds `GET /api/stats/opponents` for opponent IDs and display names and `GET /api/stats/head-to-head?opponentId=<uuid>&timeZone=<IANA>` for pair aggregates and progression. The latter includes the resolved time zone and returns null for rates or timings without sufficient observations. A pair with unfinished games receives the excluded count even when there are zero finished games.
+The data contract adds `GET /api/stats/opponents` for opponent IDs and display names and `GET /api/stats/head-to-head?opponentId=<uuid>&timeZone=<IANA>` for pair aggregates and the first game page. The latter includes the resolved time zone and returns null for rates or timings without sufficient observations. A pair with unfinished games receives the excluded count even when there are zero finished games.
+
+Each game page includes up to ten entries with progression and a nullable `nextGameCursor`. Games are ordered by creation time and game ID, both descending. The web app passes a returned cursor to `GET /api/stats/head-to-head/games?opponentId=<uuid>&before=<uuid>` to fetch older games. The DAO resolves the cursor within the finished games of the authorized pair and limits the game selection before joining command history. A cursor outside the pair's finished games yields an empty page. The first read aggregates the full finished history, and overall run and comeback references include the competition ID so their links work from any page.
 
 ### Replay by event sequence and aggregate with explicit time rules
 
@@ -24,12 +26,12 @@ Ignore ties when counting transfers of a lead. The first point in the eventual w
 
 ### Use the existing web routes and theme
 
-In `apps/web`, add a viewer-scoped Stats slice and route accessible by desktop sidebar and mobile menu. Use the browser zone, abortable TanStack Query requests, semantic tables, and Uchiha-themed SVG charts with text alternatives. The existing finished scoreboard can render the same progression chart from its already-authorized rally list, with no second read. The Worker application-session allowlist and NestJS shell handler include the new web route.
+In `apps/web`, add a viewer-scoped Stats slice and route accessible by desktop sidebar and mobile menu. Use the browser zone, abortable TanStack Query requests, semantic tables, and Uchiha-themed SVG charts with text alternatives. The Games section tracks page cursors for Previous and Next, resets to the first page when the opponent changes, and handles page loading and retries in the section. The existing finished scoreboard can render the same progression chart from its already-authorized rally list, with no second read. The Worker application-session allowlist and NestJS shell handler include the new web route.
 
 ## Risks / Trade-offs
 
 - Session and interval calculations use server arrival times. Label the timing limitation in the web view.
-- Histories grow with played games. Limit the read to the exact pair and avoid per-game reads. Keep progression compact and render charts only when opened.
+- The aggregate read grows with the pair's finished history. Returning a bounded game page limits progression payloads, and paging through older games reads only their histories. Render charts only when opened.
 
 ## Migration Plan
 

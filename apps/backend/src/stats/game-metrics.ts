@@ -7,6 +7,7 @@ export const SESSION_GAP = 3 * 60 * 60 * 1000;
 export const MIN_RATE_GAMES = 5;
 export const MIN_CALENDAR_GAMES = 3;
 export const FORM_SIZE = 10;
+export const GAME_PAGE_SIZE = 10;
 export const LAST_SESSION_POSITION = 4;
 
 export type Side = "v" | "o";
@@ -69,17 +70,22 @@ export const emptyGamePoints = (): GamePoints => ({
   saved: 0,
 });
 
-export function gameMetrics({
-  rallies,
-  winner,
-  target,
-  ...game
-}: FinishedGame) {
+export function gameMetrics(
+  { rallies, winner, target, ...game }: FinishedGame,
+  includeProgression = true,
+) {
   const points = { v: 0, o: 0 };
   const biggestLead = { v: 0, o: 0 };
   const longestRun = { v: 0, o: 0 };
   const gamePoints = { v: emptyGamePoints(), o: emptyGamePoints() };
   const intervals: number[] = [];
+  const progression: {
+    index: number;
+    vScore: number;
+    oScore: number;
+    diff: number;
+    at: string;
+  }[] = [];
   const start = rallies[0] ? Date.parse(rallies[0].at) : null;
   let previousTime = start;
   let leadChanges = 0;
@@ -89,7 +95,7 @@ export function gameMetrics({
   let previousSide: Side | null = null;
   let deuce = false;
 
-  const progression = rallies.map(({ side, at }, offset) => {
+  for (const [offset, { side, at }] of rallies.entries()) {
     const index = offset + 1;
     const rival = other(side);
     if (points[side] >= target - 1 && points[side] > points[rival]) {
@@ -123,8 +129,10 @@ export function gameMetrics({
       if (interval > 0 && interval <= BREAK_GAP) intervals.push(interval);
     }
     previousTime = time;
-    return { index, vScore: points.v, oScore: points.o, diff, at };
-  });
+    if (includeProgression) {
+      progression.push({ index, vScore: points.v, oScore: points.o, diff, at });
+    }
+  }
 
   return {
     ...game,
@@ -146,5 +154,24 @@ export function gameMetrics({
       start === null || previousTime === null ? null : previousTime - start,
     medianIntervalMs: median(intervals),
     meanIntervalMs: mean(intervals),
+  };
+}
+
+export function gamePage(newest: readonly ReturnType<typeof gameMetrics>[]) {
+  const games = newest
+    .slice(0, GAME_PAGE_SIZE)
+    .map(
+      ({
+        start: _start,
+        end: _end,
+        intervals: _intervals,
+        gamePoints: _gamePoints,
+        ...game
+      }) => game,
+    );
+  return {
+    games,
+    nextGameCursor:
+      newest.length > GAME_PAGE_SIZE ? (games.at(-1)?.id ?? null) : null,
   };
 }

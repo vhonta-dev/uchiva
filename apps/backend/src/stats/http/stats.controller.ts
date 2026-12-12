@@ -27,4 +27,14 @@ export class StatsController {
   ) {
     return this.stats.headToHead(identity, opponentId, timeZone);
   }
+
+  @Get("head-to-head/games")
+  olderGames(
+    @Headers(identityHeader) identity: string | undefined,
+    @Query("opponentId", new ParseUUIDPipe({ version: "4" }))
+    opponentId: string,
+    @Query("before", new ParseUUIDPipe({ version: "4" })) before: string,
+  ) {
+    return this.stats.olderGames(identity, opponentId, before);
+  }
 }

@@ -69,7 +69,7 @@ export function applicationRouteAllowed(path, method) {
   }
   if (
     method === "GET" &&
-    /^\/api\/stats\/(?:opponents|head-to-head)\/?$/.test(path)
+    /^\/api\/stats\/(?:opponents|head-to-head(?:\/games)?)\/?$/.test(path)
   ) {
     return "protected";
   }

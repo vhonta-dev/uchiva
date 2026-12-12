@@ -1,8 +1,14 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { PlayersService } from "../players/players.service.ts";
-import { effectiveRallies, type FinishedGame } from "./game-metrics.ts";
+import {
+  effectiveRallies,
+  type FinishedGame,
+  GAME_PAGE_SIZE,
+  gameMetrics,
+  gamePage,
+} from "./game-metrics.ts";
 import { headToHead } from "./head-to-head.ts";
-import { StatsDao } from "./persistence/stats.dao.ts";
+import { type PairHistoryRow, StatsDao } from "./persistence/stats.dao.ts";
 
 @Injectable()
 export class StatsService {
@@ -30,6 +36,34 @@ export class StatsService {
     const { id: viewerId } = await this.players.require(identity);
     const opponent = opponentId.toLowerCase();
     const rows = await this.dao.pairHistory(viewerId, opponent);
+    const { games, excludedGames } = this.replayPair(rows, viewerId, opponent);
+    return { ...headToHead(games, timeZone), excludedGames };
+  }
+
+  async olderGames(
+    identity: string | undefined,
+    opponentId: string,
+    before: string,
+  ) {
+    const { id: viewerId } = await this.players.require(identity);
+    const opponent = opponentId.toLowerCase();
+    const rows = await this.dao.olderFinishedGames(
+      viewerId,
+      opponent,
+      before.toLowerCase(),
+      GAME_PAGE_SIZE + 1,
+    );
+    const { games } = this.replayPair(rows, viewerId, opponent);
+    return gamePage(
+      games.map((game, index) => gameMetrics(game, index < GAME_PAGE_SIZE)),
+    );
+  }
+
+  private replayPair(
+    rows: PairHistoryRow[],
+    viewerId: string,
+    opponent: string,
+  ) {
     const groups = Map.groupBy(rows, (row) => row.game_id);
     const games: FinishedGame[] = [];
     let excludedGames = 0;
@@ -64,6 +98,6 @@ export class StatsService {
         rallies: effectiveRallies(commands, viewerId, opponent),
       });
     }
-    return { ...headToHead(games, timeZone), excludedGames };
+    return { games, excludedGames };
   }
 }

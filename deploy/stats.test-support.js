@@ -133,6 +133,16 @@ export async function createAnalyticsFixture(request, database) {
     return earlier.id;
   }
 
+  async function addPaginationGames() {
+    const ids = [];
+    for (let index = 0; index < 17; index++) {
+      const match = await shutout(maya, alex, index % 2 === 0 ? maya : alex);
+      await setCreated(match, "2026-01-06T00:15:00.000Z").run();
+      ids.push(match.id);
+    }
+    return ids.toSorted().toReversed();
+  }
+
   const abandoned = await create(maya, alex);
   await request(`${base}/${abandoned.id}/abandon`, {
     email: maya.email,
@@ -165,8 +175,10 @@ export async function createAnalyticsFixture(request, database) {
     lee,
     comeback,
     reverse,
+    otherOpponent,
     live,
     lastPointAt,
     addMoreGames,
+    addPaginationGames,
   };
 }

@@ -94,12 +94,11 @@ function RecordPanel({
   );
 }
 
-function bestGame(data: HeadToHead, best: Best | null) {
-  const game = best && data.games.find(({ id }) => id === best.gameId);
-  return game ? (
+function bestGame(best: Best | null) {
+  return best ? (
     <Link
       className="underline"
-      to={competitionGameHref(game.competitionId, game.id)}
+      to={competitionGameHref(best.competitionId, best.gameId)}
     >
       {best.points} points
     </Link>
@@ -163,9 +162,7 @@ function DecisiveAndRuns({
           rows={[
             {
               label: "Longest rally run",
-              cells: sides.map((side) =>
-                bestGame(data, data.longestRuns[side]),
-              ),
+              cells: sides.map((side) => bestGame(data.longestRuns[side])),
             },
             {
               label: "Comeback wins",
@@ -174,7 +171,7 @@ function DecisiveAndRuns({
             {
               label: "Biggest comeback deficit",
               cells: sides.map((side) =>
-                bestGame(data, data.comebacks[side].biggest),
+                bestGame(data.comebacks[side].biggest),
               ),
             },
           ]}
@@ -317,7 +314,13 @@ function PairStats({
               />
             </div>
           </section>
-          <GameList games={data.games} names={names} timeZone={data.timeZone} />
+          <GameList
+            viewerId={viewer.id}
+            opponentId={opponent.id}
+            firstPage={data}
+            names={names}
+            timeZone={data.timeZone}
+          />
         </>
       )}
     </>

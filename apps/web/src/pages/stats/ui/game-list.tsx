@@ -1,7 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { competitionGameHref, ScoreProgression } from "@/entities/competition";
-import type { Pair, StatsGame } from "../model/stats";
+import { Loading, RequestError } from "@/shared/ui/request-state";
+import { olderGamesQuery } from "../api/stats.queries";
+import type { GamePage, Pair, StatsGame } from "../model/stats";
 import { elapsed } from "./format";
 import { MetricTable } from "./metric-table";
 
@@ -110,14 +113,23 @@ function GameDetails({
 }
 
 export function GameList({
-  games,
+  viewerId,
+  opponentId,
+  firstPage,
   names,
   timeZone,
 }: {
-  games: StatsGame[];
+  viewerId: string;
+  opponentId: string;
+  firstPage: GamePage;
   names: Pair<string>;
   timeZone: string;
 }) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors.at(-1);
+  const query = useQuery(olderGamesQuery(viewerId, opponentId, before));
+  const page = before ? query.data : firstPage;
+  const next = page?.nextGameCursor;
   const date = new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
     timeZone,
@@ -127,10 +139,53 @@ export function GameList({
     timeZone,
   });
   return (
-    <section className="panel space-y-3">
-      <h2 className="text-lg font-semibold">Games</h2>
+    <section className="panel space-y-3" aria-labelledby="stats-games-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="stats-games-heading" className="text-lg font-semibold">
+          Games
+        </h2>
+        {(before || next) && (
+          <nav
+            aria-label="Game pages"
+            className="flex items-center gap-2 text-sm sm:gap-3"
+          >
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border bg-card px-3 font-medium hover:bg-secondary focus-visible:outline-2 aria-disabled:opacity-50"
+              aria-disabled={!before}
+              onClick={() => {
+                if (before) setCursors(cursors.slice(0, -1));
+              }}
+            >
+              Previous
+            </button>
+            <span role="status" className="whitespace-nowrap tabular-nums">
+              Page {cursors.length + 1}
+            </span>
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border bg-card px-3 font-medium hover:bg-secondary focus-visible:outline-2 aria-disabled:opacity-50"
+              aria-disabled={!next}
+              onClick={() => {
+                if (next) setCursors([...cursors, next]);
+              }}
+            >
+              Next
+            </button>
+          </nav>
+        )}
+      </div>
+      {before && query.isPending && <Loading>Loading games…</Loading>}
+      {before && query.isError && (
+        <RequestError error={query.error} retry={() => void query.refetch()} />
+      )}
+      {page?.games.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No finished games on this page.
+        </p>
+      )}
       <div className="space-y-2">
-        {games.map((game) => (
+        {page?.games.map((game) => (
           <GameDetails
             key={game.id}
             game={game}

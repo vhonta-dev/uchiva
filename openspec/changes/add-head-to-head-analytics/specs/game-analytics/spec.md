@@ -33,6 +33,17 @@ Each finished game's progression SHALL expose its ordered rally scores, score di
 - **THEN** progression omits an undone award and includes a redone award at its original time
 - **AND** the aggregates use the resulting effective rally sequence
 
+### Requirement: Paginate the head-to-head game list
+
+The Stats game list SHALL show at most ten finished games per page, ordered by creation time newest first with game ID descending to break ties. The web app SHALL open on the first page for each selected opponent and allow navigation to older pages and back when available. Pair aggregates and references to game records SHALL cover the full finished history on every page.
+
+#### Scenario: Browse older finished games
+
+- **WHEN** a pair has more than ten finished games
+- **THEN** the first page shows the ten newest games
+- **AND** the player can go to the next page, open an older game's progression, and return to the newest games
+- **AND** the pair's totals and overall run and comeback references are available throughout
+
 ### Requirement: Show runs and comebacks
 
 Analytics SHALL show each player's longest run of consecutive rally wins within each game and overall, with a game reference for the overall run. It SHALL show each winner's maximum deficit, count wins from a deficit of four or more as comebacks, and identify the biggest qualifying comeback and its game for each player.
