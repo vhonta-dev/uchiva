@@ -1,3 +1,4 @@
+import { from, op } from "arquero";
 import { MIN_CALENDAR_GAMES, type Pair, type Side } from "./game-metrics.ts";
 
 export function analyticsTimeZone(value: string | undefined) {
@@ -53,22 +54,7 @@ export function calendarMetrics(
     hour: "2-digit",
     hourCycle: "h23",
   });
-  const weeks = new Map<string, ReturnType<typeof totals>>();
-  const months = new Map<string, ReturnType<typeof totals>>();
-  const weekdays = new Map<number, ReturnType<typeof totals>>();
-  const hours = new Map<number, ReturnType<typeof totals>>();
-
-  function accumulate<Key>(
-    buckets: Map<Key, ReturnType<typeof totals>>,
-    key: Key,
-    game: GameResult,
-  ) {
-    const bucket = buckets.get(key) ?? totals();
-    addResult(bucket, game);
-    buckets.set(key, bucket);
-  }
-
-  for (const game of games) {
+  const rows = games.map((game) => {
     const parts = Object.fromEntries(
       formatter
         .formatToParts(new Date(game.createdAt))
@@ -78,34 +64,69 @@ export function calendarMetrics(
     const month = Number(parts.month);
     const day = Number(parts.day);
     // Construct a date from local calendar fields so DST cannot shift the ISO week.
-    const weekday =
-      ((new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7) + 1;
-    accumulate(weeks, isoWeek(year, month, day), game);
-    accumulate(months, `${parts.year}-${parts.month}`, game);
-    accumulate(weekdays, weekday, game);
-    accumulate(hours, Number(parts.hour), game);
+    return {
+      week: isoWeek(year, month, day),
+      month: `${parts.year}-${parts.month}`,
+      weekday:
+        ((new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7) + 1,
+      hour: Number(parts.hour),
+      viewerWon: Number(game.winner === "v"),
+      viewerPoints: game.points.v,
+      opponentPoints: game.points.o,
+    };
+  });
+  const table = from(rows, [
+    "week",
+    "month",
+    "weekday",
+    "hour",
+    "viewerWon",
+    "viewerPoints",
+    "opponentPoints",
+  ]);
+
+  function summarize<Key extends "week" | "month" | "weekday" | "hour">(
+    key: Key,
+  ) {
+    type Bucket = Pick<(typeof rows)[number], Key> & {
+      games: number;
+      viewerWins: number;
+      viewerPoints: number;
+      opponentPoints: number;
+    };
+    return table
+      .groupby(key)
+      .rollup({
+        games: op.count(),
+        viewerWins: op.sum("viewerWon"),
+        viewerPoints: op.sum("viewerPoints"),
+        opponentPoints: op.sum("opponentPoints"),
+      })
+      .orderby(key)
+      .objects() as Bucket[];
   }
 
-  function trends(buckets: typeof weeks) {
-    return Array.from(buckets, ([period, result]) => ({
-      period,
-      ...result,
-    })).sort((a, b) => a.period.localeCompare(b.period));
+  function trends(key: "week" | "month") {
+    return summarize(key).map((bucket) => ({
+      period: bucket[key],
+      games: bucket.games,
+      wins: { v: bucket.viewerWins, o: bucket.games - bucket.viewerWins },
+      points: { v: bucket.viewerPoints, o: bucket.opponentPoints },
+    }));
   }
 
-  function calendar(buckets: typeof hours) {
-    return Array.from(buckets)
-      .filter(([, result]) => result.games >= MIN_CALENDAR_GAMES)
-      .map(([bucket, result]) => ({
-        bucket,
-        games: result.games,
-        winShare: result.wins.v / result.games,
-      }))
-      .sort((a, b) => a.bucket - b.bucket);
+  function calendar(key: "weekday" | "hour") {
+    return summarize(key)
+      .filter((bucket) => bucket.games >= MIN_CALENDAR_GAMES)
+      .map((bucket) => ({
+        bucket: bucket[key],
+        games: bucket.games,
+        winShare: bucket.viewerWins / bucket.games,
+      }));
   }
 
   return {
-    trends: { weeks: trends(weeks), months: trends(months) },
-    calendar: { weekdays: calendar(weekdays), hours: calendar(hours) },
+    trends: { weeks: trends("week"), months: trends("month") },
+    calendar: { weekdays: calendar("weekday"), hours: calendar("hour") },
   };
 }

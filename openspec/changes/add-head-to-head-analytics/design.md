@@ -18,6 +18,8 @@ The data contract adds `GET /api/stats/opponents` for opponent IDs and display n
 
 Share the existing correction replay and project timestamped rallies from original point effects. Calculate all statistics from ordered effective rallies. Sort results by game creation time and game ID. Use creation time for local calendar, ISO week, and calendar month. For sessions, order by the first effective point and compare it with the previous game's last point. Ignore equal or backward adjacent point times for interval metrics and omit intervals above three minutes. A gap of exactly three hours still belongs to the same session.
 
+Derive the local calendar fields with `Intl.DateTimeFormat`, then use Arquero to group and aggregate game counts, wins, and points by ISO week, month, weekday, and hour in memory.
+
 Ignore ties when counting transfers of a lead. The first point in the eventual winner's uninterrupted final lead is the turning point. Use the earliest game when equally large runs or deficits share an overall record. Apply the five-game threshold to overall rates and to the game count in each session position. Calendar buckets use their own three-game threshold. A zero denominator yields an unavailable rate.
 
 ### Use the existing web routes and theme

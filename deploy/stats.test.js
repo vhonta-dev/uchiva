@@ -145,6 +145,8 @@ test("result totals, win streaks and form are ordered, with rates available from
   });
   const empty = headToHead([]);
   assert.deepEqual(empty.games, []);
+  assert.deepEqual(empty.trends, { weeks: [], months: [] });
+  assert.deepEqual(empty.calendar, { weekdays: [], hours: [] });
   assert.equal(empty.record.currentStreak, null);
   assert.equal(empty.tempo.medianIntervalMs, null);
 });
