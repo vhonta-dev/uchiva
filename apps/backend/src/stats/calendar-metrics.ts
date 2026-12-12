@@ -1,5 +1,6 @@
-import { from, op } from "arquero";
+import { type ColumnTable, from } from "arquero";
 import { MIN_CALENDAR_GAMES, type Pair, type Side } from "./game-metrics.ts";
+import { type ResultTotals, resultRollups } from "./metric-tables.ts";
 
 export function analyticsTimeZone(value: string | undefined) {
   if (typeof value !== "string" || !value || /^[+-]/.test(value)) return "UTC";
@@ -26,21 +27,7 @@ function isoWeek(year: number, month: number, day: number) {
   return `${weekYear}-W${String(week).padStart(2, "0")}`;
 }
 
-export function totals() {
-  return { games: 0, wins: { v: 0, o: 0 }, points: { v: 0, o: 0 } };
-}
-
 type GameResult = { createdAt: string; winner: Side; points: Pair<number> };
-
-export function addResult(
-  bucket: ReturnType<typeof totals>,
-  { winner, points }: GameResult,
-) {
-  bucket.games++;
-  bucket.wins[winner]++;
-  bucket.points.v += points.v;
-  bucket.points.o += points.o;
-}
 
 export function calendarMetrics(
   games: readonly GameResult[],
@@ -85,29 +72,14 @@ export function calendarMetrics(
     "opponentPoints",
   ]);
 
-  function summarize<Key extends "week" | "month" | "weekday" | "hour">(
-    key: Key,
-  ) {
-    type Bucket = Pick<(typeof rows)[number], Key> & {
-      games: number;
-      viewerWins: number;
-      viewerPoints: number;
-      opponentPoints: number;
-    };
-    return table
-      .groupby(key)
-      .rollup({
-        games: op.count(),
-        viewerWins: op.sum("viewerWon"),
-        viewerPoints: op.sum("viewerPoints"),
-        opponentPoints: op.sum("opponentPoints"),
-      })
-      .orderby(key)
-      .objects() as Bucket[];
+  function summarize(key: "week" | "month" | "weekday" | "hour") {
+    return table.groupby(key).rollup(resultRollups).orderby(key);
   }
 
   function trends(key: "week" | "month") {
-    return summarize(key).map((bucket) => ({
+    const rows = summarize(key).objects() as (ResultTotals &
+      Record<typeof key, string>)[];
+    return rows.map((bucket) => ({
       period: bucket[key],
       games: bucket.games,
       wins: { v: bucket.viewerWins, o: bucket.games - bucket.viewerWins },
@@ -116,13 +88,19 @@ export function calendarMetrics(
   }
 
   function calendar(key: "weekday" | "hour") {
-    return summarize(key)
-      .filter((bucket) => bucket.games >= MIN_CALENDAR_GAMES)
-      .map((bucket) => ({
-        bucket: bucket[key],
-        games: bucket.games,
-        winShare: bucket.viewerWins / bucket.games,
-      }));
+    const summary = summarize(key).params({
+      minGames: MIN_CALENDAR_GAMES,
+    }) as ColumnTable;
+    const rows = summary
+      .filter((row, params) => row.games >= params.minGames)
+      .derive({ winShare: (row) => row.viewerWins / row.games })
+      .objects() as (ResultTotals &
+      Record<typeof key, number> & { winShare: number })[];
+    return rows.map((row) => ({
+      bucket: row[key],
+      games: row.games,
+      winShare: row.winShare,
+    }));
   }
 
   return {

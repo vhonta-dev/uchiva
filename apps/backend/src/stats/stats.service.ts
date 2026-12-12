@@ -4,7 +4,7 @@ import {
   effectiveRallies,
   type FinishedGame,
   GAME_PAGE_SIZE,
-  gameMetrics,
+  gameMetricsFor,
   gamePage,
 } from "./game-metrics.ts";
 import { headToHead } from "./head-to-head.ts";
@@ -54,9 +54,7 @@ export class StatsService {
       GAME_PAGE_SIZE + 1,
     );
     const { games } = this.replayPair(rows, viewerId, opponent);
-    return gamePage(
-      games.map((game, index) => gameMetrics(game, index < GAME_PAGE_SIZE)),
-    );
+    return gamePage(gameMetricsFor(games, 0, GAME_PAGE_SIZE));
   }
 
   private replayPair(

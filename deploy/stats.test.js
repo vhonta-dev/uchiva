@@ -4,6 +4,7 @@ import {
   BREAK_GAP,
   effectiveRallies,
   gameMetrics,
+  gameMetricsFor,
   SESSION_GAP,
 } from "../apps/backend/src/stats/game-metrics.ts";
 import { headToHead } from "../apps/backend/src/stats/head-to-head.ts";
@@ -159,6 +160,37 @@ test("result totals, win streaks and form are ordered, with rates available from
   assert.deepEqual(empty.calendar, { weekdays: [], hours: [] });
   assert.equal(empty.record.currentStreak, null);
   assert.equal(empty.tempo.medianIntervalMs, null);
+});
+
+test("rally windows reset per game and only selected games include progression", () => {
+  const [viewer, empty, opponent] = gameMetricsFor(
+    [
+      game("viewer", shutout("v")),
+      game("empty", "", { winner: "v" }),
+      game("opponent", shutout("o"), {
+        time: start + 11000,
+        offsets: Array.from({ length: 11 }, (_, i) => i * 2000),
+      }),
+    ],
+    2,
+  );
+  assert.deepEqual(viewer.points, { v: 11, o: 0 });
+  assert.deepEqual(viewer.progression, []);
+  assert.deepEqual(empty.points, { v: 0, o: 0 });
+  assert.equal(empty.turningPoint, null);
+  assert.equal(empty.medianIntervalMs, null);
+  assert.deepEqual(opponent.points, { v: 0, o: 11 });
+  assert.deepEqual(opponent.longestRun, { v: 0, o: 11 });
+  assert.equal(opponent.leadChanges, 0);
+  assert.equal(opponent.turningPoint, 1);
+  assert.deepEqual(opponent.progression[0], {
+    index: 1,
+    vScore: 0,
+    oScore: 1,
+    diff: -1,
+    at: at(start + 11000),
+  });
+  assert.deepEqual(opponent.intervals, Array(10).fill(2000));
 });
 
 test("tempo ignores non-positive intervals and breaks, and sessions use the prior last rally", () => {

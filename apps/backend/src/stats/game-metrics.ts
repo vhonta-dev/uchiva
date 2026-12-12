@@ -1,4 +1,11 @@
+import { type ColumnTable, from, op, rolling } from "arquero";
 import { replayCorrections } from "../competitions/game-corrections.ts";
+import {
+  consecutiveRuns,
+  intervalMetrics,
+  intervalRollups,
+  longestRunRollups,
+} from "./metric-tables.ts";
 import type { TimedCommand } from "./persistence/stats.dao.ts";
 
 export const COMEBACK_DEFICIT = 4;
@@ -48,113 +55,202 @@ export function effectiveRallies(
   });
 }
 
-export function median(values: readonly number[]) {
-  const ordered = values.toSorted((a, b) => a - b);
-  const middle = Math.floor(ordered.length / 2);
-  const upper = ordered[middle];
-  const lower = ordered[middle - 1];
-  if (upper === undefined) return null;
-  return values.length % 2 || lower === undefined ? upper : (lower + upper) / 2;
+type Progression = {
+  index: number;
+  vScore: number;
+  oScore: number;
+  diff: number;
+  at: string;
+};
+
+type ScoreSummary = {
+  viewerPoints: number;
+  opponentPoints: number;
+  viewerLead: number;
+  opponentLead: number;
+  lastWithoutWinnerLead: number;
+  reachedDeuce: number;
+  viewerOpportunities: number;
+  opponentOpportunities: number;
+  viewerConverted: number;
+  opponentConverted: number;
+};
+
+function rowsByGame<Row>(table: ColumnTable) {
+  const rows = table.objects() as (Row & { gameIndex: number })[];
+  return new Map(rows.map(({ gameIndex, ...row }) => [gameIndex, row]));
 }
 
-export function mean(values: readonly number[]) {
-  return values.length
-    ? values.reduce((total, value) => total + value, 0) / values.length
-    : null;
+function scoreRallies(games: readonly FinishedGame[]) {
+  return from(
+    games.flatMap((game, gameIndex) =>
+      game.rallies.map(({ side, at }) => ({
+        gameIndex,
+        side,
+        at,
+        time: Date.parse(at),
+        oneBelowTarget: game.target - 1,
+        winner: game.winner,
+      })),
+    ),
+    ["gameIndex", "side", "at", "time", "oneBelowTarget", "winner"],
+  )
+    .groupby("gameIndex")
+    .derive({
+      index: op.row_number(),
+      vScore: rolling((row: Rally) => op.sum(row.side === "v" ? 1 : 0)),
+      oScore: rolling((row: Rally) => op.sum(row.side === "o" ? 1 : 0)),
+      previousTime: op.lag("time"),
+    })
+    .derive({
+      diff: (row) => row.vScore - row.oScore,
+      interval: (row) => row.time - row.previousTime,
+      vBefore: (row) => row.vScore - (row.side === "v" ? 1 : 0),
+      oBefore: (row) => row.oScore - (row.side === "o" ? 1 : 0),
+    })
+    .derive({
+      leader: (row) => (row.diff > 0 ? "v" : row.diff < 0 ? "o" : null),
+      gamePoint: (row) =>
+        row.vBefore >= row.oneBelowTarget && row.vBefore > row.oBefore
+          ? "v"
+          : row.oBefore >= row.oneBelowTarget && row.oBefore > row.vBefore
+            ? "o"
+            : null,
+    });
 }
 
-type GamePoints = { opportunities: number; converted: number; saved: number };
-export const emptyGamePoints = (): GamePoints => ({
-  opportunities: 0,
-  converted: 0,
-  saved: 0,
-});
-
-export function gameMetrics(
-  { rallies, winner, target, ...game }: FinishedGame,
-  includeProgression = true,
+export function gameMetricsFor(
+  games: readonly FinishedGame[],
+  progressionStart = 0,
+  progressionEnd = games.length,
 ) {
-  const points = { v: 0, o: 0 };
-  const biggestLead = { v: 0, o: 0 };
-  const longestRun = { v: 0, o: 0 };
-  const gamePoints = { v: emptyGamePoints(), o: emptyGamePoints() };
-  const intervals: number[] = [];
-  const progression: {
-    index: number;
-    vScore: number;
-    oScore: number;
-    diff: number;
-    at: string;
-  }[] = [];
-  const start = rallies[0] ? Date.parse(rallies[0].at) : null;
-  let previousTime = start;
-  let leadChanges = 0;
-  let lastLeader: Side | null = null;
-  let turningPoint: number | null = null;
-  let run = 0;
-  let previousSide: Side | null = null;
-  let deuce = false;
+  const scores = scoreRallies(games);
+  const summaries = rowsByGame<ScoreSummary>(
+    scores.rollup({
+      viewerPoints: op.max("vScore"),
+      opponentPoints: op.max("oScore"),
+      viewerLead: op.max("diff"),
+      opponentLead: (row) => op.max(-row.diff),
+      // The following rally begins the winner's uninterrupted lead.
+      lastWithoutWinnerLead: (row) =>
+        op.max(row.leader === row.winner ? 0 : row.index),
+      reachedDeuce: (row) =>
+        op.max(
+          row.vScore === row.oneBelowTarget && row.oScore === row.oneBelowTarget
+            ? 1
+            : 0,
+        ),
+      viewerOpportunities: (row) => op.sum(row.gamePoint === "v" ? 1 : 0),
+      opponentOpportunities: (row) => op.sum(row.gamePoint === "o" ? 1 : 0),
+      viewerConverted: (row) =>
+        op.sum(row.gamePoint === "v" && row.side === "v" ? 1 : 0),
+      opponentConverted: (row) =>
+        op.sum(row.gamePoint === "o" && row.side === "o" ? 1 : 0),
+    }),
+  );
+  const leadChanges = rowsByGame<{ changes: number }>(
+    scores
+      .filter((row) => row.leader !== null)
+      .derive({ previousLeader: op.lag("leader") })
+      .rollup({
+        changes: (row) =>
+          op.sum(
+            row.previousLeader && row.previousLeader !== row.leader ? 1 : 0,
+          ),
+      }),
+  );
+  const longestRuns = rowsByGame<Pair<number>>(
+    consecutiveRuns(scores, "gameIndex")
+      .groupby("gameIndex")
+      .rollup(longestRunRollups),
+  );
+  const intervals = scores.params({ breakGap: BREAK_GAP }) as ColumnTable;
+  const intervalTotals = rowsByGame<{
+    intervals: number[];
+    intervalCount: number;
+    intervalTotal: number;
+    medianIntervalMs: number;
+  }>(
+    intervals
+      .filter(
+        (row, params) => row.interval > 0 && row.interval <= params.breakGap,
+      )
+      .rollup({ ...intervalRollups, intervals: op.array_agg("interval") }),
+  );
+  const progressionRows = scores.params({
+    progressionStart,
+    progressionEnd,
+  }) as ColumnTable;
+  const progressions = Map.groupBy(
+    progressionRows
+      .filter(
+        (row, params) =>
+          row.gameIndex >= params.progressionStart &&
+          row.gameIndex < params.progressionEnd,
+      )
+      .select("gameIndex", "index", "vScore", "oScore", "diff", "at")
+      .objects() as (Progression & { gameIndex: number })[],
+    (row) => row.gameIndex,
+  );
 
-  for (const [offset, { side, at }] of rallies.entries()) {
-    const index = offset + 1;
-    const rival = other(side);
-    if (points[side] >= target - 1 && points[side] > points[rival]) {
-      gamePoints[side].opportunities++;
-      gamePoints[side].converted++;
-    } else if (points[rival] >= target - 1 && points[rival] > points[side]) {
-      gamePoints[rival].opportunities++;
-      gamePoints[side].saved++;
-    }
+  return games.map(({ rallies, winner, ...game }, gameIndex) => {
+    const first = rallies[0];
+    const last = rallies.at(-1);
+    const start = first ? Date.parse(first.at) : null;
+    const end = last ? Date.parse(last.at) : null;
+    const summary = summaries.get(gameIndex);
+    const timing = intervalTotals.get(gameIndex);
+    const biggestLead = {
+      v: Math.max(0, summary?.viewerLead ?? 0),
+      o: Math.max(0, summary?.opponentLead ?? 0),
+    };
+    const turningPoint = (summary?.lastWithoutWinnerLead ?? 0) + 1;
+    const viewerOpportunities = summary?.viewerOpportunities ?? 0;
+    const opponentOpportunities = summary?.opponentOpportunities ?? 0;
+    const viewerConverted = summary?.viewerConverted ?? 0;
+    const opponentConverted = summary?.opponentConverted ?? 0;
 
-    points[side]++;
-    deuce ||= points.v === target - 1 && points.o === target - 1;
-    const diff = points.v - points.o;
-    biggestLead.v = Math.max(biggestLead.v, diff);
-    biggestLead.o = Math.max(biggestLead.o, -diff);
-    const leader = diff === 0 ? null : diff > 0 ? "v" : "o";
-    if (leader) {
-      if (lastLeader && leader !== lastLeader) leadChanges++;
-      lastLeader = leader;
-    }
-    // A tie or a lost lead invalidates any earlier candidate.
-    turningPoint = leader === winner ? (turningPoint ?? index) : null;
+    return {
+      ...game,
+      winner,
+      points: {
+        v: summary?.viewerPoints ?? 0,
+        o: summary?.opponentPoints ?? 0,
+      },
+      progression:
+        progressions.get(gameIndex)?.map(({ gameIndex: _, ...row }) => row) ??
+        [],
+      leadChanges: leadChanges.get(gameIndex)?.changes ?? 0,
+      biggestLead,
+      turningPoint: turningPoint <= rallies.length ? turningPoint : null,
+      longestRun: longestRuns.get(gameIndex) ?? { v: 0, o: 0 },
+      winnerDeficit: biggestLead[other(winner)],
+      deuce: summary?.reachedDeuce === 1,
+      gamePoints: {
+        v: {
+          opportunities: viewerOpportunities,
+          converted: viewerConverted,
+          saved: opponentOpportunities - opponentConverted,
+        },
+        o: {
+          opportunities: opponentOpportunities,
+          converted: opponentConverted,
+          saved: viewerOpportunities - viewerConverted,
+        },
+      },
+      start,
+      end,
+      intervals: timing?.intervals ?? [],
+      durationMs: start === null || end === null ? null : end - start,
+      ...intervalMetrics(timing),
+    };
+  });
+}
 
-    run = side === previousSide ? run + 1 : 1;
-    previousSide = side;
-    longestRun[side] = Math.max(longestRun[side], run);
-
-    const time = Date.parse(at);
-    if (offset > 0 && previousTime !== null) {
-      const interval = time - previousTime;
-      if (interval > 0 && interval <= BREAK_GAP) intervals.push(interval);
-    }
-    previousTime = time;
-    if (includeProgression) {
-      progression.push({ index, vScore: points.v, oScore: points.o, diff, at });
-    }
-  }
-
-  return {
-    ...game,
-    target,
-    winner,
-    points,
-    progression,
-    leadChanges,
-    biggestLead,
-    turningPoint,
-    longestRun,
-    winnerDeficit: biggestLead[other(winner)],
-    deuce,
-    gamePoints,
-    start,
-    end: previousTime,
-    intervals,
-    durationMs:
-      start === null || previousTime === null ? null : previousTime - start,
-    medianIntervalMs: median(intervals),
-    meanIntervalMs: mean(intervals),
-  };
+export function gameMetrics(game: FinishedGame, includeProgression = true) {
+  const [result] = gameMetricsFor([game], 0, includeProgression ? 1 : 0);
+  if (!result) throw new Error("Missing game metrics");
+  return result;
 }
 
 export function gamePage(newest: readonly ReturnType<typeof gameMetrics>[]) {

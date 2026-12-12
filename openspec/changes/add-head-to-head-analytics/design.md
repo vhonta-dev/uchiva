@@ -20,7 +20,9 @@ Each game page includes up to ten entries with progression and a nullable `nextG
 
 Share the existing correction replay and project timestamped rallies from original point effects. Calculate all statistics from ordered effective rallies. Sort results by game creation time and game ID. Use creation time for local calendar, ISO week, and calendar month. For sessions, order by the first effective point and compare it with the previous game's last point. Ignore equal or backward adjacent point times for interval metrics and omit intervals above three minutes. A gap of exactly three hours still belongs to the same session.
 
-Derive the local calendar fields with `Intl.DateTimeFormat`, then use Arquero to group and aggregate game counts, wins, and points by ISO week, month, weekday, and hour in memory.
+After correction replay, use Arquero windows partitioned by game to derive running scores, lead changes, rally runs, and point intervals in rally order. Roll up per-game metrics together and materialize progression rows for the requested page. Group per-player results for the overall record, game points, and comebacks. Use ordered windows to find win streaks and assign games to sessions, then summarize intervals and results by session position.
+
+Derive local calendar fields with `Intl.DateTimeFormat`. Use Arquero to group and aggregate game counts, wins, and points by ISO week, month, weekday, and hour in memory, and to filter calendar buckets by sample size.
 
 Ignore ties when counting transfers of a lead. The first point in the eventual winner's uninterrupted final lead is the turning point. Use the earliest game when equally large runs or deficits share an overall record. Apply the five-game threshold to overall rates and to the game count in each session position. Calendar buckets use their own three-game threshold. A zero denominator yields an unavailable rate.
 
