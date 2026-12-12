@@ -12,6 +12,9 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
       <NavLink to="/players" className="nav-link" onClick={onNavigate}>
         Players
       </NavLink>
+      <NavLink to="/stats" className="nav-link" onClick={onNavigate}>
+        Stats
+      </NavLink>
     </nav>
   );
 }

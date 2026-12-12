@@ -1,0 +1,93 @@
+## ADDED Requirements
+
+### Requirement: Scope analytics to a player pair
+
+The system SHALL require a registered viewer and use only games between that viewer and the selected opponent. The web opponent picker SHALL list only players with at least one finished game against the viewer. Pair analytics SHALL include only finished games and return the count of in-progress and abandoned games for the exact pair.
+
+#### Scenario: Reverse the player order
+
+- **WHEN** a pair played in both saved player orders and also played other opponents
+- **THEN** both orders are included and other pairings are excluded
+
+#### Scenario: No shared games
+
+- **WHEN** a registered viewer requests an opponent with no shared games
+- **THEN** the system returns empty analytics without exposing that player's profile
+
+### Requirement: Show head-to-head results
+
+The web app SHALL show each player's wins and point share, current and longest win streaks, the ten latest outcomes newest first, and ISO-week and calendar-month totals for games, wins and points.
+
+#### Scenario: Review recent form
+
+- **WHEN** more than ten games are available
+- **THEN** the form shows the ten newest outcomes
+
+### Requirement: Show rally progression
+
+Each finished game's progression SHALL expose its ordered rally scores, score difference and original point times, the largest lead for each player, lead changes, and the first rally after which the winner stayed strictly ahead. The finished web scoreboard SHALL offer a score progression chart alongside rally history.
+
+#### Scenario: Correct a saved game
+
+- **WHEN** an award is undone or redone
+- **THEN** progression omits an undone award and includes a redone award at its original time
+- **AND** the aggregates use the resulting effective rally sequence
+
+### Requirement: Paginate the head-to-head game list
+
+The Stats game list SHALL show at most ten finished games per page, ordered by creation time newest first with game ID descending to break ties. The web app SHALL open on the first page for each selected opponent and allow navigation to older pages and back when available. Pair aggregates and references to game records SHALL cover the full finished history on every page.
+
+#### Scenario: Browse older finished games
+
+- **WHEN** a pair has more than ten finished games
+- **THEN** the first page shows the ten newest games
+- **AND** the player can go to the next page, open an older game's progression, and return to the newest games
+- **AND** the pair's totals and overall run and comeback references are available throughout
+
+### Requirement: Show runs and comebacks
+
+Analytics SHALL show each player's longest run of consecutive rally wins within each game and overall, with a game reference for the overall run. It SHALL show each winner's maximum deficit, count wins from a deficit of four or more as comebacks, and identify the biggest qualifying comeback and its game for each player.
+
+#### Scenario: Recover from four points down
+
+- **WHEN** a player wins after trailing by four points
+- **THEN** the game counts as a comeback and is eligible for the biggest comeback
+
+### Requirement: Show decisive moments
+
+Analytics SHALL count deuce wins after a tie at one point below the game target, and count game-point opportunities, conversions, and saves. A player has game point before a rally when their score is at least one below the target and they lead by at least one. Winning that rally converts the opportunity and losing it gives the other player a save.
+
+#### Scenario: Trade game points at deuce
+
+- **WHEN** a player leads 11–10 in a game to 11 and their opponent wins the next rally
+- **THEN** the leader gets one opportunity and the opponent gets one save
+
+### Requirement: Report tempo and fatigue
+
+Tempo SHALL report game duration from first to last effective point and the median and mean of positive adjacent point intervals no greater than three minutes. Fatigue SHALL group games into sessions when each starts within three hours of the previous game's last point and report games, viewer wins, viewer point share and median interval for positions one, two, three and four or later.
+
+#### Scenario: Separate breaks and sessions
+
+- **WHEN** adjacent points are more than three minutes apart
+- **THEN** the interval is excluded from tempo but remains within elapsed duration
+- **AND WHEN** the next game's first point is more than three hours after the prior game's last point
+- **THEN** it starts a new session
+
+### Requirement: Report calendar patterns and handle sparse rates
+
+Calendar SHALL report games and viewer win share by weekday and hour of game creation. Calendar and trend groups SHALL use the client's validated IANA time zone with UTC fallback.
+
+#### Scenario: Show sparse analytics
+
+- **WHEN** fewer than five games support a rate
+- **THEN** the web app shows “Not enough games yet” for the rate
+- **AND** calendar buckets are shown only when they have at least three games, using that minimum for their win shares
+
+### Requirement: Support desktop and phone browsers
+
+The web app SHALL provide a Stats navigation entry at desktop and phone widths, accessible textual alternatives for each chart, and loading, retryable error and empty states.
+
+#### Scenario: Pick an opponent from mobile navigation
+
+- **WHEN** a registered player opens Stats from the mobile web menu and chooses an eligible opponent
+- **THEN** the menu closes and the player can read the pair's analytics and open a finished game's progression

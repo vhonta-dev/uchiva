@@ -7,6 +7,7 @@ import { HealthModule } from "./health/health.module.ts";
 import { PlayersModule } from "./players/players.module.ts";
 import { PushModule } from "./push/push.module.ts";
 import { SessionsModule } from "./sessions/sessions.module.ts";
+import { StatsModule } from "./stats/stats.module.ts";
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { SessionsModule } from "./sessions/sessions.module.ts";
     CompetitionsModule,
     SessionsModule,
     PushModule,
+    StatsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiBadRequestFilter }],
 })

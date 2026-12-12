@@ -20,6 +20,7 @@ import {
 } from "@/pages/competitions";
 import { PlayersPage } from "@/pages/players";
 import { Registration } from "@/pages/registration";
+import { StatsPage } from "@/pages/stats";
 import { ApiError } from "@/shared/api/request";
 import {
   appSessionsEnabled,
@@ -210,6 +211,12 @@ function ProductApp() {
               <Route
                 path="/players"
                 element={<PlayersPage profile={me.data.player} />}
+              />
+              <Route
+                path="/stats"
+                element={
+                  <StatsPage key={me.data.player.id} viewer={me.data.player} />
+                }
               />
               <Route
                 path="*"

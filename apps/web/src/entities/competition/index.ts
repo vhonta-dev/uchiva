@@ -34,3 +34,4 @@ export {
   refreshCompetition,
   scheduleCompetitionRefresh,
 } from "./model/refresh";
+export { ScoreProgression } from "./ui/score-progression";

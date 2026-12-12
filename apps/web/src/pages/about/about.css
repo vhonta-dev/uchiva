@@ -141,9 +141,16 @@
   align-items: center;
 }
 
+.about-stats-feature {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  align-items: center;
+}
+
 @media (max-width: 52rem) {
   .about-hero,
-  .about-feature-grid {
+  .about-feature-grid,
+  .about-stats-feature {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -5,6 +5,7 @@ import {
   type CompetitionGame,
   displayName,
   gameHistoryQuery,
+  ScoreProgression,
 } from "@/entities/competition";
 
 export function GameHistory({
@@ -34,6 +35,7 @@ export function GameHistory({
       ? history.data?.rallies
       : undefined;
 
+  const [first, second] = game.players;
   return (
     <section aria-label="Game history" className="space-y-2 border-t pt-4">
       <h2 className="font-semibold">Game history</h2>
@@ -58,19 +60,31 @@ export function GameHistory({
       ) : rallies.length === 0 ? (
         <p className="text-sm text-muted-foreground">No points recorded yet.</p>
       ) : (
-        <ol className="list-decimal space-y-1 pl-7 text-sm">
-          {rallies.map(({ playerId, scores }) => {
-            const score = game.players.map(({ id }) => scores[id]).join("–");
-            return (
-              <li key={score}>
-                <span className="flex flex-wrap justify-between gap-x-3 wrap-anywhere">
-                  <span>{displayName(competition, playerId)} scored</span>
-                  <span className="tabular-nums">{score}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          {game.status === "finished" && first && second && (
+            <ScoreProgression
+              firstName={displayName(competition, first.id)}
+              secondName={displayName(competition, second.id)}
+              scores={rallies.map(({ scores }) => ({
+                first: scores[first.id] ?? 0,
+                second: scores[second.id] ?? 0,
+              }))}
+            />
+          )}
+          <ol className="list-decimal space-y-1 pl-7 text-sm">
+            {rallies.map(({ playerId, scores }) => {
+              const score = game.players.map(({ id }) => scores[id]).join("–");
+              return (
+                <li key={score}>
+                  <span className="flex flex-wrap justify-between gap-x-3 wrap-anywhere">
+                    <span>{displayName(competition, playerId)} scored</span>
+                    <span className="tabular-nums">{score}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </section>
   );

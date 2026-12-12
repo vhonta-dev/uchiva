@@ -20,6 +20,7 @@ const webIndex = fileURLToPath(new URL("index.html", webRoot));
 for (const path of [
   "/",
   "/players",
+  "/stats",
   "/competitions",
   "/competitions/:id",
   "/competitions/:id/games/:gameId",

@@ -4,9 +4,14 @@ import type {
 } from "./persistence/competitions.dao.ts";
 import type { CorrectionCommandRow } from "./persistence/game-history.queries.ts";
 
-function replayCorrections(commands: readonly CorrectionCommandRow[]) {
-  const applied: CorrectionCommandRow[] = [];
-  const undone: CorrectionCommandRow[] = [];
+export function replayCorrections<
+  Command extends Pick<
+    CorrectionCommandRow,
+    "kind" | "command_id" | "target_command_id"
+  >,
+>(commands: readonly Command[]) {
+  const applied: Command[] = [];
+  const undone: Command[] = [];
   // Commands arrive in the order of their first recorded effect.
   for (const command of commands) {
     switch (command.kind) {

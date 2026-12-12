@@ -51,7 +51,7 @@ export function applicationAuthorization(request) {
 export function applicationRouteAllowed(path, method) {
   if (method === "GET" || method === "HEAD") {
     if (
-      /^\/(?:assets\/[A-Za-z0-9._-]+|ping-pong\.png|manifest\.webmanifest|sw\.js|icons\/[A-Za-z0-9._-]+|games(?:\/[A-Za-z0-9-]+)?|players|competitions(?:\/[A-Za-z0-9-]+(?:\/games\/[A-Za-z0-9-]+)?)?)?$/.test(
+      /^\/(?:assets\/[A-Za-z0-9._-]+|ping-pong\.png|manifest\.webmanifest|sw\.js|icons\/[A-Za-z0-9._-]+|games(?:\/[A-Za-z0-9-]+)?|players|stats|competitions(?:\/[A-Za-z0-9-]+(?:\/games\/[A-Za-z0-9-]+)?)?)?$/.test(
         path,
       )
     ) {
@@ -64,6 +64,12 @@ export function applicationRouteAllowed(path, method) {
       path,
     ) &&
     !path.split("/").some((part) => part === "." || part === "..")
+  ) {
+    return "protected";
+  }
+  if (
+    method === "GET" &&
+    /^\/api\/stats\/(?:opponents|head-to-head(?:\/games)?)\/?$/.test(path)
   ) {
     return "protected";
   }
@@ -138,14 +144,14 @@ export async function fetchApplicationSessionRoute(request, env, ctx, forward) {
       audience && ctx.access?.aud === audience
         ? await ctx.access.getIdentity()
         : undefined;
+    // The Static Assets router can forward the signed assertion without ctx.access.
     const verifiedEmail =
       identity?.email ||
-      (nativeSignIn &&
-        (await accessAssertionEmail(
-          request,
-          env.APPLICATION_SESSION_ACCESS_ISSUER,
-          audience,
-        )));
+      (await accessAssertionEmail(
+        request,
+        env.APPLICATION_SESSION_ACCESS_ISSUER,
+        audience,
+      ));
     const email = verifiedEmail
       ? verifiedEmail.trim().toLowerCase()
       : undefined;
