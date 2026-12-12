@@ -144,14 +144,14 @@ export async function fetchApplicationSessionRoute(request, env, ctx, forward) {
       audience && ctx.access?.aud === audience
         ? await ctx.access.getIdentity()
         : undefined;
+    // The Static Assets router can forward the signed assertion without ctx.access.
     const verifiedEmail =
       identity?.email ||
-      (nativeSignIn &&
-        (await accessAssertionEmail(
-          request,
-          env.APPLICATION_SESSION_ACCESS_ISSUER,
-          audience,
-        )));
+      (await accessAssertionEmail(
+        request,
+        env.APPLICATION_SESSION_ACCESS_ISSUER,
+        audience,
+      ));
     const email = verifiedEmail
       ? verifiedEmail.trim().toLowerCase()
       : undefined;

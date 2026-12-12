@@ -151,7 +151,7 @@ test("staged application routes enforce the bootstrap boundary and hide browser 
   );
 });
 
-test("Android bootstrap accepts a Cloudflare identity without relying on the original OAuth header", async (t) => {
+test("web and Android bootstrap verify a signed Access assertion when there is no Access context", async (t) => {
   const { request, access, forwarded } = fixture();
   const { privateKey, publicKey } = await generateKeyPair("RS256");
   const key = await exportJWK(publicKey);
@@ -161,15 +161,17 @@ test("Android bootstrap accepts a Cloudflare identity without relying on the ori
       keys: [{ ...key, kid: "access-key", alg: "RS256" }],
     });
   });
-  const sign = (tokenAudience, tokenExpiry) =>
+  const sign = (tokenAudience, tokenExpiry, tokenIssuer = issuer) =>
     new SignJWT({ email: "Player@Example.com" })
       .setProtectedHeader({ alg: "RS256", kid: "access-key" })
-      .setIssuer(issuer)
+      .setIssuer(tokenIssuer)
       .setAudience(tokenAudience)
       .setExpirationTime(tokenExpiry)
       .sign(privateKey);
   const send = (headers = {}, ctx = {}) =>
     request("/api/session/access", { method: "POST", headers }, ctx);
+  const webSignIn = (headers = {}) =>
+    request("/auth/access?return=%2Fstats", { headers });
   const assertion = await sign(audience, expiry);
   const headers = { "Cf-Access-Jwt-Assertion": assertion };
 
@@ -179,13 +181,31 @@ test("Android bootstrap accepts a Cloudflare identity without relying on the ori
     forwarded.at(-1).headers.get("X-Ping-Pong-Verified-Email"),
     "player@example.com",
   );
+  const web = await webSignIn(headers);
+  assert.equal(web.status, 303);
+  assert.equal(web.headers.get("Location"), "/stats");
+  assert.ok(
+    web.headers
+      .getSetCookie()
+      .some((cookie) =>
+        cookie.startsWith("__Host-ping-pong-access=access-token;"),
+      ),
+  );
+  assert.equal(
+    forwarded.at(-1).headers.get("X-Ping-Pong-Verified-Email"),
+    "player@example.com",
+  );
+  assert.equal(forwarded.at(-1).headers.has("Cf-Access-Jwt-Assertion"), false);
   assert.equal((await send({ ...headers, Origin: origin })).status, 401);
   assert.equal(
     (await send({ Authorization: "Bearer unverified" })).status,
     401,
   );
+  const forwardsBeforeDenials = forwarded.length;
+  assert.equal((await webSignIn()).status, 401);
   for (const token of [
     await sign("other-audience", expiry),
+    await sign(audience, expiry, "https://other.cloudflareaccess.com"),
     await sign(audience, expiry - 7200),
     `${assertion.slice(0, assertion.lastIndexOf(".") + 1)}bogus`,
   ]) {
@@ -193,7 +213,12 @@ test("Android bootstrap accepts a Cloudflare identity without relying on the ori
       (await send({ "Cf-Access-Jwt-Assertion": token })).status,
       401,
     );
+    assert.equal(
+      (await webSignIn({ "Cf-Access-Jwt-Assertion": token })).status,
+      401,
+    );
   }
+  assert.equal(forwarded.length, forwardsBeforeDenials);
 });
 
 test("staged API scrubs client trust headers and rejects cross-origin cookie mutations", async () => {
