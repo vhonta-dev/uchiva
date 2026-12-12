@@ -201,7 +201,8 @@ test("push gateway reports each endpoint and sends only to push services", async
       { endpoint: foreign, status: 0 },
     ],
   });
-  assert.deepEqual(sent, [gone, failing]);
+  // Delivery runs concurrently, so only the response preserves request order.
+  assert.deepEqual(sent.toSorted(), [gone, failing].toSorted());
 });
 
 test("push gateway rejects wrong routes, missing keys and invalid input", async () => {
