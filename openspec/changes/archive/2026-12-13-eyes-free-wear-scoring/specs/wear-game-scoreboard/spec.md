@@ -56,6 +56,11 @@ Wear OS SHALL open the selected game from an authorized snapshot for that game. 
 - **WHEN** a player opens a game on a connected watch
 - **THEN** the scoreboard shows the selected game's saved score and available actions without waiting for the next scheduled refresh
 
+#### Scenario: A manual or voice point is confirmed
+
+- **WHEN** the organizer's watch receives the confirmed game state for a point tapped or called on that watch
+- **THEN** the score and available actions update without waiting for another read or live notification
+
 #### Scenario: A point is confirmed
 
 - **WHEN** the watch receives the confirmed game state for the oldest unconfirmed point

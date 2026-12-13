@@ -70,7 +70,7 @@ Only the game organizer SHALL be able to start a rematch from their finished gam
 
 ### Requirement: Record one point
 
-Only the game organizer SHALL be able to award one point to a participating player in an in-progress game in an open competition. The backend SHALL record the increment and resulting game state atomically and apply a retried scoring action at most once.
+Only the game's current scorer SHALL be able to award one point to a participating player in an in-progress game in an open competition. The game organizer is the scorer until another participant takes over scoring. The backend SHALL record the increment and resulting game state atomically and apply a retried scoring action at most once.
 
 #### Scenario: Organizer awards a point
 
@@ -79,7 +79,7 @@ Only the game organizer SHALL be able to award one point to a participating play
 
 #### Scenario: Scoring action is retried
 
-- **WHEN** a successful scoring action is resubmitted with the same action identifier and payload
+- **WHEN** a successful scoring action is resubmitted with the same action identifier and payload, including after the game has finished
 - **THEN** the backend recognizes the existing action without awarding another point
 
 #### Scenario: Scoring is rejected
@@ -290,7 +290,7 @@ The web and Android phone apps SHALL show Add a game above the roster to roster 
 
 ### Requirement: Remind players to switch hands
 
-The web and Android phone game screens SHALL display Switch hands in an in-progress game at every positive multiple of two combined saved points with an 11-point target and every positive multiple of five combined saved points with a 21-point target. The reminder SHALL clear outside those scores and when the game stops.
+The web and Android phone game screens SHALL display Switch hands while an in-progress game's saved score is at a switch-hands boundary under the shared rule in `switch-hands-alerts`. The backend SHALL return the saved flag with each game, and clients SHALL display that flag instead of computing their own. The reminder SHALL clear outside those scores and when the game stops.
 
 #### Scenario: Reach a reminder boundary
 
@@ -301,6 +301,11 @@ The web and Android phone game screens SHALL display Switch hands in an in-progr
 
 - **WHEN** an in-progress game to 11 goes from 1–1 to 2–1
 - **THEN** the reminder clears
+
+#### Scenario: Deuce
+
+- **WHEN** an in-progress game to 11 goes from 10–10 to 11–10
+- **THEN** the game screen displays Switch hands
 
 ### Requirement: Receive live updates while viewing a competition
 
@@ -331,6 +336,17 @@ The web and Android phone apps SHALL refresh saved competition and game state au
 
 - **WHEN** an anonymous, unregistered, or no longer authorized caller tries to establish or renew a live connection
 - **THEN** the service rejects the connection and reveals no competition events
+
+#### Scenario: Voice saves a point or an undo on another device
+
+- **WHEN** a voice score or correction commits while another signed-in web or Android phone viewer has a healthy foreground live connection to the affected competition
+- **THEN** the saved revision is delivered on that connection and the viewer refreshes the affected competition without waiting for a fallback poll
+- **AND** the scoreboard applies the score, result, and available history from confirmed state
+
+#### Scenario: Voice preparation or preview finishes without a save
+
+- **WHEN** a voice clip is previewed, rejected, or recognized without committing a score or correction
+- **THEN** it does not publish a competition revision or change another viewer's scoreboard
 
 ### Requirement: Reconcile competition state after missed updates
 
@@ -425,3 +441,27 @@ After a game has a saved winning result, its organizer SHALL be able to select *
 
 - **WHEN** someone other than the organizer requests shared dismissal, or a request refers to a winning result that has since been undone or rematched
 - **THEN** the request is rejected and no shared dismissal is created for that attempt
+
+### Requirement: Take over scoring of a game in progress
+
+A participant of an in-progress game in an open competition SHALL be able to become the game's organizer from the web, the Android phone or a paired watch. The change SHALL be saved atomically with a new competition revision, reach other viewers as a live update, and leave the score unchanged. Only one participant SHALL be the organizer at a time.
+
+#### Scenario: The wearer did not create the game
+
+- **WHEN** the opponent created the game from the web and the wearer chooses Score from this watch
+- **THEN** the wearer becomes the organizer, the watch enables gesture scoring, and the former organizer's controls become read-only
+
+#### Scenario: The former organizer is notified
+
+- **WHEN** a participant takes over scoring
+- **THEN** the former organizer's open views show who is now scoring, and each of their devices with switch-hands alerts enabled receives one notification
+
+#### Scenario: Points in flight from the former organizer
+
+- **WHEN** the former organizer's unconfirmed point arrives after the takeover
+- **THEN** the backend rejects it and that client rolls it back
+
+#### Scenario: Ended or finished game
+
+- **WHEN** a participant tries to take over a finished, abandoned or ended game
+- **THEN** the backend rejects the request and keeps the organizer

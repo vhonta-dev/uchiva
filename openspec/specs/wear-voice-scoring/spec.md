@@ -8,7 +8,7 @@ Allow an organizer holding a paddle to operate the active game by speaking playe
 
 ### Requirement: Score successive rallies hands-free
 
-After one activation for the selected game, Wear OS and the web scoreboard SHALL interpret successive commands in English, Ukrainian or Czech without a language selection. Whisper on Cloudflare Workers AI SHALL transcribe speech. Commands SHALL refer to the current players by display name or saved spoken alias without requiring per-game setup.
+Wear OS SHALL begin listening automatically when an opted-in organizer opens an eligible game. The web scoreboard SHALL require activation for the selected game. Both SHALL interpret successive commands in English, Ukrainian or Czech without a language selection. Whisper on Cloudflare Workers AI SHALL transcribe speech. Commands SHALL refer to the current players by display name or saved spoken alias without requiring per-game setup.
 
 #### Scenario: Both forms mean one point
 
@@ -18,12 +18,12 @@ After one activation for the selected game, Wear OS and the web scoreboard SHALL
 #### Scenario: Hands occupied
 
 - **WHEN** the organizer lowers their wrist, plays another rally, then calls the next point
-- **THEN** the armed client handles the next utterance without manual reactivation, the web scoreboard shows the confirmed save, and Wear OS vibrates after a confirmed save
+- **THEN** the listening client handles the next utterance without manual reactivation, the web scoreboard shows the confirmed save, and Wear OS vibrates after a confirmed save
 
 #### Scenario: Uncertain player
 
 - **WHEN** a name matches both players or a phrase cannot be resolved
-- **THEN** the score stays the same and the armed client asks the organizer to try again with a distinct spoken name
+- **THEN** the score stays the same and the listening client asks the organizer to try again with a distinct spoken name
 
 #### Scenario: Command interpreter returns an invalid target
 
@@ -43,11 +43,21 @@ After one activation for the selected game, Wear OS and the web scoreboard SHALL
 #### Scenario: A malformed transcript
 
 - **WHEN** Whisper returns `.4 V` or another transcript that lacks a complete accepted command
-- **THEN** the score stays the same and the armed client reports an unclear command
+- **THEN** the score stays the same and the listening client reports an unclear command
+
+#### Scenario: Open an eligible Wear game
+
+- **WHEN** an organizer with voice enabled and microphone permission opens their game and the watch receives a current authorized snapshot
+- **THEN** the watch starts listening without a per-game activation step
+
+#### Scenario: Keep voice muted
+
+- **WHEN** the organizer mutes voice on Wear OS
+- **THEN** the watch stops capture and keeps voice muted across game opens and reconnects until the organizer enables it again
 
 ### Requirement: Keep voice actions scoped to the game
 
-Voice commands SHALL use the same authenticated point and correction rules as manual controls. Only a final, unambiguous point or undo command in an armed organizer session SHALL cause a write. Voice undo SHALL act only on the latest eligible point. Redo SHALL remain available through eligible manual controls.
+Voice commands SHALL use the same authenticated point and correction rules as manual controls. Only a final, unambiguous point or undo command in an active voice session for the organizer SHALL cause a write. Voice undo SHALL act only on the latest eligible point. Redo SHALL remain available through eligible manual controls.
 
 #### Scenario: Cancel the previous point in natural language
 
@@ -66,27 +76,43 @@ Voice commands SHALL use the same authenticated point and correction rules as ma
 
 #### Scenario: Game or account changes
 
-- **WHEN** the game selection or account changes, the watch locks, the web scoreboard becomes hidden or is left, or the organizer disarms voice before transcription returns
+- **WHEN** the game selection or account changes, the watch locks or leaves the foreground, the web scoreboard becomes hidden or is left, or the organizer turns off voice before transcription returns
 - **THEN** capture for that session stops and the late result cannot start a scoring action for either game
 
 #### Scenario: Listening unavailable
 
 - **WHEN** microphone permission is refused, the browser cannot capture audio, the paired phone or backend is unreachable, or Whisper is unavailable
-- **THEN** the affected client reports the condition, keeps eligible manual controls visible, and stops accepting voice commands until rearmed
+- **THEN** the affected client reports the condition and keeps eligible manual controls visible
+- **AND** the web requires activation again, and Wear OS resumes only when the underlying condition has cleared and the same game is validated
+
+#### Scenario: Only the organizer can listen for scoring commands
+
+- **WHEN** a spectator or the other player opens the Wear game, or the selected game becomes ineligible for voice scoring
+- **THEN** the watch does not capture gameplay audio for voice scoring
+
+#### Scenario: The score save could have committed
+
+- **WHEN** Wear OS has sent a save and the outcome is uncertain
+- **THEN** the watch prompts the organizer to check the score, reconciles the original utterance and saved game state, and pauses new voice commands until the outcome is known or the organizer checks a fresh score and explicitly resumes
 
 ### Requirement: Limit audio to the armed game
 
-Wear OS and web SHALL disclose cloud transcription at activation and capture audio only while armed. Wear OS SHALL send bounded speech clips through the paired phone. Web SHALL send its own bounded clips to the authenticated API. The system SHALL discard audio after processing and exclude clips and transcripts from logs and persistent storage.
+Wear OS SHALL disclose cloud transcription and obtain opt-in before automatic capture. Web SHALL disclose cloud transcription before game activation. Capture SHALL be limited to the enabled, eligible view. Wear OS SHALL send bounded speech clips through the paired phone. Web SHALL send its own bounded clips to the authenticated API. The system SHALL discard audio after processing and exclude clips and transcripts from logs and persistent storage.
 
 #### Scenario: Silence and rally breaks
 
-- **WHEN** the armed client detects no speech during a rally break
+- **WHEN** the listening client detects no speech during a rally break
 - **THEN** no audio is uploaded for that interval and the client stays ready for the next utterance
 
 #### Scenario: Connection lost during play
 
 - **WHEN** a selected game's voice session loses its connection
 - **THEN** the client discards unsent audio and reconnecting does not cause a prior clip to be transcribed or scored
+
+#### Scenario: First use or permission denied
+
+- **WHEN** the organizer has not opted in or has denied the microphone permission on Wear OS
+- **THEN** the watch does not begin capture and the organizer can still score manually
 
 ### Requirement: Preview cloud recognition
 
@@ -128,24 +154,55 @@ For each new interpretation in preview or live scoring, the system SHALL use the
 
 ### Requirement: Show voice activity around the Wear OS scoreboard
 
-While voice scoring is armed, the Wear OS points page SHALL show a circular highlight with distinct Uchiha theme colors for listening, recording a command, and waiting for the response. The states SHALL be distinguishable without color alone and available to assistive technology. Routine state text SHALL leave the points page.
+While voice scoring listens on Wear OS, the points page SHALL use a scoreboard-edge glow to distinguish listening, recording, and waiting. Wear voice cues, status, consent, and controls SHALL follow the Uchiha design system. Brightness, pulse, and accessible status SHALL convey changes without relying on color alone. Actionable errors SHALL be available to assistive technology and on the actions page. Routine state text stays off the points page.
 
 #### Scenario: An armed session hears a command
 
 - **WHEN** voice scoring is ready, detects speech for a command, and sends the clip for recognition
-- **THEN** the ring changes from listening to recording to waiting and returns to listening once the request completes and the session is ready again
+- **THEN** the edge changes from a soft steady listening glow to a brighter pulsing recording glow, then to a dimmer steady waiting glow until the response is resolved
+- **AND** a ready session then returns to the listening glow
 
 #### Scenario: Speech arrives during a pending request
 
 - **WHEN** another sound or command is detected before recognition or saving completes
-- **THEN** the ring continues to show waiting while the previous request is pending
+- **THEN** the edge continues to show waiting while the previous request is pending
 
 #### Scenario: Voice scoring stops or encounters an error
 
-- **WHEN** the organizer disarms voice scoring or the session stops because microphone access or the connection is unavailable
-- **THEN** the ring clears and the actions page shows any actionable error
+- **WHEN** the organizer mutes voice scoring or the session stops because microphone access or the connection is unavailable
+- **THEN** the listening glow clears and the actions page shows any actionable error
+
+#### Scenario: A clip can safely be retried
+
+- **WHEN** a clip is discarded, unclear, or fails before a save can have committed
+- **THEN** the watch shows a brief distinct failure glow, speaks a short “Try again” prompt when local audio is available, and allows a fresh command when capture is ready
+- **AND** the watch does not interpret its own prompt as a scoring command
+
+#### Scenario: Animation or local speech is unavailable
+
+- **WHEN** animations are disabled or local speech cannot play
+- **THEN** the watch represents recording and failure with a steady treatment and an accessible state, and retains the actionable message
 
 #### Scenario: Preview a command
 
 - **WHEN** the organizer uses voice preview
 - **THEN** the actions page still shows the transcript and matched action or the failure
+
+### Requirement: Diagnose interruptions in the voice scoring path
+
+The system SHALL make voice session and utterance outcomes distinguishable across capture, transport, recognition, and save using correlated statuses and durations. Diagnostics SHALL exclude audio, transcripts, spoken aliases, and account credentials, and SHALL NOT create game history entries.
+
+#### Scenario: An attempt ends before the API receives a clip
+
+- **WHEN** Wear OS detects speech but discards a clip or fails to deliver it to the paired phone
+- **THEN** diagnostics on the watch distinguish capture discard from delivery failure without requiring a matching server request
+
+#### Scenario: A clip reaches the service
+
+- **WHEN** a submitted clip is interpreted, rejected, or saved
+- **THEN** the phone relay and server can correlate the completed stages and distinguish an unclear command, a transport failure, and a confirmed save without exposing the command content
+
+#### Scenario: The session stops or resumes
+
+- **WHEN** an interruption ends or restarts Wear capture
+- **THEN** diagnostics record the stop or resume reason, including a lifecycle, permission, or connection change
