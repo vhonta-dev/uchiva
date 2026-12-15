@@ -10,6 +10,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -309,6 +312,7 @@ private fun ScorePanel(
     modifier: Modifier,
 ) {
     val player = summary.scoringPlayer(score.playerId)
+    val serves = summary.isOpen && game.nextServerId == player.id
     val won = game.status == CompetitionGameStatus.Finished && game.winnerId == player.id
     val dimmed = game.status == CompetitionGameStatus.Finished && !won
     val opacity by animateFloatAsState(
@@ -326,13 +330,23 @@ private fun ScorePanel(
             verticalArrangement = Arrangement.spacedBy(UchihaTokens.spaceSmall.dp),
         ) {
             PlayerAvatar(loadAvatar, player, 44.dp)
-            Text(
-                player.displayName,
-                fontSize = UchihaTokens.typePlayer.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    player.displayName,
+                    fontSize = UchihaTokens.typePlayer.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                )
+                if (serves) {
+                    Box(Modifier.size(13.dp).border(1.dp, Color(UchihaTokens.action), CircleShape)
+                        .padding(3.dp).background(Color(UchihaTokens.action), CircleShape)
+                        .semantics { contentDescription = "${player.displayName} serves next" })
+                }
+            }
             Box(Modifier.fillMaxWidth().sizeIn(minHeight = 86.dp), contentAlignment = Alignment.Center) {
                 if (won) VictoryHalo(Modifier.matchParentSize(), animateWinner, onCelebrated)
                 Text(

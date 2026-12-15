@@ -268,6 +268,28 @@ test("the migration enforces player identity and valid games", async (t) => {
       .first("total"),
     0,
   );
+  const legacy = await database
+    .prepare(
+      "SELECT first_score, second_score, status FROM competition_games WHERE id = 'game'",
+    )
+    .first();
+  await migrate(database, "0015_first_serve.sql");
+  assert.deepEqual(
+    await database
+      .prepare(
+        "SELECT first_score, second_score, status, first_server_id, serve_revision FROM competition_games WHERE id = 'game'",
+      )
+      .first(),
+    { ...legacy, first_server_id: null, serve_revision: null },
+  );
+  assert.equal(
+    await database
+      .prepare(
+        "SELECT first_serve_strategy FROM competitions WHERE id = 'competition'",
+      )
+      .first("first_serve_strategy"),
+    "alternate",
+  );
 });
 
 async function migrate(database, file = "0001_players_and_games.sql") {
@@ -1222,7 +1244,7 @@ test("NestJS player and competition API persists and authorizes requests through
 
   await t.test(
     "head-to-head analytics scope the effective history to the signed-in pair",
-    async () => {
+    async (analyticsTest) => {
       const fixture = await createAnalyticsFixture(request, database);
       const { maya, alex, june, lee, comeback, reverse, lastPointAt } = fixture;
       const origin = "https://analytics.example.test";
@@ -1432,6 +1454,193 @@ test("NestJS player and competition API persists and authorizes requests through
         });
       }
       await request(older(alex, "invalid"), { email: maya.email, status: 400 });
+      await analyticsTest.test(
+        "first serve uses saved pair history and the selected competition strategy",
+        async () => {
+          const roster = [maya.id, alex.id, june.id];
+          const competition = (strategy, status = 201) =>
+            request("competitions", {
+              email: maya.email,
+              status,
+              data: {
+                name: "First serve trial",
+                playerIds: roster,
+                firstServeStrategy: strategy,
+              },
+            });
+          const create = (id, first, second) =>
+            request(`competitions/${id}/games`, {
+              email: first.email,
+              status: 201,
+              data: {
+                firstPlayerId: first.id,
+                secondPlayerId: second.id,
+                target: 11,
+              },
+            });
+          const gamePath = (game) =>
+            `competitions/${game.competitionId}/games/${game.id}`;
+          const award = (game, scorer, player) =>
+            request(`${gamePath(game)}/points`, {
+              email: scorer.email,
+              data: { playerId: player.id, actionId: randomUUID() },
+            });
+          const finish = async (game, scorer, player) => {
+            for (let point = 0; point < 11; point++)
+              game = await award(game, scorer, player);
+            return game;
+          };
+          await competition("unsupported", 400);
+          const alternating = await competition(undefined);
+          assert.equal(alternating.firstServeStrategy, "alternate");
+          const base = await create(alternating.id, maya, alex);
+          assert.ok([maya.id, alex.id].includes(base.firstServerId));
+          assert.equal(base.nextServerId, base.firstServerId);
+          await create(alternating.id, maya, june);
+          const started = await Promise.all([
+            create(alternating.id, alex, maya),
+            create(alternating.id, maya, alex),
+          ]);
+          const { results: ordered } = await database
+            .prepare(
+              "SELECT first_server_id FROM competition_games WHERE id IN (?, ?) ORDER BY serve_revision",
+            )
+            .bind(started[0].id, started[1].id)
+            .all();
+          assert.notEqual(ordered[0].first_server_id, base.firstServerId);
+          assert.equal(ordered[1].first_server_id, base.firstServerId);
+          let current = await award(base, maya, alex);
+          assert.equal(current.nextServerId, base.firstServerId);
+          current = await award(base, maya, alex);
+          assert.notEqual(current.nextServerId, base.firstServerId);
+          const beforeUndo = await request(`${gamePath(base)}/scoreboard`, {
+            email: maya.email,
+          });
+          current = await request(`${gamePath(base)}/undo`, {
+            email: maya.email,
+            data: {
+              actionId: randomUUID(),
+              expectedSequence: current.historyVersion,
+              targetId: beforeUndo.undo.targetId,
+            },
+          });
+          assert.equal(current.nextServerId, base.firstServerId);
+          assert.equal(
+            (
+              await request(`${gamePath(base)}/scoreboard`, {
+                email: alex.email,
+              })
+            ).firstServerId,
+            base.firstServerId,
+          );
+
+          const previous = await competition("previous-winner");
+          assert.equal(previous.firstServeStrategy, "previous-winner");
+          const first = await create(previous.id, maya, alex);
+          const completed = await finish(first, maya, alex);
+          assert.equal(completed.nextServerId, undefined);
+          await database
+            .prepare(
+              "UPDATE competition_games SET first_server_id = NULL, serve_revision = NULL WHERE id = ?",
+            )
+            .bind(completed.id)
+            .run();
+          assert.equal(
+            (
+              await request(`${gamePath(completed)}/scoreboard`, {
+                email: maya.email,
+              })
+            ).firstServerId,
+            undefined,
+          );
+          const abandoned = await create(previous.id, maya, alex);
+          await request(`${gamePath(abandoned)}/abandon`, {
+            email: maya.email,
+            data: {},
+          });
+          await finish(await create(previous.id, maya, june), maya, june);
+          const following = await create(previous.id, alex, maya);
+          assert.equal(following.firstServerId, alex.id);
+          const action = {
+            actionId: randomUUID(),
+            expectedHistoryVersion: completed.historyVersion,
+          };
+          const rematch = () =>
+            request(`${gamePath(completed)}/rematch`, {
+              email: maya.email,
+              data: action,
+              status: 201,
+            });
+          const child = await rematch();
+          assert.equal(child.firstServerId, alex.id);
+          assert.deepEqual(await rematch(), child);
+          const historicalDuplicate = randomUUID();
+          await database
+            .prepare(`
+            INSERT INTO competition_games (id, competition_id, creator_id, first_player_id, second_player_id,
+              target, created_at, rematch_of_id, created_revision)
+            SELECT ?, g.competition_id, g.creator_id, g.first_player_id, g.second_player_id, g.target,
+              g.created_at, g.rematch_of_id, c.revision + 1
+            FROM competition_games g JOIN competitions c ON c.id = g.competition_id WHERE g.id = ?
+          `)
+            .bind(historicalDuplicate, child.id)
+            .run();
+          assert.deepEqual(
+            (
+              await request(`${gamePath(completed)}/scoreboard`, {
+                email: alex.email,
+              })
+            ).rematch,
+            { gameId: child.id, createdRevision: child.createdRevision },
+          );
+          assert.deepEqual(await rematch(), child);
+
+          const closing = await competition("alternate");
+          const closeSource = await finish(
+            await create(closing.id, maya, alex),
+            maya,
+            maya,
+          );
+          const [race] = await Promise.all([
+            request(`${gamePath(closeSource)}/rematch`, {
+              email: maya.email,
+              data: {},
+              status: [201, 409],
+            }),
+            request(`competitions/${closing.id}/end`, {
+              email: maya.email,
+              data: {},
+            }),
+          ]);
+          const closed = await request(`competitions/${closing.id}`, {
+            email: alex.email,
+          });
+          const children = closed.games.filter(
+            ({ rematchOfId }) => rematchOfId === closeSource.id,
+          );
+          assert.equal(closed.status, "ended");
+          if (race.code) {
+            assert.equal(race.code, "COMPETITION_ENDED");
+            assert.equal(children.length, 0);
+          } else {
+            assert.equal(children.length, 1);
+            assert.equal(children[0].id, race.id);
+            assert.equal(children[0].status, "abandoned");
+          }
+
+          const random = await competition("random-each-game");
+          assert.equal(random.firstServeStrategy, "random-each-game");
+          const randomGame = await create(random.id, maya, alex);
+          assert.ok([maya.id, alex.id].includes(randomGame.firstServerId));
+          const reloaded = await request(`competitions/${random.id}`, {
+            email: alex.email,
+          });
+          assert.equal(
+            reloaded.games[0].firstServerId,
+            randomGame.firstServerId,
+          );
+        },
+      );
     },
   );
 });
@@ -2194,14 +2403,17 @@ async function checkCompetitionApi(
     ...finished21,
     historyVersion: finished21.historyVersion + 1,
   });
+  const { nextServerId: replayServer, ...replayResult } = replay;
+  const { nextServerId: partialServer, ...partialResult } = partial;
+  assert.ok(replayServer && partialServer);
   assert.deepEqual(results.get(replay.id), {
-    ...replay,
+    ...replayResult,
     historyVersion: replay.historyVersion + 1,
     status: "abandoned",
     endedAt: ended.endedAt,
   });
   assert.deepEqual(results.get(abandoned.id), {
-    ...partial,
+    ...partialResult,
     historyVersion: partial.historyVersion + 1,
     status: "abandoned",
     endedAt: ended.endedAt,

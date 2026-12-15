@@ -10,6 +10,7 @@ internal data class CompetitionSummary(
     val roster: List<Player>,
     val createdAt: String,
     val isOpen: Boolean,
+    val firstServeStrategy: FirstServeStrategy = FirstServeStrategy.Alternate,
 )
 
 internal data class Competition(
@@ -17,6 +18,12 @@ internal data class Competition(
     val games: List<CompetitionGame>,
     val revision: Long,
 )
+
+internal enum class FirstServeStrategy(val wireValue: String, val label: String, val description: String) {
+    Alternate("alternate", "Alternate", "Draw randomly the first time a pair plays, then alternate."),
+    PreviousWinner("previous-winner", "Previous winner", "Draw randomly until the pair has a winner, then use their last winner."),
+    RandomEachGame("random-each-game", "Random each game", "Draw randomly before every game."),
+}
 
 internal data class CompetitionScore(val playerId: String, val points: Long)
 
@@ -42,7 +49,20 @@ internal data class CompetitionGame(
     val history: GameHistory?,
     val dismissalRevision: Long? = null,
     val savedSwitchHands: Boolean? = null,
+    val firstServerId: String? = null,
 ) {
+    val nextServerId: String?
+        get() {
+            if (status != CompetitionGameStatus.InProgress || scores.size != 2) return null
+            val starter = scores.find { it.playerId == firstServerId } ?: return null
+            val other = scores.first { it.playerId != starter.playerId }
+            return when (GameRules.nextServerIsFirst(scores[0].points, scores[1].points, target)) {
+                true -> starter.playerId
+                false -> other.playerId
+                null -> null
+            }
+        }
+
     // Older backends omit the saved flag. Fall back to the shared rule for the saved score.
     val switchHands: Boolean
         get() = status == CompetitionGameStatus.InProgress && (savedSwitchHands ?: (scores.size == 2 &&

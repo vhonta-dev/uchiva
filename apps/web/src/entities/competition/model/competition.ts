@@ -1,5 +1,23 @@
 import type { Player } from "@/entities/player";
 
+export const firstServeOptions = {
+  alternate: {
+    label: "Alternate",
+    description: "Draw randomly the first time a pair plays, then alternate.",
+  },
+  "previous-winner": {
+    label: "Previous winner",
+    description:
+      "Draw randomly until the pair has a winner, then use their last winner.",
+  },
+  "random-each-game": {
+    label: "Random each game",
+    description: "Draw randomly before every game.",
+  },
+} as const;
+
+export type FirstServeStrategy = keyof typeof firstServeOptions;
+
 export type CompetitionGame = {
   id: string;
   creatorId: string;
@@ -10,6 +28,8 @@ export type CompetitionGame = {
   rematchOfId?: string | null;
   createdRevision?: number | null;
   historyVersion?: number;
+  firstServerId?: string;
+  nextServerId?: string;
   dismissalRevision?: number;
   history?: GameHistory;
   players: { id: string; score: number }[];
@@ -25,6 +45,7 @@ export type CompetitionSummary = {
   id: string;
   name: string;
   type: "free-form";
+  firstServeStrategy?: FirstServeStrategy;
   organizer: Player;
   roster: Player[];
   createdAt: string;

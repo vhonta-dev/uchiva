@@ -5,6 +5,7 @@ import type {
   CompetitionSummary,
   CorrectionAction,
   CorrectionDirection,
+  FirstServeStrategy,
   PointAction,
 } from "../model/competition";
 
@@ -26,7 +27,11 @@ const competitionPath = (id: string) => competitionHref(id).slice(1);
 export const competitionGameHref = (id: string, gameId: string) =>
   `${competitionHref(id)}/games/${encodeURIComponent(gameId)}`;
 
-export function createCompetition(body: { name: string; playerIds: string[] }) {
+export function createCompetition(body: {
+  name: string;
+  playerIds: string[];
+  firstServeStrategy: FirstServeStrategy;
+}) {
   return request<Competition>("competitions", { body });
 }
 

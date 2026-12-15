@@ -15,6 +15,16 @@ internal object GameRules {
         if (maxOf(first, second) >= target && abs(first - second) >= 2) GameOutcome.Finished
         else GameOutcome.InProgress
 
+    fun nextServerIsFirst(first: Long, second: Long, target: Int): Boolean? {
+        if ((target != 11 && target != 21) || outcome(first, second, target) == GameOutcome.Finished) return null
+        val interval = if (target == 11) 2 else 5
+        val total = first + second
+        val deuceTotal = 2L * (target - 1)
+        val rotations = if (minOf(first, second) >= target - 1) deuceTotal / interval + total - deuceTotal
+            else total / interval
+        return rotations % 2 == 0L
+    }
+
     /**
      * Players switch hands every 2 combined points in a game to 11 and every 5 in a game to 21.
      * From 10–10 or 20–20 they switch on every point. The finishing point never switches.

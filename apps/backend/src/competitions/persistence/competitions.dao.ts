@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "kysely";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
+import type { FirstServeStrategy } from "../game-rules.ts";
 import {
   type CorrectionOperation,
   gameHistoryColumns,
@@ -16,6 +17,7 @@ type CompetitionRow = {
   name: string;
   revision: number;
   type: "free-form";
+  first_serve_strategy: FirstServeStrategy;
   organizer_id: string;
   organizer_name: string;
   organizer_avatar_key: string | null;
@@ -41,6 +43,8 @@ export type CompetitionGameRow = {
   first_score: number;
   rematch_of_id: string | null;
   created_revision: number | null;
+  first_server_id: string | null;
+  serve_revision: number | null;
   second_score: number;
   status: "in_progress" | "finished" | "abandoned";
   winner_id: string | null;
@@ -68,6 +72,12 @@ const rosterView = sql`
   FROM competition_roster AS r JOIN players AS p ON p.id = r.player_id`;
 
 const rosterOrder = sql`ORDER BY p.display_name, p.id`;
+
+const pairHistory = (first: string, second: string) => sql`
+  previous.competition_id = c.id
+  AND min(previous.first_player_id, previous.second_player_id) = min(${first}, ${second})
+  AND max(previous.first_player_id, previous.second_player_id) = max(${first}, ${second})
+`;
 
 const competitionQueries = {
   list: () =>
@@ -132,9 +142,10 @@ const competitionQueries = {
     organizerId: string,
     createdAt: string,
     roster: string,
+    firstServeStrategy: FirstServeStrategy,
   ) => sql<{ id: string }>`
-    INSERT INTO competitions (id, name, organizer_id, created_at)
-    SELECT ${id}, ${name}, ${organizerId}, ${createdAt}
+    INSERT INTO competitions (id, name, organizer_id, created_at, first_serve_strategy)
+    SELECT ${id}, ${name}, ${organizerId}, ${createdAt}, ${firstServeStrategy}
     WHERE NOT EXISTS (
       SELECT 1 FROM json_each(${roster}) AS member
       WHERE NOT EXISTS (SELECT 1 FROM players WHERE id = member.value)
@@ -154,18 +165,34 @@ const competitionQueries = {
     target: number;
     createdAt: string;
     rematchOfId: string | null;
+    randomFirstServerId: string;
     rematchActionId?: string | undefined;
     expectedHistoryVersion?: number | undefined;
   }) => sql<CompetitionGameRow>`
     INSERT INTO competition_games (
       id, competition_id, creator_id, first_player_id, second_player_id, target, created_at,
-      rematch_of_id, created_revision
+      rematch_of_id, created_revision, first_server_id, serve_revision
     )
-    SELECT ${game.id}, id, ${game.creatorId}, ${game.firstId}, ${game.secondId},
+    SELECT ${game.id}, c.id, ${game.creatorId}, ${game.firstId}, ${game.secondId},
            ${game.target}, ${game.createdAt}, ${game.rematchOfId},
-           CASE WHEN ${game.rematchOfId} IS NOT NULL THEN revision + 1 END
-    FROM competitions
-    WHERE id = ${game.competitionId} AND ended_at IS NULL
+           CASE WHEN ${game.rematchOfId} IS NOT NULL THEN c.revision + 1 END,
+           coalesce(CASE c.first_serve_strategy
+             WHEN 'alternate' THEN (
+               SELECT CASE previous.first_server_id WHEN ${game.firstId} THEN ${game.secondId} ELSE ${game.firstId} END
+               FROM competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
+                 AND previous.first_server_id IS NOT NULL
+               ORDER BY previous.serve_revision DESC LIMIT 1
+             )
+             WHEN 'previous-winner' THEN (
+               SELECT previous.winner_id
+               FROM competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
+                 AND previous.status = 'finished' AND previous.winner_id IS NOT NULL
+               ORDER BY previous.ended_at DESC, previous.id DESC LIMIT 1
+             )
+           END, ${game.randomFirstServerId}),
+           c.revision + 1
+    FROM competitions AS c
+    WHERE c.id = ${game.competitionId} AND c.ended_at IS NULL
       AND EXISTS (
         SELECT 1 FROM competition_roster
         WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId}
@@ -390,11 +417,12 @@ export class CompetitionsDao {
     organizerId: string,
     createdAt: string,
     playerIds: string[],
+    firstServeStrategy: FirstServeStrategy,
   ) {
     const roster = JSON.stringify(playerIds);
     const [[created]] = await this.database.batch([
       competitionQueries
-        .create(id, name, organizerId, createdAt, roster)
+        .create(id, name, organizerId, createdAt, roster, firstServeStrategy)
         .compile(queries),
       competitionQueries.addRoster(id, roster).compile(queries),
     ]);

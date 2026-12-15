@@ -2,6 +2,7 @@ package dev.vhonta.pingpong.mobile.ui.competitions
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -44,6 +46,7 @@ import dev.vhonta.pingpong.mobile.data.competitions.CompetitionGame
 import dev.vhonta.pingpong.mobile.data.competitions.CompetitionGameSetup
 import dev.vhonta.pingpong.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.pingpong.mobile.data.competitions.CompetitionSummary
+import dev.vhonta.pingpong.mobile.data.competitions.FirstServeStrategy
 import dev.vhonta.pingpong.mobile.data.players.FriendshipStatus
 import dev.vhonta.pingpong.mobile.data.players.Player
 import dev.vhonta.pingpong.mobile.ui.players.PlayerAvatar
@@ -102,9 +105,11 @@ private fun CreateCompetitionForm(
     organizerId: String,
     friendIds: Set<String>,
     busy: Boolean,
-    create: (String, List<String>) -> Unit,
+    create: (String, List<String>, FirstServeStrategy) -> Unit,
 ) {
     var name by rememberSaveable(organizerId) { mutableStateOf("") }
+    var firstServe by rememberSaveable(organizerId) { mutableStateOf(FirstServeStrategy.Alternate) }
+    var showStrategies by remember { mutableStateOf(false) }
     var choices by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, Boolean>()) }
     fun isSelected(id: String) = choices[id] ?: (id in friendIds)
     val participants = players.filter { it.id != organizerId }
@@ -135,6 +140,19 @@ private fun CreateCompetitionForm(
         val suggestion = "$matchup · $date"
         OutlinedButton(onClick = { name = suggestion }, enabled = !busy) { Text(suggestion) }
     }
+    Text("First serve", style = MaterialTheme.typography.labelLarge)
+    Box {
+        OutlinedButton(onClick = { showStrategies = true }, enabled = !busy) { Text(firstServe.label) }
+        DropdownMenu(expanded = showStrategies, onDismissRequest = { showStrategies = false }) {
+            FirstServeStrategy.entries.forEach { strategy ->
+                DropdownMenuItem(text = { Text(strategy.label) }, onClick = {
+                    firstServe = strategy
+                    showStrategies = false
+                })
+            }
+        }
+    }
+    Text(firstServe.description, style = MaterialTheme.typography.bodySmall)
     Text("Choose other players")
     for ((label, group) in listOf("Suggested friends" to suggested, "Other players" to others)) {
         if (group.isEmpty()) continue
@@ -159,7 +177,7 @@ private fun CreateCompetitionForm(
         }
     }
     Button(
-        onClick = { create(name.trim(), roster) },
+        onClick = { create(name.trim(), roster, firstServe) },
         enabled = !busy && name.isNotBlank() && roster.size >= 2,
     ) {
         Text("Create competition")

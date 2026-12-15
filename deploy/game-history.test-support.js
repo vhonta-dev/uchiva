@@ -32,6 +32,7 @@ export async function assertGameHistory(database, snapshot) {
       firstScore: 0,
       secondScore: 0,
       rematchOfId: game.rematchOfId,
+      firstServerId: game.firstServerId ?? null,
     });
     if (game.rematchOfId) {
       const link = byGame

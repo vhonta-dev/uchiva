@@ -15,6 +15,7 @@ import dev.vhonta.pingpong.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.pingpong.mobile.data.competitions.PointAction
 import dev.vhonta.pingpong.mobile.data.competitions.canFinish
 import dev.vhonta.pingpong.mobile.data.competitions.RematchAction
+import dev.vhonta.pingpong.mobile.data.competitions.FirstServeStrategy
 import dev.vhonta.pingpong.mobile.data.network.ApiFailure
 import dev.vhonta.pingpong.mobile.ui.RequestState
 import dev.vhonta.pingpong.mobile.ui.session.SessionState
@@ -128,8 +129,8 @@ internal class CompetitionScreenState(
         openDetail(saved)
     }
 
-    fun createCompetition(name: String, playerIds: List<String>) = requests.run {
-        val saved = session.authenticated { repository.createCompetition(it, name, playerIds) }
+    fun createCompetition(name: String, playerIds: List<String>, strategy: FirstServeStrategy) = requests.run {
+        val saved = session.authenticated { repository.createCompetition(it, name, playerIds, strategy) }
         openDetail(saved)
     }
 

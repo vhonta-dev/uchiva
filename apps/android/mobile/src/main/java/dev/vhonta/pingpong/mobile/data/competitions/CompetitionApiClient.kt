@@ -22,8 +22,9 @@ internal class CompetitionApiClient(private val token: String) {
         return RallyHistory(saved.getString("gameId"), saved.getLong("historyVersion"), points)
     }
 
-    fun createCompetition(name: String, playerIds: List<String>): Competition {
+    fun createCompetition(name: String, playerIds: List<String>, strategy: FirstServeStrategy): Competition {
         val body = JSONObject().put("name", name).put("playerIds", JSONArray(playerIds))
+            .put("firstServeStrategy", strategy.wireValue)
         return request("competitions", body).toCompetition()
     }
 
@@ -75,6 +76,8 @@ private fun JSONObject.toCompetitionSummary() = CompetitionSummary(
     roster = getJSONArray("roster").objects { it.toPlayer() },
     createdAt = getString("createdAt"),
     isOpen = getString("status") == "open",
+    firstServeStrategy = FirstServeStrategy.entries.find { it.wireValue == optString("firstServeStrategy") }
+        ?: FirstServeStrategy.Alternate,
 )
 
 private fun JSONObject.toCompetition() = Competition(
@@ -100,6 +103,7 @@ private fun JSONObject.toCompetitionGame(): CompetitionGame {
         history = optJSONObject("history")?.toGameHistory(),
         dismissalRevision = if (isNull("dismissalRevision")) null else getLong("dismissalRevision"),
         savedSwitchHands = if (isNull("switchHands")) null else getBoolean("switchHands"),
+        firstServerId = if (isNull("firstServerId")) null else getString("firstServerId"),
         scores = getJSONArray("players").objects { CompetitionScore(it.getString("id"), it.getLong("score")) },
     )
 }

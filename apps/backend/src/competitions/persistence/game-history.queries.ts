@@ -94,7 +94,8 @@ function terminalPayload(reason: "won" | "explicit" | "competition_ended") {
 function creationPayload() {
   return sql`json_object(
     'firstPlayerId', g.first_player_id, 'secondPlayerId', g.second_player_id, 'organizerId', g.creator_id,
-    'target', g.target, 'firstScore', g.first_score, 'secondScore', g.second_score, 'rematchOfId', g.rematch_of_id
+    'target', g.target, 'firstScore', g.first_score, 'secondScore', g.second_score, 'rematchOfId', g.rematch_of_id,
+    'firstServerId', g.first_server_id
   )`;
 }
 
