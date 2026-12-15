@@ -147,6 +147,13 @@
   align-items: center;
 }
 
+.about-stats-images {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: var(--uchiha-space-medium);
+  align-items: start;
+}
+
 @media (max-width: 52rem) {
   .about-hero,
   .about-feature-grid,
