@@ -24,6 +24,8 @@ import dev.vhonta.pingpong.scoreboard.WatchGame
 import dev.vhonta.pingpong.scoreboard.WatchPlayer
 import dev.vhonta.pingpong.scoreboard.WatchScoreboardProtocol
 import dev.vhonta.pingpong.scoreboard.WatchSnapshot
+import dev.vhonta.pingpong.scoreboard.WatchRematch
+import dev.vhonta.pingpong.mobile.data.competitions.RematchAction
 import dev.vhonta.pingpong.scoreboard.uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -202,6 +204,18 @@ internal class WatchScoreboardBridge(
         // Forward the original request even if its first delivery already finished or corrected the game.
         return session.authenticated { token ->
             when (command.kind) {
+                WatchCommandKind.Rematch -> {
+                    require(command.targetId == reference.gameId)
+                    val game = competitions.rematch(
+                        token, reference.competitionId, reference.gameId,
+                        RematchAction(command.actionId, requireNotNull(command.expectedSequence)),
+                    )
+                    check(game.rematchOfId == reference.gameId && session.account?.player?.id == reference.accountId)
+                    val link = WatchRematch(game.id, requireNotNull(game.createdRevision))
+                    publish(reference.competitionId, game)
+                    return@authenticated reply("saved").put("actionId", command.actionId)
+                        .put("source", reference.json()).put("rematch", link.json())
+                }
                 WatchCommandKind.Finish -> competitions.dismissGame(
                     token, reference.competitionId, reference.gameId, requireNotNull(command.expectedSequence),
                 )

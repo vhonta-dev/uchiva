@@ -39,7 +39,7 @@ export async function assertGameHistory(database, snapshot) {
         .find(
           (event) =>
             event.kind === "rematch_started" &&
-            event.command_id === creation.command_id,
+            JSON.parse(event.payload_json).rematchId === game.id,
         );
       assert.ok(link);
       assert.equal(link.actor_id, creation.actor_id);

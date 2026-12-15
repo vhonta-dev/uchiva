@@ -5,6 +5,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsUUID,
   Max,
@@ -53,6 +54,18 @@ export class CorrectGame {
 
   @IsUUID("4")
   targetId!: string;
+}
+
+export class StartRematch {
+  @IsOptional()
+  @IsUUID("4")
+  actionId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedHistoryVersion?: number;
 }
 
 export class DismissGame {

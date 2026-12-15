@@ -23,6 +23,7 @@ import {
   DismissGame,
   NewCompetition,
   NewCompetitionGame,
+  StartRematch,
 } from "./competition.dto.ts";
 
 export function replyWithRevision<T>(
@@ -114,13 +115,14 @@ export class CompetitionsController {
     @Headers(identityHeader) identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
+    @Body() input: StartRematch,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
     return replyWithRevision(
       response,
       id,
-      await this.competitions.rematch(actor.id, id, gameId),
+      await this.competitions.rematch(actor.id, id, gameId, input),
     );
   }
 

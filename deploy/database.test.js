@@ -1986,22 +1986,49 @@ async function checkCompetitionApi(
     code: "COMPETITION_GAME_NOT_FOUND",
   });
   const finished21 = await finishAtDeuce(game21, 0);
-  const [replay] = await Promise.all([
+  const rematchAction = {
+    actionId: randomUUID(),
+    expectedHistoryVersion: finished21.historyVersion,
+  };
+  await rematch(finished21, {
+    data: {
+      ...rematchAction,
+      expectedHistoryVersion: finished21.historyVersion - 1,
+    },
+    status: 409,
+    code: "STALE_GAME_HISTORY",
+  });
+  const [replay, concurrentReplay] = await Promise.all([
     rematch(finished21, {
       email: pat,
-      data: { firstPlayerId: patId, target: 11 },
+      data: { ...rematchAction, firstPlayerId: patId, target: 11 },
+    }),
+    rematch(finished21, {
+      data: { ...rematchAction, actionId: randomUUID() },
     }),
     dismiss(finished21, { status: [200, 409] }),
   ]);
+  assert.equal(concurrentReplay.id, replay.id);
+  assert.deepEqual(await rematch(finished21, { data: rematchAction }), replay);
+  await rematch(finished21, {
+    data: {
+      ...rematchAction,
+      actionId: randomUUID(),
+      expectedHistoryVersion: finished21.historyVersion - 1,
+    },
+    status: 409,
+    code: "STALE_GAME_HISTORY",
+  });
   await dismiss(finished21, { status: 409, code: "FINISH_UNAVAILABLE" });
   assert.notEqual(replay.id, finished21.id);
   assert.equal(replay.competitionId, competition.id);
   assert.equal(replay.rematchOfId, finished21.id);
   assert.equal(replay.createdRevision, await savedRevision());
-  assert.ok(
-    !(await invitations(sam)).invitations.some(
+  assert.equal(
+    (await invitations(sam)).invitations.filter(
       ({ gameId }) => gameId === replay.id,
-    ),
+    ).length,
+    1,
   );
   const rematchSnapshot = await request(competitionPath, { email: sam });
   assert.deepEqual(rematchSnapshot.games[0], replay);
@@ -2104,6 +2131,11 @@ async function checkCompetitionApi(
   );
   const rematchedView = await wearScoreboard(finished21);
   assert.equal(rematchedView.canFinish, false);
+  assert.equal(rematchedView.canRematch, false);
+  assert.deepEqual(rematchedView.rematch, {
+    gameId: replay.id,
+    createdRevision: replay.createdRevision,
+  });
   assert.equal(rematchedView.undo, null);
   const correct = (direction, targetId, actionId = randomUUID()) =>
     request(`${competitionPath}/games/${historyGame.id}/${direction}`, {
