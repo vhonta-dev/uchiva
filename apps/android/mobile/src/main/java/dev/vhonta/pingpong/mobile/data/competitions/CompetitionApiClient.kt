@@ -50,9 +50,9 @@ internal class CompetitionApiClient(private val token: String) {
         request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/scorer", JSONObject())
             .toCompetitionGame()
 
-    fun rematch(id: String, gameId: String): CompetitionGame =
-        request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/rematch", JSONObject())
-            .toCompetitionGame()
+    fun rematch(id: String, gameId: String, action: RematchAction?) =
+        request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/rematch", JSONObject()
+            .put("actionId", action?.id).put("expectedHistoryVersion", action?.version)).toCompetitionGame()
 
     fun abandonGame(id: String, gameId: String): CompetitionGame =
         request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/abandon", JSONObject())

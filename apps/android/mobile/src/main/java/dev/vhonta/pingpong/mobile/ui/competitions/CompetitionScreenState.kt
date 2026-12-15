@@ -14,6 +14,7 @@ import dev.vhonta.pingpong.mobile.data.competitions.CorrectionAction
 import dev.vhonta.pingpong.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.pingpong.mobile.data.competitions.PointAction
 import dev.vhonta.pingpong.mobile.data.competitions.canFinish
+import dev.vhonta.pingpong.mobile.data.competitions.RematchAction
 import dev.vhonta.pingpong.mobile.data.network.ApiFailure
 import dev.vhonta.pingpong.mobile.ui.RequestState
 import dev.vhonta.pingpong.mobile.ui.session.SessionState
@@ -454,16 +455,29 @@ internal class CompetitionScreenState(
         }
     }
 
+    fun canRematch(game: CompetitionGame): Boolean = competition?.let { current ->
+        current.summary.isOpen && game.creatorId == session.account?.player?.id &&
+            game.status == CompetitionGameStatus.Finished && game.winnerId != null &&
+            current.games.none { it.rematchOfId == game.id }
+    } == true
+
+    private var rematchRequest: Pair<String, RematchAction>? = null
+
     fun rematchCompetitionGame() = requests.run {
         val current = competition ?: return@run
         val source = competitionGame ?: return@run
-        if (!current.summary.isOpen || source.status != CompetitionGameStatus.Finished) return@run
+        if (!canRematch(source)) return@run
+        val action = source.historyVersion?.let { version ->
+            rematchRequest?.takeIf { it.first == source.id && it.second.version == version }?.second
+                ?: RematchAction(UUID.randomUUID().toString(), version).also { rematchRequest = source.id to it }
+        }
         val created = try {
-            session.authenticated { repository.rematch(it, current.summary.id, source.id) }
+            session.authenticated { repository.rematch(it, current.summary.id, source.id, action) }
         } catch (error: ApiFailure) {
             if (error.status == 409 || error.code == "NOT_GAME_ORGANIZER") requestCompetitionRefresh()
             throw error
         }
+        rematchRequest = null
         gameStarted(current.summary.id, created)
         refreshAfterWrite(current.summary.id, created)
         savedCompetition.selectGame(created.id)

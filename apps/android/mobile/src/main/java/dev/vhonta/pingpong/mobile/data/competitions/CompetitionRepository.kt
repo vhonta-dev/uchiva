@@ -28,8 +28,8 @@ internal class CompetitionRepository {
     suspend fun takeOverScoring(token: String, id: String, gameId: String) =
         withContext(Dispatchers.IO) { CompetitionApiClient(token).takeOverScoring(id, gameId) }
 
-    suspend fun rematch(token: String, id: String, gameId: String) =
-        withContext(Dispatchers.IO) { CompetitionApiClient(token).rematch(id, gameId) }
+    suspend fun rematch(token: String, id: String, gameId: String, action: RematchAction? = null) =
+        withContext(Dispatchers.IO) { CompetitionApiClient(token).rematch(id, gameId, action) }
 
     suspend fun abandonGame(token: String, id: String, gameId: String) =
         withContext(Dispatchers.IO) { CompetitionApiClient(token).abandonGame(id, gameId) }

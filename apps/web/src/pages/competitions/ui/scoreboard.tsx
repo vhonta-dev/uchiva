@@ -110,7 +110,15 @@ function Scoreboard({
   });
 
   const rematch = useMutation({
-    mutationFn: () => createRematch(competition.id, game.id),
+    mutationFn: (action: {
+      source: string;
+      actionId: string;
+      expectedHistoryVersion?: number | undefined;
+    }) =>
+      createRematch(competition.id, action.source, {
+        actionId: action.actionId,
+        expectedHistoryVersion: action.expectedHistoryVersion,
+      }),
     onSuccess: refreshSaved,
     onError: refresh,
   });
@@ -460,23 +468,38 @@ function Scoreboard({
               {finish.isPending ? "Finishing…" : "Finish"}
             </button>
           )}
-          {gameOrganizer && competition.status === "open" && (
-            <button
-              type="button"
-              className="action"
-              disabled={gameWritePending || correctionBusy}
-              onClick={() => {
-                if (!rematch.isPending) {
-                  rematch.mutate(undefined, {
-                    onSuccess: (created) =>
-                      navigate(competitionGameHref(competition.id, created.id)),
-                  });
-                }
-              }}
-            >
-              {rematch.isPending ? "Starting rematch…" : "Rematch"}
-            </button>
-          )}
+          {gameOrganizer &&
+            competition.status === "open" &&
+            !hasRematch &&
+            game.winnerId && (
+              <button
+                type="button"
+                className="action"
+                disabled={gameWritePending || correctionBusy}
+                onClick={() => {
+                  if (!rematch.isPending) {
+                    const previous = rematch.variables;
+                    const action =
+                      previous?.source === game.id &&
+                      previous.expectedHistoryVersion === game.historyVersion
+                        ? previous
+                        : {
+                            source: game.id,
+                            actionId: crypto.randomUUID(),
+                            expectedHistoryVersion: game.historyVersion,
+                          };
+                    rematch.mutate(action, {
+                      onSuccess: (created) =>
+                        navigate(
+                          competitionGameHref(competition.id, created.id),
+                        ),
+                    });
+                  }
+                }}
+              >
+                {rematch.isPending ? "Starting rematch…" : "Rematch"}
+              </button>
+            )}
           <button
             type="button"
             className="min-h-11 rounded-md border px-4 font-medium hover:bg-secondary"

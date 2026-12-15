@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -151,6 +152,8 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: 
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 StatusText(state.connection ?: "Loading game…", Modifier.fillMaxWidth(0.7f))
                             }
+                        } else if (snapshot.result != null) {
+                            FinalScore(state, snapshot)
                         } else {
                             PointsPage(state, voice, pagerState)
                         }
@@ -185,6 +188,31 @@ private fun LiveBackHandler(enabled: Boolean, onBack: () -> Unit) {
         var edge = BackEventCompat.EDGE_NONE
         progress.collect { event -> edge = event.swipeEdge }
         if (edge == BackEventCompat.EDGE_NONE) onBack()
+    }
+}
+
+@Composable
+private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
+    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(UchihaTokens.header))) {
+        Column(
+            Modifier.align(Alignment.Center).fillMaxWidth(0.66f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            val result = snapshot.result.orEmpty()
+            val finalScore = snapshot.players.sortedBy { it.id != snapshot.organizerId }.joinToString("–") { it.score.toString() }
+            val foreground = Color(UchihaTokens.headerText)
+            Text(result, color = foreground, textAlign = TextAlign.Center, maxLines = 2)
+            Text(finalScore, color = foreground, style = MaterialTheme.typography.displaySmall)
+            if (snapshot.canRematch || state.rematchPending) {
+                ScoreButton(
+                    if (state.rematchPending) "Rematch pending" else "Rematch",
+                    enabled = state.canWrite && snapshot.canRematch,
+                    prominent = true,
+                ) { state.rematch(snapshot) }
+            }
+            Text("⌃", color = foreground, modifier = Modifier.semantics { contentDescription = "Swipe up for game actions" })
+        }
     }
 }
 

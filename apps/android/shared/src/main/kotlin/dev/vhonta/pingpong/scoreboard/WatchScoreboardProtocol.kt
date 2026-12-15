@@ -25,7 +25,7 @@ internal data class WatchGame(
 }
 
 // Point and TakeOver carry no history sequence. TakeOver targets the selected game.
-internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver }
+internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver, Rematch }
 
 internal data class WatchCommand(
     val game: WatchGame,
@@ -69,6 +69,15 @@ internal data class WatchCorrection(val targetId: String, val label: String) {
     }
 }
 
+internal data class WatchRematch(val gameId: String, val createdRevision: Long) {
+    fun json() = JSONObject().put("gameId", gameId).put("createdRevision", createdRevision)
+
+    companion object {
+        fun read(data: JSONObject) =
+            WatchRematch(data.uuid("gameId"), data.getLong("createdRevision").also { require(it > 0) })
+    }
+}
+
 internal data class WatchSnapshot(
     val game: WatchGame,
     val revision: Long,
@@ -90,6 +99,8 @@ internal data class WatchSnapshot(
     val organizerId: String? = null,
     val organizerName: String? = null,
     val canTakeOver: Boolean = false,
+    val canRematch: Boolean = false,
+    val rematch: WatchRematch? = null,
 ) {
     fun json() = JSONObject().put("game", game.json()).put("revision", revision)
         .put("players", JSONArray(players.map { it.json() })).put("result", result)
@@ -99,6 +110,7 @@ internal data class WatchSnapshot(
         .put("switchHands", switchHands).put("confirmedActionId", confirmedActionId)
         .put("target", target).put("recentActionIds", JSONArray(recentActionIds))
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
+        .put("canRematch", canRematch).put("rematch", rematch?.json())
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
@@ -125,6 +137,8 @@ internal data class WatchSnapshot(
                 if (data.isNull("organizerId")) null else data.uuid("organizerId"),
                 if (data.isNull("organizerName")) null else data.getString("organizerName"),
                 data.optBoolean("canTakeOver"),
+                data.optBoolean("canRematch"),
+                data.optJSONObject("rematch")?.let(WatchRematch::read),
             )
         }
     }

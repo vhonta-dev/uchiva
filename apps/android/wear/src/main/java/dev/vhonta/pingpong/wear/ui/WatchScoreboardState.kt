@@ -10,6 +10,7 @@ import dev.vhonta.pingpong.scoreboard.WatchCommand
 import dev.vhonta.pingpong.scoreboard.WatchCommandKind
 import dev.vhonta.pingpong.scoreboard.WatchGame
 import dev.vhonta.pingpong.scoreboard.WatchSnapshot
+import dev.vhonta.pingpong.scoreboard.WatchRematch
 import dev.vhonta.pingpong.scoreboard.uuid
 import dev.vhonta.pingpong.wear.data.InvitationPhone
 import dev.vhonta.pingpong.wear.data.PendingWatchCommand
@@ -89,6 +90,7 @@ internal class WatchScoreboardState(
     private val canSend get() = connection == null && !busy && pending == null
     // Corrections, Finish and voice use confirmed state, so they wait for queued points.
     val canWrite get() = canSend && requestedUndo == null && queue.points.isEmpty()
+    val rematchPending get() = pending?.command?.kind == WatchCommandKind.Rematch && pendingGame == selected
     val canRetry get() = connection == null && !busy && pendingGame == selected && pendingGame != null
     val voiceGame: WatchGame?
         get() = snapshot?.takeIf {
@@ -369,9 +371,18 @@ internal class WatchScoreboardState(
         val previous = snapshot
         if (saved.game != game || game.accountId != accountId || saved.revision < (previous?.revision ?: 0L)) return false
         val baseline = viewRevision ?: saved.revision.also { viewRevision = it }
-        if (saved.dismissalRevision?.let { it > baseline && it <= saved.revision } == true) {
+        val dismissed = saved.dismissalRevision?.takeIf { it > baseline && it <= saved.revision }
+        val successor = saved.rematch?.takeIf {
+            it.gameId != game.gameId && it.createdRevision <= saved.revision &&
+                (it.createdRevision > baseline || rematchPending)
+        }
+        if (dismissed != null && (successor == null || dismissed < successor.createdRevision) && !rematchPending) {
             if (pending?.command?.kind == WatchCommandKind.Finish && pendingGame == game) clearPending()
             showOffers()
+            return true
+        }
+        if (successor != null) {
+            followRematch(game, successor)
             return true
         }
         val followingGame = previous != null && saved.revision > previous.revision &&
@@ -532,6 +543,19 @@ internal class WatchScoreboardState(
         submit(displayed, WatchCommandKind.Finish, displayed.game.gameId, version)
     }
 
+    fun rematch(displayed: WatchSnapshot) {
+        val version = displayed.historyVersion ?: return
+        if (displayed != snapshot || !displayed.canRematch || displayed.result == null || !canWrite) return
+        submit(displayed, WatchCommandKind.Rematch, displayed.game.gameId, version)
+    }
+
+    private fun followRematch(source: WatchGame, successor: WatchRematch) {
+        if (source != selected || source.accountId != accountId || successor.gameId == source.gameId) return
+        if (pendingGame == source && (rematchPending || pending?.command?.kind == WatchCommandKind.Finish)) clearPending()
+        connection = null
+        select(source.copy(gameId = successor.gameId))
+    }
+
     fun takeOver(displayed: WatchSnapshot) {
         if (displayed != snapshot || !canTakeOver) return
         submit(displayed, WatchCommandKind.TakeOver, displayed.game.gameId)
@@ -542,7 +566,7 @@ internal class WatchScoreboardState(
         else when (kind) {
             WatchCommandKind.Undo -> displayed.undo
             WatchCommandKind.Redo -> displayed.redo
-            WatchCommandKind.Point, WatchCommandKind.Finish, WatchCommandKind.TakeOver -> null
+            WatchCommandKind.Point, WatchCommandKind.Finish, WatchCommandKind.TakeOver, WatchCommandKind.Rematch -> null
         }
 
     private fun submit(displayed: WatchSnapshot, kind: WatchCommandKind, targetId: String, version: Long? = null) {
@@ -571,13 +595,25 @@ internal class WatchScoreboardState(
         feedback = null
         action = scope.launch {
             var confirmed: WatchSnapshot? = null
+            var successor: WatchRematch? = null
             try {
                 val reply = phone.request(unconfirmed.phoneId, "command", unconfirmed.command.json())
                 when (reply.getString("status")) {
                     "saved" -> {
                         if (reply.optString("actionId") == unconfirmed.command.actionId) {
-                            clearPending()
-                            confirmed = reply.savedWatchSnapshot()
+                            val command = unconfirmed.command
+                            if (command.kind == WatchCommandKind.Rematch) {
+                                successor = runCatching {
+                                    check(WatchGame.read(reply.getJSONObject("source")) == command.game)
+                                    WatchRematch.read(reply.getJSONObject("rematch")).also {
+                                        check(it.gameId != command.game.gameId)
+                                    }
+                                }.getOrNull()
+                                if (successor == null) uncertain(automatic)
+                            } else {
+                                clearPending()
+                                confirmed = reply.savedWatchSnapshot()
+                            }
                             if (unconfirmed.command.kind == WatchCommandKind.Undo && selected == unconfirmed.command.game) {
                                 clearSwitchHands()
                                 lastPointAt = null
@@ -608,7 +644,9 @@ internal class WatchScoreboardState(
             } finally {
                 busy = false
                 queue.wake()
-                if (confirmed?.let { applySnapshot(it, fromRead = false) } != true) {
+                val rematch = successor
+                if (rematch != null) followRematch(unconfirmed.command.game, rematch)
+                else if (confirmed?.let { applySnapshot(it, fromRead = false) } != true) {
                     if (connection == null) connection = REFRESHING_SCORE
                     refresh.trySend(Unit)
                 }
@@ -634,6 +672,7 @@ internal class WatchScoreboardState(
     private fun uncertain(automatic: Boolean) {
         if (!automatic) reconcile = true
         feedback = when (pending?.command?.kind) {
+            WatchCommandKind.Rematch -> "Rematch unconfirmed"
             WatchCommandKind.Finish -> "Finish unconfirmed"
             WatchCommandKind.TakeOver -> "Scoring change unconfirmed"
             else -> "Score change unconfirmed"

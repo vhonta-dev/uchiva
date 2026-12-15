@@ -86,3 +86,5 @@ internal data class CorrectionAction(
     val expectedSequence: Long,
     val target: CorrectionTarget,
 )
+
+internal data class RematchAction(val id: String, val version: Long)

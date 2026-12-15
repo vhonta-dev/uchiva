@@ -260,6 +260,20 @@ export class CompetitionsService {
         game.winner_id !== null &&
         saved.dismissalRevision === undefined &&
         detail.flags?.rematched === 0,
+      canRematch:
+        organizer &&
+        (actorId === game.first_player_id ||
+          actorId === game.second_player_id) &&
+        competitionOpen &&
+        game.status === "finished" &&
+        game.winner_id !== null &&
+        !detail.successor,
+      rematch: detail.successor
+        ? {
+            gameId: detail.successor.id,
+            createdRevision: detail.successor.created_revision,
+          }
+        : undefined,
       switchHands: saved.switchHands,
       ...(organizer &&
         detail.flags?.confirmed && {
@@ -357,41 +371,106 @@ export class CompetitionsService {
     return this.insertGame(id, creatorId, firstId, secondId, input.target);
   }
 
-  async rematch(playerId: string, id: string, gameId: string) {
-    const { competition, game: found } = await this.dao.findWithGame(
-      id,
-      gameId,
-    );
-    const savedCompetition = requireCompetition(competition);
-    if (savedCompetition.ended_at !== null) {
-      throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
-    }
-    const game = requireGame(found);
-    requireGameOrganizer(game, playerId);
-    if (
-      game.creator_id !== game.first_player_id &&
-      game.creator_id !== game.second_player_id
-    ) {
-      throw apiError(
-        409,
-        "GAME_NOT_ELIGIBLE_FOR_REMATCH",
-        "The game organizer must be a player in the game.",
-      );
-    }
-    if (game.status !== "finished") {
-      throw apiError(
-        409,
-        "GAME_NOT_FINISHED",
-        "Finish the game before starting a rematch.",
-      );
-    }
-    return this.insertGame(
-      id,
-      game.creator_id,
-      game.first_player_id,
-      game.second_player_id,
-      game.target,
-      game.id,
+  async rematch(
+    playerId: string,
+    id: string,
+    gameId: string,
+    input: { actionId?: string; expectedHistoryVersion?: number },
+  ) {
+    const actionId = input.actionId?.toLowerCase();
+    const expected = input.expectedHistoryVersion ?? undefined;
+    const resolve = async () => {
+      const detail = await this.dao.rematchDetail(id, gameId, actionId);
+      const competition = requireCompetition(detail.competition);
+      const game = requireGame(detail.game);
+      requireGameOrganizer(game, playerId);
+      if (
+        game.creator_id !== game.first_player_id &&
+        game.creator_id !== game.second_player_id
+      ) {
+        throw apiError(
+          409,
+          "GAME_NOT_ELIGIBLE_FOR_REMATCH",
+          "The game organizer must be a player in the game.",
+        );
+      }
+      const { command, successor } = detail;
+      if (command) {
+        const payload = JSON.parse(command.request_json);
+        if (
+          command.kind !== "rematch" ||
+          command.actor_id !== playerId ||
+          payload.expectedHistoryVersion !== (expected ?? null) ||
+          !successor ||
+          payload.rematchId !== successor.id
+        ) {
+          throw apiError(
+            409,
+            "ACTION_ID_CONFLICT",
+            "This action ID belongs to another request.",
+          );
+        }
+        return { game, successor };
+      }
+      if (
+        competition.ended_at !== null &&
+        !(
+          successor &&
+          expected !== undefined &&
+          expected === successor.source_version
+        )
+      ) {
+        throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
+      }
+      if (game.status !== "finished" || game.winner_id === null) {
+        if (expected !== undefined)
+          throw apiError(
+            409,
+            "STALE_GAME_HISTORY",
+            "The result changed. Check the game before starting a rematch.",
+          );
+        throw apiError(
+          409,
+          "GAME_NOT_FINISHED",
+          "Finish the game before starting a rematch.",
+        );
+      }
+      if (
+        expected !== undefined &&
+        expected !==
+          (successor ? successor.source_version : game.history_version)
+      ) {
+        throw apiError(
+          409,
+          "STALE_GAME_HISTORY",
+          "The result changed. Check the game before starting a rematch.",
+        );
+      }
+      return { game, successor };
+    };
+    const { game, successor } = await resolve();
+    if (successor) return { body: gameView(successor), revision: undefined };
+    const created = await this.dao.createGame({
+      id: randomUUID(),
+      competitionId: id,
+      creatorId: playerId,
+      firstId: game.first_player_id,
+      secondId: game.second_player_id,
+      target: game.target,
+      createdAt: new Date().toISOString(),
+      rematchOfId: game.id,
+      rematchActionId: actionId,
+      expectedHistoryVersion: expected,
+    });
+    if (created.game)
+      return { body: gameView(created.game), revision: created.revision };
+    const latest = await resolve();
+    if (latest.successor)
+      return { body: gameView(latest.successor), revision: undefined };
+    throw apiError(
+      409,
+      "GAME_NOT_ELIGIBLE_FOR_REMATCH",
+      "The game is no longer available for a rematch.",
     );
   }
 
@@ -401,7 +480,6 @@ export class CompetitionsService {
     firstId: string,
     secondId: string,
     target: number,
-    rematchOfId: string | null = null,
   ) {
     const { game, revision } = await this.dao.createGame({
       id: randomUUID(),
@@ -411,21 +489,10 @@ export class CompetitionsService {
       secondId,
       target,
       createdAt: new Date().toISOString(),
-      rematchOfId,
+      rematchOfId: null,
     });
-    if (!game) {
-      if (
-        rematchOfId &&
-        (await this.dao.find(competitionId))?.ended_at === null
-      ) {
-        throw apiError(
-          409,
-          "GAME_NOT_FINISHED",
-          "Finish the game before starting a rematch.",
-        );
-      }
+    if (!game)
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
-    }
     return { body: gameView(game), revision };
   }
 

@@ -103,10 +103,14 @@ export const historyWrites = {
     insertCommand({ ...operation, kind }, creationPayload()),
   created: (operation: GameOperation) =>
     appendEvent(operation, "created", creationPayload()),
-  startRematch: (operation: GameOperation, childId: string) =>
+  startRematch: (
+    operation: GameOperation,
+    childId: string,
+    version: number | null,
+  ) =>
     insertCommand(
       { ...operation, kind: "rematch" },
-      sql`json_object('rematchId', ${childId})`,
+      sql`json_object('rematchId', ${childId}, 'expectedHistoryVersion', ${version})`,
       sql`EXISTS (SELECT 1 FROM competition_games WHERE id = ${childId})`,
     ),
   rematchStarted: (operation: GameOperation, childId: string) =>

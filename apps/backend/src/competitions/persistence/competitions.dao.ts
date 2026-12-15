@@ -97,6 +97,23 @@ const competitionQueries = {
       JOIN players AS p ON p.id IN (g.first_player_id, g.second_player_id)
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
       ORDER BY p.display_name, p.id`,
+  successor: (competitionId: string, sourceId: string) => sql<
+    CompetitionGameHistoryRow & { source_version: number | null }
+  >`
+    SELECT g.*, ${gameHistoryColumns}, (
+      SELECT sequence - 1 FROM game_events
+      WHERE game_id = ${sourceId} AND kind = 'rematch_started'
+        AND json_extract(payload_json, '$.rematchId') = g.id
+      ORDER BY sequence LIMIT 1
+    ) AS source_version
+    FROM competition_games AS g WHERE g.competition_id = ${competitionId} AND g.rematch_of_id = ${sourceId}
+    ORDER BY g.created_revision, g.id LIMIT 1`,
+  rematchCommand: (gameId: string, actionId: string | null) => sql<{
+    kind: string;
+    actor_id: string;
+    request_json: string;
+  }>`
+    SELECT kind, actor_id, request_json FROM game_commands WHERE game_id = ${gameId} AND command_id = ${actionId}`,
   scoreboardFlags: (
     competitionId: string,
     gameId: string,
@@ -137,6 +154,8 @@ const competitionQueries = {
     target: number;
     createdAt: string;
     rematchOfId: string | null;
+    rematchActionId?: string | undefined;
+    expectedHistoryVersion?: number | undefined;
   }) => sql<CompetitionGameRow>`
     INSERT INTO competition_games (
       id, competition_id, creator_id, first_player_id, second_player_id, target, created_at,
@@ -158,7 +177,16 @@ const competitionQueries = {
           WHERE source.id = ${game.rematchOfId}
             AND source.competition_id = ${game.competitionId}
             AND source.creator_id = ${game.creatorId}
-            AND source.status = 'finished'
+            AND source.status = 'finished' AND source.winner_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM competition_games AS child
+              WHERE child.competition_id = source.competition_id AND child.rematch_of_id = source.id
+            )
+            AND (${game.expectedHistoryVersion ?? null} IS NULL OR ${game.expectedHistoryVersion ?? null} =
+              (SELECT coalesce(max(sequence), 0) FROM game_events WHERE game_id = source.id))
+            AND NOT EXISTS (
+              SELECT 1 FROM game_commands WHERE game_id = source.id AND command_id = ${game.rematchActionId ?? game.id}
+            )
             AND ${game.creatorId} IN (source.first_player_id, source.second_player_id)
             AND source.first_player_id = ${game.firstId}
             AND source.second_player_id = ${game.secondId}
@@ -215,11 +243,11 @@ const orderedWrites = {
   inviteGamePlayers: (gameId: string) => sql`
     INSERT INTO game_invitations (id, game_id, recipient_id, created_at)
     SELECT ${randomUUID()}, id, first_player_id, created_at
-    FROM competition_games WHERE id = ${gameId} AND rematch_of_id IS NULL
+    FROM competition_games WHERE id = ${gameId}
       AND first_player_id <> creator_id
     UNION ALL
     SELECT ${randomUUID()}, id, second_player_id, created_at
-    FROM competition_games WHERE id = ${gameId} AND rematch_of_id IS NULL
+    FROM competition_games WHERE id = ${gameId}
       AND second_player_id <> creator_id`,
   // The command insert is adjacent to the projection update so only a new
   // command may increment the score, even when identical requests race.
@@ -304,22 +332,38 @@ export class CompetitionsDao {
     actorId: string,
     actionId: string | null,
   ) {
-    const [[competition], [game], players, commands, [flags], recentActions] =
-      await this.database.batch([
-        competitionQueries.find(competitionId).compile(queries),
-        competitionQueries
-          .gameWithHistory(competitionId, gameId)
-          .compile(queries),
-        competitionQueries.voicePlayers(competitionId, gameId).compile(queries),
-        historyQueries
-          .corrections(competitionId, actorId, gameId)
-          .compile(queries),
-        competitionQueries
-          .scoreboardFlags(competitionId, gameId, actorId, actionId)
-          .compile(queries),
-        historyQueries.recentPoints(gameId).compile(queries),
-      ]);
-    return { competition, game, players, commands, flags, recentActions };
+    const [
+      [competition],
+      [game],
+      players,
+      commands,
+      [flags],
+      recentActions,
+      [successor],
+    ] = await this.database.batch([
+      competitionQueries.find(competitionId).compile(queries),
+      competitionQueries
+        .gameWithHistory(competitionId, gameId)
+        .compile(queries),
+      competitionQueries.voicePlayers(competitionId, gameId).compile(queries),
+      historyQueries
+        .corrections(competitionId, actorId, gameId)
+        .compile(queries),
+      competitionQueries
+        .scoreboardFlags(competitionId, gameId, actorId, actionId)
+        .compile(queries),
+      historyQueries.recentPoints(gameId).compile(queries),
+      competitionQueries.successor(competitionId, gameId).compile(queries),
+    ]);
+    return {
+      competition,
+      game,
+      players,
+      commands,
+      flags,
+      recentActions,
+      successor,
+    };
   }
 
   async gameHistory(competitionId: string, gameId: string) {
@@ -373,6 +417,19 @@ export class CompetitionsDao {
     return { competition, game };
   }
 
+  async rematchDetail(id: string, gameId: string, actionId?: string) {
+    const [[competition], [game], [successor], [command]] =
+      await this.database.batch([
+        competitionQueries.find(id).compile(queries),
+        competitionQueries.gameWithHistory(id, gameId).compile(queries),
+        competitionQueries.successor(id, gameId).compile(queries),
+        competitionQueries
+          .rematchCommand(gameId, actionId ?? null)
+          .compile(queries),
+      ]);
+    return { competition, game, successor, command };
+  }
+
   async createGame(input: Parameters<typeof competitionQueries.createGame>[0]) {
     const operation = {
       gameId: input.id,
@@ -381,7 +438,11 @@ export class CompetitionsDao {
       occurredAt: input.createdAt,
     };
     const source = input.rematchOfId
-      ? { ...operation, gameId: input.rematchOfId }
+      ? {
+          ...operation,
+          gameId: input.rematchOfId,
+          actionId: input.rematchActionId ?? operation.actionId,
+        }
       : null;
     const [, , , , [version], [game]] = await this.database.batch([
       competitionQueries.createGame(input).compile(queries),
@@ -396,7 +457,13 @@ export class CompetitionsDao {
         .compile(queries),
       ...(source
         ? [
-            historyWrites.startRematch(source, input.id).compile(queries),
+            historyWrites
+              .startRematch(
+                source,
+                input.id,
+                input.expectedHistoryVersion ?? null,
+              )
+              .compile(queries),
             historyWrites.rematchStarted(source, input.id).compile(queries),
           ]
         : []),

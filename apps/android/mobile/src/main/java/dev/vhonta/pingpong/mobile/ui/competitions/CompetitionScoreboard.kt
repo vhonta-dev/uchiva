@@ -207,7 +207,7 @@ internal fun CompetitionScoreboard(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
             ) { Text("Abandon game") }
         }
-        if (gameOrganizer && summary.isOpen && game.status == CompetitionGameStatus.Finished) {
+        if (state.canRematch(game)) {
             Button(onClick = state::rematchCompetitionGame, enabled = !state.busy && pendingCorrection == null) {
                 Text("Rematch")
             }

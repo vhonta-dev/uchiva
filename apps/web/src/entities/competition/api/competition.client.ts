@@ -37,10 +37,14 @@ export function createCompetitionGame(
   return request<CompetitionGame>(`${competitionPath(id)}/games`, { body });
 }
 
-export function createRematch(id: string, gameId: string) {
+export function createRematch(
+  id: string,
+  gameId: string,
+  body: { actionId: string; expectedHistoryVersion?: number | undefined },
+) {
   return request<CompetitionGame>(
     `${competitionGameHref(id, gameId).slice(1)}/rematch`,
-    { body: {} },
+    { body },
   );
 }
 
