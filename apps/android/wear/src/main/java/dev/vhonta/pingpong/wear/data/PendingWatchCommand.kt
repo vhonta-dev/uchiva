@@ -7,7 +7,11 @@ import dev.vhonta.pingpong.scoreboard.WatchCommandKind
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class PendingWatchCommand(val phoneId: String, val command: WatchCommand)
+internal data class PendingWatchCommand(
+    val phoneId: String,
+    val command: WatchCommand,
+    val attempted: Boolean = false,
+)
 
 /** String storage behind the command store, so the queue can be tested without Android. */
 internal interface CommandPreferences {
@@ -65,11 +69,12 @@ internal class PendingWatchCommandStore(private val preferences: CommandPreferen
     private fun parseEntry(value: String): PendingWatchCommand? = runCatching { readEntry(JSONObject(value)) }.getOrNull()
 
     private fun readEntry(data: JSONObject): PendingWatchCommand? = runCatching {
-        PendingWatchCommand(data.getString("phoneId"), WatchCommand.read(data.getJSONObject("command")))
+        val command = WatchCommand.read(data.getJSONObject("command"))
+        PendingWatchCommand(data.getString("phoneId"), command, data.optBoolean("attempted", command.kind == WatchCommandKind.Point))
     }.getOrNull()
 
     private fun entryJson(pending: PendingWatchCommand) =
-        JSONObject().put("phoneId", pending.phoneId).put("command", pending.command.json())
+        JSONObject().put("phoneId", pending.phoneId).put("command", pending.command.json()).put("attempted", pending.attempted)
 
     private fun queueJson(queue: List<PendingWatchCommand>) = JSONArray(queue.map(::entryJson)).toString()
 

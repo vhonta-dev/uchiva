@@ -25,6 +25,9 @@ internal object HapticPatterns {
     fun opponentPoint(amplitudeControl: Boolean) =
         pattern(HapticUsage.Touch, level(200, amplitudeControl), listOf(40L, 110L, 40L))
 
+    fun undo(amplitudeControl: Boolean) =
+        pattern(HapticUsage.Touch, level(200, amplitudeControl), listOf(160L))
+
     fun rollback(amplitudeControl: Boolean) =
         pattern(HapticUsage.Alarm, level(255, amplitudeControl), List(11) { if (it % 2 == 0) 25L else 35L })
 

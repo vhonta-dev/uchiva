@@ -55,6 +55,7 @@ import dev.vhonta.pingpong.scoreboard.WatchCommandKind
 import dev.vhonta.pingpong.scoreboard.WatchGame
 import dev.vhonta.pingpong.scoreboard.WatchPlayer
 import dev.vhonta.pingpong.scoreboard.WatchSnapshot
+import dev.vhonta.pingpong.theme.UchihaTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -191,14 +192,10 @@ private fun LiveBackHandler(enabled: Boolean, onBack: () -> Unit) {
 private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, pagerState: PagerState) {
     // Show the confirmed score with the queued points applied, so a gesture changes the score at once.
     val snapshot = state.displayed ?: return
-    // The viewer is either the game's organizer or its opponent. Keep their sides fixed on both watches.
-    val viewerIndex = snapshot.players.indexOfFirst { it.id == snapshot.game.accountId }
-    val expectedViewerIndex = if (snapshot.organizer) 0 else 1
-    val players = if (viewerIndex >= 0 && viewerIndex != expectedViewerIndex) {
-        snapshot.players.asReversed()
-    } else {
-        snapshot.players
-    }
+    val organizerId = snapshot.organizerId ?: snapshot.players.firstOrNull {
+        (it.id == snapshot.game.accountId) == snapshot.organizer
+    }?.id
+    val players = snapshot.players.sortedBy { it.id != organizerId }
     val colors = MaterialTheme.colorScheme
     val ambient = state.ambient
     val scoring = Modifier.scoringSurface(
@@ -213,6 +210,7 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
         when (outcome) {
             GestureOutcome.Tap -> state.record(ScoringSource.Tap, ScoringSide.Wearer)
             GestureOutcome.Swipe -> state.record(ScoringSource.Swipe, ScoringSide.Opponent)
+            GestureOutcome.Hold -> state.undoLatest(hold = true)
             GestureOutcome.Ignored -> Unit
         }
     }
@@ -220,19 +218,18 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             Modifier.fillMaxSize().clip(CircleShape)
+                .background(if (ambient) Color.Black else Color(UchihaTokens.header))
                 .scoreboardCues(voice.activity.takeUnless { ambient }, state.switchHandsVisible && !ambient)
                 .then(scoring),
         ) {
-            Row(Modifier.fillMaxSize()) {
-                players.forEachIndexed { index, player ->
-                    // In ambient mode, scores are outlined on black to save the AMOLED screen.
-                    PlayerHalf(
-                        player = player,
-                        background = if (index == 0 && !ambient) colors.primary else Color.Black,
-                        foreground = if (index == 0 && !ambient) colors.onPrimary else colors.onBackground,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            Column(
+                Modifier.align(Alignment.Center).fillMaxWidth(0.74f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                players.forEach { PlayerScoreRow(it, Color(UchihaTokens.headerText)) }
+            }
+            if (state.waitingForUndo && !ambient) {
+                StatusText("Checking last point…", Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
             }
             if (state.queuedPoints > 0 && !ambient) {
                 // A small dot while points wait for the phone. The management page says how many.
@@ -247,21 +244,19 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
 }
 
 @Composable
-private fun PlayerHalf(player: WatchPlayer, background: Color, foreground: Color, modifier: Modifier) {
-    val score = player.score.toString()
-
-    Column(
-        modifier = modifier.fillMaxSize().background(background).padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+private fun PlayerScoreRow(player: WatchPlayer, foreground: Color) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            player.name, color = foreground, style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            player.name, modifier = Modifier.weight(1f), color = foreground,
+            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
-            score, color = foreground, textAlign = TextAlign.Center, maxLines = 1,
-            style = if (score.length <= 2) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displaySmall,
+            player.score.toString(), color = foreground, textAlign = TextAlign.End, maxLines = 1,
+            style = if (player.score < 100) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall,
         )
     }
 }
@@ -322,9 +317,8 @@ private fun ManagementPage(
         if (snapshot != null) {
             if (state.pendingGame == game) {
                 item { ScoreButton("Retry same action", state.canRetry, onClick = state::retry) }
-            } else if (state.canUndoUnsent) {
-                // The latest point has not left the watch, so Undo removes it with no network write.
-                item { ScoreButton("Undo", enabled = true, detail = "Unsent point", onClick = state::undoUnsent) }
+            } else if (state.hasQueuedUndo) {
+                item { ScoreButton("Undo", enabled = true, detail = "Latest point") { state.undoLatest(hold = false) } }
             } else {
                 if (snapshot.canFinish) {
                     item { ScoreButton("Finish", state.canWrite, prominent = true) { state.finish(snapshot) } }
@@ -332,7 +326,7 @@ private fun ManagementPage(
                 state.correctionTarget(snapshot, WatchCommandKind.Undo)?.let { target ->
                     item {
                         ScoreButton("Undo", state.canWrite, detail = target.label) {
-                            state.correct(snapshot, WatchCommandKind.Undo)
+                            state.undoLatest(hold = false)
                         }
                     }
                 }

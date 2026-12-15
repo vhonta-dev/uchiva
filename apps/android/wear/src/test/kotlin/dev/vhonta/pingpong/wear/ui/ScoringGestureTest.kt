@@ -38,6 +38,11 @@ class ScoringGestureTest {
     fun longPressIsNotATap() {
         assertEquals(GestureOutcome.Tap, classify(line(0f, millis = 349L)))
         assertEquals(GestureOutcome.Ignored, classify(line(0f, millis = 351L)))
+        assertEquals(GestureOutcome.Hold, classify(line(0f, millis = 600L)))
+        assertEquals(GestureOutcome.Hold, classify(line(0f, millis = 600L), ScoringGate(lastPointAtMillis = 9_900L)))
+        assertEquals(GestureOutcome.Ignored, classify(line(12f, millis = 650L)))
+        assertEquals(GestureOutcome.Ignored, classify(line(0f, millis = 650L, pointers = 2)))
+        assertEquals(GestureOutcome.Ignored, classify(line(0f, millis = 650L), ScoringGate(ambient = true)))
     }
 
     @Test

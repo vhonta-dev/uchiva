@@ -21,6 +21,7 @@ internal interface ScoreboardCues {
     fun point(side: ScoringSide, switchHands: Boolean)
     fun switchHands()
     fun rollback()
+    fun undo()
     fun stop()
 }
 

@@ -6,6 +6,7 @@ import kotlin.math.hypot
 // Estimates from the design. Tune them after the device trial with both owners.
 internal object ScoringGestureThresholds {
     const val TAP_MAX_MILLIS = 350L
+    const val UNDO_HOLD_MILLIS = 600L
     const val DEFAULT_TOUCH_SLOP_DP = 8f
     const val SWIPE_MIN_WIDTH_FRACTION = 0.28f
     const val SWIPE_FLING_FREE_WIDTH_FRACTION = 0.45f
@@ -19,7 +20,7 @@ internal object ScoringGestureThresholds {
     const val VELOCITY_WINDOW_MILLIS = 100L
 }
 
-internal enum class GestureOutcome { Tap, Swipe, Ignored }
+internal enum class GestureOutcome { Tap, Swipe, Hold, Ignored }
 
 internal data class GestureResult(val outcome: GestureOutcome, val reason: String)
 
@@ -54,8 +55,6 @@ internal object ScoringGesture {
         when {
             gate.ambient -> return ignored("ambient")
             gate.settling -> return ignored("settling")
-            gate.lastPointAtMillis?.let { down.timeMillis - it < thresholds.LOCKOUT_MILLIS } == true ->
-                return ignored("lockout")
             !trace.released -> return ignored("cancelled")
             trace.maxPointers > 1 -> return ignored("multi_pointer")
             trace.maxTouchMajorDp > thresholds.PALM_TOUCH_MAJOR_DP -> return ignored("palm")
@@ -63,6 +62,12 @@ internal object ScoringGesture {
 
         val duration = up.timeMillis - down.timeMillis
         val travel = trace.samples.maxOf { hypot(it.xDp - down.xDp, it.yDp - down.yDp) }
+        if (travel <= touchSlopDp && duration >= thresholds.UNDO_HOLD_MILLIS) {
+            return GestureResult(GestureOutcome.Hold, "hold")
+        }
+        if (gate.lastPointAtMillis?.let { down.timeMillis - it < thresholds.LOCKOUT_MILLIS } == true) {
+            return ignored("lockout")
+        }
         if (travel <= touchSlopDp) {
             return if (duration <= thresholds.TAP_MAX_MILLIS) GestureResult(GestureOutcome.Tap, "tap")
             else ignored("long_press")

@@ -69,7 +69,8 @@ private suspend fun PointerInputScope.detectScoring(
                 break
             }
         }
-        val trace = GestureTrace(samples, pointers, touchMajor, released && !pagerMoved())
+        val ending = gate()
+        val trace = GestureTrace(samples, pointers, touchMajor, released && !pagerMoved() && !ending.ambient && !ending.settling)
         val result = ScoringGesture.classify(trace, widthDp, started, touchSlopDp)
         logGesture(result, trace, widthDp)
         if (result.outcome != GestureOutcome.Ignored) onGesture(result.outcome)

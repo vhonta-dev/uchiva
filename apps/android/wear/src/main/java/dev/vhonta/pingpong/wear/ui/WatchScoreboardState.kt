@@ -71,6 +71,7 @@ internal class WatchScoreboardState(
     private var pending by mutableStateOf(commandStore.load())
     private val queue = PointQueue(scope, phone, commandStore, paused = { busy }, onEvent = ::onQueueEvent)
     private var rejectedCorrection by mutableStateOf<Pair<WatchGame, Long>?>(null)
+    private var requestedUndo by mutableStateOf<WatchCommand?>(null)
     private var reconcile = pending != null
     private var generation = 0
     private var viewRevision: Long? = null
@@ -87,11 +88,11 @@ internal class WatchScoreboardState(
         get() = pending?.command?.game?.takeIf { it.accountId == accountId }
     private val canSend get() = connection == null && !busy && pending == null
     // Corrections, Finish and voice use confirmed state, so they wait for queued points.
-    val canWrite get() = canSend && queue.points.isEmpty()
+    val canWrite get() = canSend && requestedUndo == null && queue.points.isEmpty()
     val canRetry get() = connection == null && !busy && pendingGame == selected && pendingGame != null
     val voiceGame: WatchGame?
         get() = snapshot?.takeIf {
-            it.organizer && it.game == selected && it.game.accountId == accountId &&
+            requestedUndo == null && it.organizer && it.game == selected && it.game.accountId == accountId &&
                 (connection == null || connection == REFRESHING_SCORE) &&
                 (it.canScore || it.undo?.let { target -> target.label != "Abandon game" } == true)
         }?.game
@@ -115,20 +116,17 @@ internal class WatchScoreboardState(
         get() {
             val saved = snapshot ?: return false
             if (saved.game != selected || saved.game.accountId != accountId || !saved.canScore) return false
-            if (pending?.command?.kind == WatchCommandKind.Finish) return false
+            if (requestedUndo != null || pending != null) return false
             return !locallyFinished(saved)
         }
 
     val canTakeOver: Boolean
         get() = snapshot?.let { it.canTakeOver && !it.organizer && it.game == selected } == true && canSend
 
-    /** True when Undo would remove the latest point before it leaves the watch. */
-    val canUndoUnsent: Boolean
-        get() {
-            val game = selected ?: return false
-            val latest = queue.points.lastOrNull { it.command.game == game } ?: return false
-            return latest.command.actionId != queue.inFlight
-        }
+    val waitingForUndo get() = requestedUndo != null || pending?.command?.kind == WatchCommandKind.Undo
+    val hasQueuedUndo: Boolean
+        get() = snapshot?.organizer == true && latestPoint != null && pending == null && requestedUndo == null
+    private val latestPoint get() = queue.points.lastOrNull { it.command.game == selected }
 
     val queueStatus: String?
         get() {
@@ -275,6 +273,7 @@ internal class WatchScoreboardState(
         generation++
         reading?.cancel()
         clearSwitchHands()
+        requestedUndo = null
         selected = game
         snapshot = null
         highestViewedPoints = 0L
@@ -291,6 +290,7 @@ internal class WatchScoreboardState(
         generation++
         reading?.cancel()
         clearSwitchHands()
+        requestedUndo = null
         selected = null
         snapshot = null
         viewRevision = null
@@ -351,6 +351,7 @@ internal class WatchScoreboardState(
             "missing", "rejected" -> {
                 clearSwitchHands()
                 snapshot = null
+                requestedUndo = null
                 if (pending?.command?.game == game) clearPending()
                 if (queue.dropGame(game) > 0) cues.rollback()
                 connection = "This game is unavailable on the watch."
@@ -396,6 +397,7 @@ internal class WatchScoreboardState(
             showSwitchHands(announce = true)
         }
         highestViewedPoints = maxOf(highestViewedPoints, totalPoints)
+        resolveQueuedUndo(saved)
         return true
     }
 
@@ -409,6 +411,7 @@ internal class WatchScoreboardState(
             is PointQueueEvent.RolledBack -> {
                 cues.rollback()
                 if (event.game != selected) return
+                requestedUndo = null
                 clearSwitchHands()
                 event.snapshot?.let { applySnapshot(it, fromRead = false, followCue = false) }
                 feedback = event.message
@@ -484,14 +487,43 @@ internal class WatchScoreboardState(
         submit(displayed, kind, target.targetId, version)
     }
 
-    /** Undo of the latest point before it leaves the watch. No network write. */
-    fun undoUnsent() {
-        val game = selected ?: return
-        if (!canUndoUnsent || !queue.removeLatestUnsent(game)) return
-        // The removed point may have crossed a boundary. Cue again only when a point reaches it again.
-        clearSwitchHands()
-        highestViewedPoints = displayed?.players?.sumOf { it.score } ?: highestViewedPoints
-        lastPointAt = null
+    fun undoLatest(hold: Boolean) {
+        val saved = snapshot ?: return
+        if (!saved.organizer || saved.game != selected || saved.game.accountId != accountId || waitingForUndo) return
+        if (hold && (ambient || !saved.canScore)) return
+        val point = latestPoint
+        if (point == null) {
+            if (hold && saved.undo?.label == "Abandon game") return
+            correct(saved, WatchCommandKind.Undo)
+            return
+        }
+        if (!point.attempted) {
+            if (!queue.removeLatestUnsent(point)) {
+                feedback = "Could not remove the waiting point. Try again."
+                return
+            }
+            clearSwitchHands()
+            highestViewedPoints = displayed?.players?.sumOf { it.score } ?: highestViewedPoints
+            lastPointAt = null
+            cues.undo()
+            return
+        }
+        requestedUndo = point.command
+        queue.retryNow()
+        refresh.trySend(Unit)
+    }
+
+    private fun resolveQueuedUndo(saved: WatchSnapshot) {
+        val point = requestedUndo ?: return
+        if (point.game != saved.game || !saved.organizer) {
+            requestedUndo = null
+            return
+        }
+        if (queue.points.isNotEmpty()) return
+        requestedUndo = null
+        if (correctionTarget(saved, WatchCommandKind.Undo)?.targetId == point.actionId) {
+            correct(saved, WatchCommandKind.Undo)
+        } else feedback = "The last point changed. Check the score before undoing."
     }
 
     fun finish(displayed: WatchSnapshot) {
@@ -546,6 +578,11 @@ internal class WatchScoreboardState(
                         if (reply.optString("actionId") == unconfirmed.command.actionId) {
                             clearPending()
                             confirmed = reply.savedWatchSnapshot()
+                            if (unconfirmed.command.kind == WatchCommandKind.Undo && selected == unconfirmed.command.game) {
+                                clearSwitchHands()
+                                lastPointAt = null
+                                cues.undo()
+                            }
                         } else uncertain(automatic)
                     }
                     "invalid", "missing", "rejected" -> {
@@ -617,6 +654,7 @@ internal class WatchScoreboardState(
 
     private fun clearAccount() {
         clearSwitchHands()
+        requestedUndo = null
         accountId = null
         selected = null
         snapshot = null
