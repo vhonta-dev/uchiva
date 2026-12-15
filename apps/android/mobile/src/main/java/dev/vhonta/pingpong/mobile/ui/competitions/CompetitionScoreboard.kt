@@ -81,9 +81,11 @@ internal fun CompetitionScoreboard(
     state: CompetitionScreenState,
     profile: Player,
     loadAvatar: suspend (String) -> Bitmap?,
+    fromStats: Boolean,
+    onBack: () -> Unit,
 ) {
     val summary = state.competition?.summary ?: return
-    TextButton(onClick = state::backToCompetition, enabled = !state.busy) { Text("Back to competition") }
+    TextButton(onClick = onBack, enabled = !state.busy) { Text(if (fromStats) "Back to stats" else "Back to competition") }
     val game = state.competitionGame
     if (game == null) {
         Text("This game could not be found in the competition.")
@@ -216,7 +218,7 @@ internal fun CompetitionScoreboard(
                     Text("Finish")
                 }
             }
-            OutlinedButton(onClick = state::backToCompetition, enabled = !state.busy) {
+            OutlinedButton(onClick = onBack, enabled = !state.busy) {
                 Text("Exit Game")
             }
         }

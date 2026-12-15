@@ -10,18 +10,26 @@ import androidx.lifecycle.viewModelScope
 import dev.vhonta.pingpong.mobile.data.invitations.InvitationWatchHandoff
 import dev.vhonta.pingpong.mobile.data.network.ApiFailure
 import dev.vhonta.pingpong.mobile.data.players.ProfileUpdate
+import dev.vhonta.pingpong.mobile.data.stats.StatsGame
+import dev.vhonta.pingpong.mobile.data.stats.StatsRepository
 import dev.vhonta.pingpong.mobile.ui.RequestState
 import dev.vhonta.pingpong.mobile.ui.competitions.CompetitionDestination
 import dev.vhonta.pingpong.mobile.ui.competitions.CompetitionScreenState
 import dev.vhonta.pingpong.mobile.ui.invitations.GameInvitationState
 import dev.vhonta.pingpong.mobile.ui.players.PlayerDirectoryState
 import dev.vhonta.pingpong.mobile.ui.session.SessionState
+import dev.vhonta.pingpong.mobile.ui.stats.StatsScreenState
 
 internal class PingPongViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as PingPongApplication
     val session = app.session
     val directory = PlayerDirectoryState(app.players, session, application.contentResolver)
     private val requests = RequestState(viewModelScope, ::resetProfile)
+    val stats = StatsScreenState(viewModelScope, session, StatsRepository()) {
+        requests.handleError(it, "Could not load stats. Try again.")
+    }
+    var scoreboardFromStats by mutableStateOf(false)
+        private set
     val competition = CompetitionScreenState(
         viewModelScope,
         app.competitions,
@@ -36,6 +44,7 @@ internal class PingPongViewModel(application: Application) : AndroidViewModel(ap
     }
     val invitations = GameInvitationState(viewModelScope, app.invitations, session, requests) {
         competition.openInvitedGame(it.competitionId, it.gameId)
+        scoreboardFromStats = false
     }
     private val watchHandoff = InvitationWatchHandoff(
         application, viewModelScope, invitations::pendingForWatch, invitations::openFromWatch,
@@ -48,7 +57,7 @@ internal class PingPongViewModel(application: Application) : AndroidViewModel(ap
     var page by mutableStateOf(Page.Competitions)
         private set
 
-    enum class Page { Competitions, Players, CompetitionDetail, Scoreboard }
+    enum class Page { Competitions, Players, Stats, CompetitionDetail, Scoreboard }
 
     fun initialize() {
         if (initialized) return
@@ -101,16 +110,34 @@ internal class PingPongViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun show(page: Page) = requests.run {
+        scoreboardFromStats = false
         this.page = page
-        if (page == Page.Competitions || page == Page.Players) competition.leaveDetail()
+        if (page == Page.Competitions || page == Page.Players || page == Page.Stats) competition.leaveDetail()
         when (page) {
             Page.Competitions -> loadCompetitions()
             Page.Players -> {
                 session.loadProfile()
                 if (session.account?.player != null) directory.load()
             }
+            Page.Stats -> stats.refresh()
             Page.CompetitionDetail, Page.Scoreboard -> Unit
         }
+    }
+
+    fun openStatsGame(game: StatsGame) = requests.run {
+        competition.openInvitedGame(game.competitionId, game.id)
+        scoreboardFromStats = true
+    }
+
+    fun backFromScoreboard() {
+        if (busy) return
+        if (scoreboardFromStats) {
+            scoreboardFromStats = false
+            requests.clearMessage()
+            competition.leaveDetail()
+            page = Page.Stats
+            stats.refreshPair()
+        } else competition.backToCompetition()
     }
 
     fun updateFriendship(playerId: String, accept: Boolean) = requests.run {
@@ -157,6 +184,8 @@ internal class PingPongViewModel(application: Application) : AndroidViewModel(ap
         directory.clear()
         competition.clear()
         invitations.clear()
+        stats.clear()
+        scoreboardFromStats = false
         page = Page.Competitions
     }
 }

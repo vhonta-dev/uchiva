@@ -45,6 +45,7 @@ import dev.vhonta.pingpong.mobile.ui.competitions.Competitions
 import dev.vhonta.pingpong.mobile.ui.invitations.GameInvitationNotice
 import dev.vhonta.pingpong.mobile.ui.players.Directory
 import dev.vhonta.pingpong.mobile.ui.session.Registration
+import dev.vhonta.pingpong.mobile.ui.stats.StatsScreen
 import dev.vhonta.pingpong.theme.UchihaTokens
 
 @Composable
@@ -57,9 +58,11 @@ internal fun PingPongScreen(model: PingPongViewModel) {
     val current = competitions.competition
     val liveId = current?.summary?.id?.takeIf { viewingGame && competitions.foreground && current.summary.isOpen }
     val scroll = rememberScrollState()
-    LaunchedEffect(page) { scroll.scrollTo(0) }
+    val statsGameId = model.stats.game?.id.takeIf { page == PingPongViewModel.Page.Stats }
+    LaunchedEffect(page, statsGameId) { scroll.scrollTo(0) }
     BackHandler(enabled = page == PingPongViewModel.Page.CompetitionDetail) { model.show(PingPongViewModel.Page.Competitions) }
-    BackHandler(enabled = page == PingPongViewModel.Page.Scoreboard) { competitions.backToCompetition() }
+    BackHandler(enabled = page == PingPongViewModel.Page.Scoreboard) { model.backFromScoreboard() }
+    BackHandler(enabled = page == PingPongViewModel.Page.Stats && model.stats.game != null) { model.stats.closeGame() }
     Scaffold(
         topBar = {
             Surface(color = Color(UchihaTokens.header), contentColor = Color(UchihaTokens.headerText)) {
@@ -115,10 +118,13 @@ internal fun PingPongScreen(model: PingPongViewModel) {
                 page == PingPongViewModel.Page.Competitions -> Competitions(competitions, model.directory, profile) {
                     model.show(PingPongViewModel.Page.Competitions)
                 }
+                page == PingPongViewModel.Page.Stats -> StatsScreen(model.stats, profile.displayName, model::openStatsGame)
                 page == PingPongViewModel.Page.CompetitionDetail -> CompetitionDetailScreen(
                     competitions, profile, model.directory::avatar,
                 ) { model.show(PingPongViewModel.Page.Competitions) }
-                page == PingPongViewModel.Page.Scoreboard -> CompetitionScoreboard(competitions, profile, model.directory::avatar)
+                page == PingPongViewModel.Page.Scoreboard -> CompetitionScoreboard(
+                    competitions, profile, model.directory::avatar, model.scoreboardFromStats, model::backFromScoreboard,
+                )
             }
         }
     }
@@ -152,6 +158,13 @@ private fun PhoneNavigation(model: PingPongViewModel) {
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("Stats") },
+                onClick = {
+                    expanded = false
+                    model.show(PingPongViewModel.Page.Stats)
+                },
+            )
             DropdownMenuItem(
                 text = { Text("Players") },
                 onClick = {
