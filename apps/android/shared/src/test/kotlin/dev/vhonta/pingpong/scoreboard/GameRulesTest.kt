@@ -25,6 +25,8 @@ class GameRulesTest {
             val label = "$first–$second to $target"
             assertEquals(label, case.getString("outcome"), GameRules.outcome(first, second, target).wireValue)
             assertEquals(label, case.getBoolean("switchHands"), GameRules.switchHands(first, second, target))
+            val firstServes = if (case.isNull("nextServerIsFirst")) null else case.getBoolean("nextServerIsFirst")
+            assertEquals(label, firstServes, GameRules.nextServerIsFirst(first, second, target))
         }
     }
 

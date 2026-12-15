@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,6 +53,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.VerticalPageIndicator
+import dev.vhonta.pingpong.scoreboard.GameRules
 import dev.vhonta.pingpong.scoreboard.WatchCommandKind
 import dev.vhonta.pingpong.scoreboard.WatchGame
 import dev.vhonta.pingpong.scoreboard.WatchPlayer
@@ -200,10 +202,13 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val result = snapshot.result.orEmpty()
-            val finalScore = snapshot.players.sortedBy { it.id != snapshot.organizerId }.joinToString("–") { it.score.toString() }
+            val players = snapshot.playersInDisplayOrder()
+            val finalScore = players.joinToString("–") { it.score.toString() }
             val foreground = Color(UchihaTokens.headerText)
             Text(result, color = foreground, textAlign = TextAlign.Center, maxLines = 2)
             Text(finalScore, color = foreground, style = MaterialTheme.typography.displaySmall)
+            Text(players.joinToString(" · ") { it.name }, color = foreground, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
             if (snapshot.canRematch || state.rematchPending) {
                 ScoreButton(
                     if (state.rematchPending) "Rematch pending" else "Rematch",
@@ -220,10 +225,15 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
 private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, pagerState: PagerState) {
     // Show the confirmed score with the queued points applied, so a gesture changes the score at once.
     val snapshot = state.displayed ?: return
-    val organizerId = snapshot.organizerId ?: snapshot.players.firstOrNull {
-        (it.id == snapshot.game.accountId) == snapshot.organizer
-    }?.id
-    val players = snapshot.players.sortedBy { it.id != organizerId }
+    val players = snapshot.playersInDisplayOrder()
+    val starter = players.find { it.id == snapshot.firstServerId }
+    val nextServerId = if (starter != null && snapshot.target != null) {
+        when (GameRules.nextServerIsFirst(players[0].score, players[1].score, snapshot.target)) {
+            true -> starter.id
+            false -> players.first { it.id != starter.id }.id
+            null -> null
+        }
+    } else null
     val colors = MaterialTheme.colorScheme
     val ambient = state.ambient
     val scoring = Modifier.scoringSurface(
@@ -254,7 +264,9 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
                 Modifier.align(Alignment.Center).fillMaxWidth(0.74f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                players.forEach { PlayerScoreRow(it, Color(UchihaTokens.headerText)) }
+                players.forEach { player ->
+                    PlayerScoreRow(player, Color(UchihaTokens.headerText), player.id == nextServerId)
+                }
             }
             if (state.waitingForUndo && !ambient) {
                 StatusText("Checking last point…", Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
@@ -271,13 +283,29 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
     }
 }
 
+private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> {
+    val scorer = organizerId ?: players.firstOrNull { (it.id == game.accountId) == organizer }?.id
+    return players.sortedBy { it.id != scorer }
+}
+
 @Composable
-private fun PlayerScoreRow(player: WatchPlayer, foreground: Color) {
+private fun PlayerScoreRow(player: WatchPlayer, foreground: Color, serves: Boolean) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier.size(14.dp).then(if (serves) Modifier
+                .drawBehind {
+                    val rose = Color(UchihaTokens.rose)
+                    drawCircle(rose.copy(alpha = 0.18f))
+                    drawCircle(rose.copy(alpha = 0.38f), radius = size.minDimension * 0.38f)
+                    drawCircle(rose, radius = size.minDimension * 0.25f)
+                }
+                .semantics { contentDescription = "${player.name} serves next" }
+            else Modifier),
+        )
         Text(
             player.name, modifier = Modifier.weight(1f), color = foreground,
             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,

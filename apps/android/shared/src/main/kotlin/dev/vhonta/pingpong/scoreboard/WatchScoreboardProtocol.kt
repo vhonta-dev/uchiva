@@ -101,6 +101,7 @@ internal data class WatchSnapshot(
     val canTakeOver: Boolean = false,
     val canRematch: Boolean = false,
     val rematch: WatchRematch? = null,
+    val firstServerId: String? = null,
 ) {
     fun json() = JSONObject().put("game", game.json()).put("revision", revision)
         .put("players", JSONArray(players.map { it.json() })).put("result", result)
@@ -110,7 +111,7 @@ internal data class WatchSnapshot(
         .put("switchHands", switchHands).put("confirmedActionId", confirmedActionId)
         .put("target", target).put("recentActionIds", JSONArray(recentActionIds))
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
-        .put("canRematch", canRematch).put("rematch", rematch?.json())
+        .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
@@ -139,6 +140,7 @@ internal data class WatchSnapshot(
                 data.optBoolean("canTakeOver"),
                 data.optBoolean("canRematch"),
                 data.optJSONObject("rematch")?.let(WatchRematch::read),
+                if (data.isNull("firstServerId")) null else data.uuid("firstServerId"),
             )
         }
     }

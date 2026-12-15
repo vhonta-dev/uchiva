@@ -26,6 +26,8 @@ export {
   type CorrectionDirection,
   type CorrectionTarget,
   displayName,
+  type FirstServeStrategy,
+  firstServeOptions,
   gameResult,
   type PointAction,
 } from "./model/competition";

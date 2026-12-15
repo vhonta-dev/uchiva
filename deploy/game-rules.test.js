@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   gameOutcome,
+  nextServerIsFirst,
   switchHands,
 } from "../apps/backend/src/competitions/game-rules.ts";
 
@@ -16,6 +17,7 @@ test("the switch-hands rule matches the shared fixture", () => {
       {
         switchHands: switchHands(first, second, target),
         outcome: gameOutcome(first, second, target),
+        nextServerIsFirst: nextServerIsFirst(first, second, target),
       },
       expected,
       `${first}-${second} to ${target}`,

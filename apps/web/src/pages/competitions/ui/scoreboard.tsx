@@ -248,7 +248,20 @@ function Scoreboard({
               data-runner-up={runnerUp || undefined}
             >
               <Avatar player={member ?? { displayName: name }} />
-              <h2 className="uchiha-player-name">{name}</h2>
+              <h2 className="uchiha-player-name">
+                {name}
+                {competition.status === "open" &&
+                  game.status === "in_progress" &&
+                  game.nextServerId === player.id && (
+                    <>
+                      <span
+                        className="ml-1 inline-block size-3 rounded-full border border-[var(--uchiha-action)] bg-[var(--uchiha-rose)] align-middle"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only"> serves next</span>
+                    </>
+                  )}
+              </h2>
               <p className="uchiha-score">
                 {player.score}
                 {winner && (

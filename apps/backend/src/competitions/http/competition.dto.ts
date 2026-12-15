@@ -12,7 +12,16 @@ import {
   Min,
 } from "class-validator";
 
+import {
+  type FirstServeStrategy,
+  firstServeStrategies,
+} from "../game-rules.ts";
+
 export class NewCompetition {
+  @IsOptional()
+  @IsIn(firstServeStrategies)
+  firstServeStrategy?: FirstServeStrategy;
+
   @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString({ message: "Enter a competition name." })
   @IsNotEmpty({ message: "Enter a competition name." })

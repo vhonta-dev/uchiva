@@ -6,6 +6,8 @@ import {
   competitionQuery,
   competitionsQuery,
   createCompetition,
+  type FirstServeStrategy,
+  firstServeOptions,
 } from "@/entities/competition";
 import { friendshipsQuery, playersQuery } from "@/entities/player";
 import { Loading, RequestError } from "@/shared/ui/request-state";
@@ -15,6 +17,8 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
   const players = useQuery(playersQuery);
   const friendships = useQuery(friendshipsQuery(organizerId));
   const [name, setName] = useState("");
+  const [firstServeStrategy, setFirstServeStrategy] =
+    useState<FirstServeStrategy>("alternate");
   const [choices, setChoices] = useState(new Map<string, boolean>());
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -65,7 +69,11 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
       !create.isPending &&
       !friendships.isPending
     ) {
-      create.mutate({ name: trimmedName, playerIds: selectedIds });
+      create.mutate({
+        name: trimmedName,
+        playerIds: selectedIds,
+        firstServeStrategy,
+      });
     }
   }
 
@@ -105,6 +113,30 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
               {suggestion}
             </button>
           )}
+          <label className="grid gap-1 text-sm font-medium">
+            First serve
+            <select
+              className="min-h-11 rounded-md border bg-card px-3"
+              value={firstServeStrategy}
+              disabled={create.isPending}
+              onChange={(event) => {
+                const strategy = Object.keys(firstServeOptions).find(
+                  (key) => key === event.target.value,
+                );
+                if (strategy)
+                  setFirstServeStrategy(strategy as FirstServeStrategy);
+              }}
+            >
+              {Object.entries(firstServeOptions).map(([strategy, option]) => (
+                <option key={strategy} value={strategy}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <span className="font-normal text-muted-foreground">
+              {firstServeOptions[firstServeStrategy].description}
+            </span>
+          </label>
           <fieldset disabled={create.isPending || friendships.isPending}>
             <legend className="mb-1 text-sm font-medium">
               Choose other players

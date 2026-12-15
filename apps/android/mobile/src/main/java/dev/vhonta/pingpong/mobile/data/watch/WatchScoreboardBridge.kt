@@ -193,6 +193,7 @@ internal class WatchScoreboardBridge(
             organizerName = organizerName,
             // Backends without the scoreboard route have no takeover route either.
             canTakeOver = false,
+            firstServerId = game.firstServerId,
         )
         return reply("ok").put("snapshot", view.json())
     }

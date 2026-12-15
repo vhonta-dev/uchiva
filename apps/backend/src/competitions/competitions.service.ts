@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { publicPlayer } from "../players/player.view.ts";
@@ -9,7 +9,11 @@ import {
   correctionView,
   rallyHistory,
 } from "./game-corrections.ts";
-import { switchHands } from "./game-rules.ts";
+import {
+  type FirstServeStrategy,
+  nextServerIsFirst,
+  switchHands,
+} from "./game-rules.ts";
 import {
   type CompetitionGameHistoryRow,
   type CompetitionGameRow,
@@ -27,6 +31,7 @@ function competitionView(row: CompetitionRow, roster: RosterRow[]) {
     id: row.id,
     name: row.name,
     type: row.type,
+    firstServeStrategy: row.first_serve_strategy,
     organizer: publicPlayer({
       id: row.organizer_id,
       display_name: row.organizer_name,
@@ -44,8 +49,22 @@ function gameView(game: CompetitionGameHistoryRow) {
     game.status === "in_progress" &&
     game.first_score > 0 &&
     game.first_score === game.second_score;
+  const servingFirst =
+    game.status === "in_progress" && game.first_server_id
+      ? nextServerIsFirst(game.first_score, game.second_score, game.target)
+      : null;
+  const nextServerId =
+    servingFirst === null
+      ? null
+      : servingFirst
+        ? game.first_server_id
+        : game.first_server_id === game.first_player_id
+          ? game.second_player_id
+          : game.first_player_id;
   return {
     id: game.id,
+    ...(game.first_server_id && { firstServerId: game.first_server_id }),
+    ...(nextServerId && { nextServerId }),
     competitionId: game.competition_id,
     creatorId: game.creator_id,
     createdAt: game.created_at,
@@ -275,6 +294,7 @@ export class CompetitionsService {
           }
         : undefined,
       switchHands: saved.switchHands,
+      firstServerId: saved.firstServerId,
       ...(organizer &&
         detail.flags?.confirmed && {
           confirmedActionId: actionId?.toLowerCase(),
@@ -314,7 +334,11 @@ export class CompetitionsService {
 
   async create(
     organizerId: string,
-    input: { name: string; playerIds: string[] },
+    input: {
+      name: string;
+      playerIds: string[];
+      firstServeStrategy?: FirstServeStrategy;
+    },
   ) {
     const playerIds = input.playerIds.map((id) => id.toLowerCase());
     if (new Set(playerIds).size !== playerIds.length) {
@@ -332,6 +356,7 @@ export class CompetitionsService {
       organizerId,
       new Date().toISOString(),
       playerIds,
+      input.firstServeStrategy ?? "alternate",
     );
     if (!created) {
       throw apiError(
@@ -459,6 +484,8 @@ export class CompetitionsService {
       target: game.target,
       createdAt: new Date().toISOString(),
       rematchOfId: game.id,
+      randomFirstServerId:
+        randomInt(2) === 0 ? game.first_player_id : game.second_player_id,
       rematchActionId: actionId,
       expectedHistoryVersion: expected,
     });
@@ -490,6 +517,7 @@ export class CompetitionsService {
       target,
       createdAt: new Date().toISOString(),
       rematchOfId: null,
+      randomFirstServerId: randomInt(2) === 0 ? firstId : secondId,
     });
     if (!game)
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
