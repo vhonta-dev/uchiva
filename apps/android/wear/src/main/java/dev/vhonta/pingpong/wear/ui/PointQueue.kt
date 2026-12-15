@@ -44,8 +44,6 @@ internal class PointQueue(
 ) {
     var points by mutableStateOf(store.loadQueue())
         private set
-    var inFlight by mutableStateOf<String?>(null)
-        private set
     var retrying by mutableStateOf(false)
         private set
 
@@ -68,10 +66,11 @@ internal class PointQueue(
     }
 
     /** Removes the game's latest point if it has not left the watch. */
-    fun removeLatestUnsent(game: WatchGame): Boolean {
-        val latest = points.lastOrNull { it.command.game == game } ?: return false
-        if (latest.command.actionId == inFlight) return false
-        replace(points - latest)
+    fun removeLatestUnsent(point: PendingWatchCommand): Boolean {
+        if (point.attempted || points.lastOrNull { it.command.game == point.command.game } != point) return false
+        val remaining = points - point
+        if (!store.saveQueue(remaining)) return false
+        points = remaining
         return true
     }
 
@@ -119,7 +118,6 @@ internal class PointQueue(
     fun stop() {
         sender?.cancel()
         sender = null
-        inFlight = null
     }
 
     /** Lets a paused sender continue. */
@@ -135,35 +133,36 @@ internal class PointQueue(
 
     // Returns false when the head should be sent again after a backoff.
     private suspend fun deliver(head: PendingWatchCommand): Boolean {
-        val command = head.command
-        inFlight = command.actionId
-        try {
-            val reply = try {
-                phone.request(head.phoneId, "command", command.json())
-            } catch (_: TimeoutCancellationException) {
-                return false
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                return false
+        val attempted = head.copy(attempted = true)
+        if (!head.attempted) {
+            val next = listOf(attempted) + points.drop(1)
+            if (!store.saveQueue(next)) return false
+            points = next
+        }
+        val command = attempted.command
+        val reply = try {
+            phone.request(attempted.phoneId, "command", command.json())
+        } catch (_: TimeoutCancellationException) {
+            return false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
+        return when (reply.optString("status")) {
+            "saved" -> {
+                if (reply.optString("actionId") != command.actionId) return false
+                remove(attempted)
+                onEvent(PointQueueEvent.Saved(attempted, reply.savedWatchSnapshot()))
+                true
             }
-            return when (reply.optString("status")) {
-                "saved" -> {
-                    if (reply.optString("actionId") != command.actionId) return false
-                    remove(head)
-                    onEvent(PointQueueEvent.Saved(head, reply.savedWatchSnapshot()))
-                    true
-                }
-                "rejected", "invalid", "missing" -> rejected(head, reply)
-                "account_changed", "signed_out" -> {
-                    clear()
-                    onEvent(PointQueueEvent.AccountChanged(reply))
-                    true
-                }
-                else -> false
+            "rejected", "invalid", "missing" -> rejected(attempted, reply)
+            "account_changed", "signed_out" -> {
+                clear()
+                onEvent(PointQueueEvent.AccountChanged(reply))
+                true
             }
-        } finally {
-            inFlight = null
+            else -> false
         }
     }
 

@@ -25,10 +25,12 @@ import org.junit.Test
 
 private class MemoryPreferences : CommandPreferences {
     val values = mutableMapOf<String, String>()
+    var failWrites = false
 
     override fun read(key: String) = values[key]
 
     override fun write(values: Map<String, String?>): Boolean {
+        if (failWrites) return false
         values.forEach { (key, value) -> if (value == null) this.values.remove(key) else this.values[key] = value }
         return true
     }
@@ -110,6 +112,10 @@ class PointQueueTest {
         phone.fail()
         runCurrent()
         assertTrue(queue.retrying)
+        assertFalse(queue.removeLatestUnsent(queue.points.last()))
+        val restored = queue()
+        assertTrue(restored.points.single().attempted)
+        assertFalse(restored.removeLatestUnsent(restored.points.single()))
         advanceTimeBy(999)
         assertEquals(1, phone.sentActionIds.size)
         advanceTimeBy(2)
@@ -178,14 +184,31 @@ class PointQueueTest {
         val first = point()
         queue.append(first)
         runCurrent()
-        assertFalse(queue.removeLatestUnsent(game))
+        assertFalse(queue.removeLatestUnsent(queue.points.last()))
         val second = point(opponent)
         queue.append(second)
-        assertTrue(queue.removeLatestUnsent(game))
-        assertEquals(listOf(first), queue.points)
+        assertTrue(queue.removeLatestUnsent(queue.points.last()))
+        assertEquals(listOf(first.copy(attempted = true)), queue.points)
         phone.reply(saved(first))
         runCurrent()
         assertEquals(listOf(first.command.actionId), phone.sentActionIds)
+    }
+
+    @Test
+    fun storageFailurePreventsLocalUndoAndFirstDelivery() = runTest {
+        val queue = queue()
+        val point = point()
+        assertTrue(queue.append(point))
+        preferences.failWrites = true
+        assertFalse(queue.removeLatestUnsent(point))
+        queue.start()
+        runCurrent()
+        assertEquals(listOf(point), queue.points)
+        assertTrue(phone.requests.isEmpty())
+        preferences.failWrites = false
+        queue.retryNow()
+        runCurrent()
+        assertEquals(listOf(point.command.actionId), phone.sentActionIds)
     }
 
     @Test
@@ -221,13 +244,13 @@ class PointQueueTest {
         val legacy = point()
         preferences.values["pending"] = JSONObject().put("phoneId", "phone").put("command", legacy.command.json()).toString()
         val restarted = PendingWatchCommandStore(preferences)
-        assertEquals(listOf(legacy), restarted.loadQueue())
+        assertEquals(listOf(legacy.copy(attempted = true)), restarted.loadQueue())
         assertNull(preferences.values["pending"])
 
         val queue = queue()
         val next = point()
         queue.append(next)
-        assertEquals(listOf(legacy, next), PendingWatchCommandStore(preferences).loadQueue())
+        assertEquals(listOf(legacy.copy(attempted = true), next), PendingWatchCommandStore(preferences).loadQueue())
     }
 
     @Test

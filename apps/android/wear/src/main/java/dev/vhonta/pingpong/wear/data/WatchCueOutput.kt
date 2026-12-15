@@ -44,6 +44,8 @@ internal class WatchCueOutput(context: Context) : ScoreboardCues {
         speech.switchHands()
     }
 
+    override fun undo() = play(HapticPatterns.undo(amplitudeControl))
+
     override fun rollback() = play(HapticPatterns.rollback(amplitudeControl))
 
     override fun stop() {
