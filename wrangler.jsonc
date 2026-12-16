@@ -3,7 +3,11 @@
   "main": "deploy/worker.js",
   "build": {
     "command": "npm run build:about -w @uchiva/web",
-    "watch_dir": ["apps/web/about.html", "apps/web/src"]
+    "watch_dir": [
+      "apps/web/about.html",
+      "apps/web/privacy.html",
+      "apps/web/src"
+    ]
   },
   "assets": {
     "directory": "./apps/web/dist-about",
@@ -15,7 +19,7 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
-    "redact_query_string": false,
+    "redact_query_string": true,
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,

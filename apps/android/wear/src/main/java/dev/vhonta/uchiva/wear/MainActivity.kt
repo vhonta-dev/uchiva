@@ -10,6 +10,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -57,7 +60,7 @@ class MainActivity : ComponentActivity() {
         override fun onUpdateAmbient() = Unit
     })
     private var askedForNotifications = false
-    private var visible = false
+    private var activityStarted by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,12 +69,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             snapshotFlow {
                 val live = scoreboard.displayed?.takeIf { scoreboard.liveGame != null }
-                live?.players?.joinToString("–") { it.score.toString() }
+                val status = live?.players?.joinToString("–") { it.score.toString() }
                     ?: "Saving points…".takeIf { scoreboard.sendingInBackground }
-            }.distinctUntilChanged().collect { status ->
+                activityStarted to status
+            }.distinctUntilChanged().collect { (visible, status) ->
                 if (status == null) {
                     LiveGameService.hide(this@MainActivity)
-                } else {
+                } else if (visible) {
                     requestNotifications()
                     LiveGameService.show(this@MainActivity, status)
                 }
@@ -84,19 +88,19 @@ class MainActivity : ComponentActivity() {
                 if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
-            UchivaTheme { WatchScoreboard(scoreboard, voice) }
+            UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard, voice) }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        visible = true
+        activityStarted = true
         scoreboard.start()
         voice.enterForeground()
     }
 
     override fun onStop() {
-        visible = false
+        activityStarted = false
         voice.leaveForeground()
         // The live-game service keeps the process in the foreground, so queued points keep sending.
         scoreboard.stop(keepSending = scoreboard.sendingInBackground)
@@ -110,7 +114,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestNotifications() {
-        if (askedForNotifications || !visible || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (askedForNotifications || !activityStarted || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         askedForNotifications = true
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_POST_NOTIFICATIONS)

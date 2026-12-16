@@ -49,4 +49,4 @@ jobs:
           cache: gradle
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
-      - run: ./gradlew --no-daemon :mobile:lintDebug :mobile:assembleDebug :wear:lintDebug :wear:assembleDebug
+      - run: ./gradlew --no-daemon :mobile:testDebugUnitTest :wear:testDebugUnitTest :mobile:lintDebug :mobile:assembleDebug :wear:lintDebug :wear:assembleDebug

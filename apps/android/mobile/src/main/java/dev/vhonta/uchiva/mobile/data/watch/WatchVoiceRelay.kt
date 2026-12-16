@@ -1,5 +1,7 @@
 package dev.vhonta.uchiva.mobile.data.watch
 
+import dev.vhonta.uchiva.mobile.BuildConfig
+
 import android.os.SystemClock
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.network.apiOrigin
@@ -105,7 +107,9 @@ internal class WatchVoiceRelay(private val session: SessionState) {
         } catch (_: Exception) {
             return outcome("unavailable", "Could not reach the voice scoring service.")
         } finally {
-            action?.let { recordVoice(stage, diagnostic, started, it.sessionId, it.utteranceId) }
+            if (BuildConfig.DEBUG) {
+                action?.let { recordVoice(stage, diagnostic, started, it.sessionId, it.utteranceId) }
+            }
         }
     }
 

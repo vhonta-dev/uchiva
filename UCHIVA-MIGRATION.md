@@ -1,5 +1,7 @@
 # Uchiva production migration
 
+This is the historical rebranding runbook. The live Worker is now `uchiva` and the old custom domain has been retired. For the current hostname and Google Play release process, see the [release runbook](docs/release/google-play-release.md).
+
 This runbook moves the hosted app to `https://uchiva.vhonta.dev` on the existing Cloudflare deployment and prepares the GitHub rename to `vitaliihonta/uchiva`. Run the production and repository steps only with approval. Rehearse on an isolated staging origin and keep the previous deployment and matching APKs available.
 
 ## Preflight

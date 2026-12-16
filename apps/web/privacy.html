@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://uchiva.vhonta.dev/privacy" />
+    <link rel="icon" href="/public/uchiva.png" type="image/png" />
+    <link rel="stylesheet" href="/src/pages/about/about.css" />
+    <title>Privacy Policy Draft | Uchiva</title>
+  </head>
+  <body>
+    <header class="uchiva-header about-header">
+      <div class="about-wrap about-bar">
+        <a class="about-brand" href="/about">
+          <img src="/public/uchiva.png" width="32" height="32" alt="" />
+          Uchiva
+        </a>
+      </div>
+    </header>
+    <main class="about-wrap privacy-policy">
+      <h1>Uchiva Privacy Policy (Draft)</h1>
+      <p><strong>Draft for review.</strong> This page describes how Uchiva works today. The privacy policy for the Google Play test release is still being prepared.</p>
+
+      <h2>Accounts and play</h2>
+      <p>Uchiva is operated by Vitalii Honta. Uchiva uses Cloudflare Access and the configured sign-in provider to check whether you are invited. Uchiva receives your verified email address and uses it to link you to your player account. You choose a display name and may add a profile photo and spoken aliases.</p>
+      <p>Uchiva stores player profiles, friendships, invitations, competitions, rosters, scores and game history to provide multiplayer scoring and statistics. Other authorized players can see your player name and photo and the results they have access to. The paired watch uses your phone’s session to view games and send scoring actions.</p>
+
+      <h2>Optional voice scoring and notifications</h2>
+      <p>If you enable voice scoring, the watch listens during eligible sessions with your microphone permission. Short clips can include nearby speech and sound. Uchiva sends clips through the paired phone to Cloudflare Workers AI for transcription. If a command needs further interpretation, the transcript and active players’ names, aliases and app player IDs are sent to the command interpreter. The web scoreboard offers a separate voice mode. Uchiva stores confirmed scoring actions in game history. The application does not write clips or transcripts to its database or avatar storage.</p>
+      <p>Wear OS can display an ongoing game notification on the watch. If you also use the website and enable browser notifications, Uchiva stores a browser push subscription and sends game-invitation notifications through your browser’s push service.</p>
+
+      <h2>Service providers and security</h2>
+      <p>Cloudflare hosts Uchiva and provides sign-in, storage, request diagnostics and voice processing. Uchiva uses a database for profiles and games and private object storage for avatar photos. The Android apps use Google Play services to communicate between your paired phone and watch. Network traffic to the hosted service uses HTTPS. Phone sign-in credentials are encrypted using Android Keystore and stored outside Android backup.</p>
+      <p>Uchiva’s application code contains no advertising or analytics SDK. Operational services may process IP addresses, request information and sign-in events. Uchiva uses these services to deliver and operate the app.</p>
+
+      <h2>Retention and your choices</h2>
+      <p>You can edit your profile and remove your photo from the player screen, sign out, mute voice scoring or turn off microphone and notification permissions in device settings. Signing out ends the app session. Removing the app does not remove server-side profiles or game records.</p>
+      <p>The account deletion process is being prepared. The final policy will explain how to contact us and request deletion, what happens to shared match history, and how long we keep account records, logs and backups.</p>
+    </main>
+  </body>
+</html>

@@ -9,7 +9,8 @@ import androidx.compose.runtime.snapshotFlow
 import dev.vhonta.uchiva.shared.scoreboard.VoiceOutcome
 import dev.vhonta.uchiva.shared.scoreboard.VoiceStage
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
-import dev.vhonta.uchiva.shared.scoreboard.recordVoice
+import dev.vhonta.uchiva.shared.scoreboard.recordVoice as logVoice
+import dev.vhonta.uchiva.wear.BuildConfig
 import dev.vhonta.uchiva.wear.data.WatchAudioCapture
 import dev.vhonta.uchiva.wear.data.WatchCapture
 import dev.vhonta.uchiva.wear.data.WatchVoicePhoneClient
@@ -29,6 +30,16 @@ internal enum class VoiceActivity(val description: String) {
     Waiting("Waiting for a response"),
     Failed("Voice command failed. Try again."),
     Unconfirmed("Save unconfirmed. Check the score."),
+}
+
+private fun recordVoice(
+    stage: VoiceStage,
+    outcome: VoiceOutcome,
+    started: Long,
+    sessionId: String,
+    utteranceId: String? = null,
+) {
+    if (BuildConfig.DEBUG) logVoice(stage, outcome, started, sessionId, utteranceId)
 }
 
 internal class WatchVoiceState(

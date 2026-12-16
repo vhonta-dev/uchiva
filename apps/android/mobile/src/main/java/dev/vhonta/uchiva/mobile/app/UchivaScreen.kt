@@ -1,5 +1,6 @@
 package dev.vhonta.uchiva.mobile.app
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +54,15 @@ import dev.vhonta.uchiva.shared.theme.UchivaTokens
 
 @Composable
 internal fun UchivaScreen(model: UchivaViewModel) {
+    val browser = LocalUriHandler.current
+    val context = LocalContext.current
+    val openPrivacyPolicy = {
+        try {
+            browser.openUri(PRIVACY_POLICY_URL)
+        } catch (_: IllegalArgumentException) {
+            Toast.makeText(context, "Open $PRIVACY_POLICY_URL in a browser.", Toast.LENGTH_LONG).show()
+        }
+    }
     val account = model.session.account
     val profile = account?.player
     val page = model.page
@@ -75,7 +88,7 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                         Image(painterResource(R.drawable.uchiva_mark), null, Modifier.size(32.dp))
                         Text("Uchiva", style = MaterialTheme.typography.headlineSmall)
                     }
-                    if (profile != null) PhoneNavigation(model)
+                    if (profile != null) PhoneNavigation(model, openPrivacyPolicy)
                 }
             }
         },
@@ -126,12 +139,18 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                     competitions, profile, model.directory::avatar, model.scoreboardFromStats, model::backFromScoreboard,
                 )
             }
+            if (profile == null) {
+                TextButton(
+                    onClick = openPrivacyPolicy,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text("Privacy policy") }
+            }
         }
     }
 }
 
 @Composable
-private fun PhoneNavigation(model: UchivaViewModel) {
+private fun PhoneNavigation(model: UchivaViewModel, openPrivacyPolicy: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         IconButton(
@@ -172,6 +191,15 @@ private fun PhoneNavigation(model: UchivaViewModel) {
                     model.show(UchivaViewModel.Page.Players)
                 },
             )
+            DropdownMenuItem(
+                text = { Text("Privacy policy") },
+                onClick = {
+                    expanded = false
+                    openPrivacyPolicy()
+                },
+            )
         }
     }
 }
+
+private const val PRIVACY_POLICY_URL = "https://uchiva.vhonta.dev/privacy"

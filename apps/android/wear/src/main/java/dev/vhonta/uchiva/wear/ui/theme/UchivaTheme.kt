@@ -31,6 +31,7 @@ private val colors = ColorScheme(
     outline = Color(UchivaTokens.mutedText),
     outlineVariant = Color(UchivaTokens.border),
 )
+private val ambientColors = colors.copy(background = Color.Black)
 
 private val baseTypography = Typography()
 private val typography = baseTypography.copy(
@@ -40,17 +41,18 @@ private val typography = baseTypography.copy(
 )
 
 @Composable
-internal fun UchivaTheme(content: @Composable () -> Unit) {
+internal fun UchivaTheme(ambient: Boolean, content: @Composable () -> Unit) {
+    val colorScheme = if (ambient) ambientColors else colors
     MaterialTheme(
-        colorScheme = colors,
+        colorScheme = colorScheme,
         typography = typography,
         shapes = Shapes(
             small = RoundedCornerShape(UchivaTokens.radiusControl.dp),
             medium = RoundedCornerShape(UchivaTokens.radiusCard.dp),
         ),
     ) {
-        Box(Modifier.fillMaxSize().background(colors.background)) {
-            CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+        Box(Modifier.fillMaxSize().background(colorScheme.background)) {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground, content = content)
         }
     }
 }

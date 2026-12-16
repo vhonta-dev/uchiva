@@ -19,11 +19,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.vhonta.uchiva"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
     }
 
     sourceSets["main"].java.srcDir("../shared/src/main/kotlin")
@@ -31,6 +28,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
