@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                 if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
-            UchivaTheme { WatchScoreboard(scoreboard, voice) }
+            UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard, voice) }
         }
     }
 

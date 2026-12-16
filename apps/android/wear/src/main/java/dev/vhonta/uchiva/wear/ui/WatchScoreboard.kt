@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -306,7 +305,7 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
 }
 
 private fun Modifier.scoreFace(ambient: Boolean): Modifier {
-    val face = clip(CircleShape).background(Color.Black)
+    val face = clip(CircleShape)
     if (ambient) return face
     return face.drawWithCache {
         val rimWidth = 1.dp.toPx()

@@ -2,7 +2,7 @@
 
 | Field             | Draft                                                                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Name              | Uchiva: Table Tennis Score                                                                                                       |
+| Name              | Play. Score. Achieve.                                                                                                            |
 | Short description | Keep table tennis scores, track matches, and play with friends.                                                                  |
 | Type and category | App → Sports                                                                                                                     |
 | Price             | Free                                                                                                                             |
