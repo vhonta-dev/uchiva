@@ -59,32 +59,10 @@ export class PlayersService {
 
   async updateProfile(
     identity: string | undefined,
-    { displayName, aliases }: ProfileUpdate,
+    { displayName }: ProfileUpdate,
   ) {
     const player = await this.require(identity);
-    if (displayName === undefined && aliases === undefined) {
-      throw apiError(
-        400,
-        "INVALID_INPUT",
-        "Provide a display name or aliases for your profile.",
-      );
-    }
-    if (aliases) {
-      const distinct = new Set(
-        aliases.map((alias) => alias.normalize().toLowerCase()),
-      );
-      if (distinct.size !== aliases.length) {
-        throw apiError(
-          400,
-          "INVALID_INPUT",
-          "Enter a different name for each alias.",
-        );
-      }
-    }
-    const saved = await this.dao.updateProfile(player.id, {
-      ...(displayName !== undefined && { display_name: displayName }),
-      ...(aliases !== undefined && { aliases: JSON.stringify(aliases) }),
-    });
+    const saved = await this.dao.updateProfile(player.id, displayName);
     if (!saved) {
       throw apiError(
         503,

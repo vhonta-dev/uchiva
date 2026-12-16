@@ -62,6 +62,5 @@ internal fun JSONObject.toPlayer() = Player(
 )
 
 internal fun JSONObject.toAccount(): Account {
-    val aliases = optJSONArray("aliases")?.let { List(it.length(), it::getString) }.orEmpty()
-    return Account(getString("email"), toPlayer(), aliases)
+    return Account(getString("email"), toPlayer())
 }

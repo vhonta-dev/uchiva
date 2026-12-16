@@ -31,7 +31,6 @@ import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
 internal fun Directory(
     directory: PlayerDirectoryState,
     profile: Player,
-    aliases: List<String>,
     busy: Boolean,
     message: String?,
     refresh: () -> Unit,
@@ -49,12 +48,6 @@ internal fun Directory(
                 PlayerAvatar(directory::avatar, profile, 44.dp)
                 Text(profile.displayName, style = MaterialTheme.typography.titleMedium)
             }
-            if (aliases.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Spoken aliases", style = MaterialTheme.typography.labelLarge)
-                    aliases.forEach { alias -> Text(alias, style = MaterialTheme.typography.bodyMedium) }
-                }
-            }
             OutlinedButton(onClick = { editingProfile = true }, enabled = !busy) { Text("Edit profile") }
             Button(
                 enabled = !busy,
@@ -67,7 +60,7 @@ internal fun Directory(
     }
     if (editingProfile) {
         ProfileEditor(
-            profile.displayName, aliases, busy, message,
+            profile.displayName, busy, message,
             onDismiss = { editingProfile = false },
             save = { update -> saveProfile(update) { editingProfile = false } },
         )

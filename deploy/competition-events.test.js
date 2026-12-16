@@ -54,7 +54,7 @@ test("subscriber capacity recovers after cancellation and slow readers are dropp
   await recovered.body.cancel();
 });
 
-test("the local Worker streams manual and voice writes through a Durable Object", {
+test("the local Worker streams manual scoring writes through a Durable Object", {
   timeout: 10_000,
 }, async (t) => {
   const { Miniflare } = await import("miniflare");
@@ -71,7 +71,6 @@ test("the local Worker streams manual and voice writes through a Durable Object"
     "d1-gateway.js",
     "avatar-gateway.js",
     "push-gateway.js",
-    "speech-gateway.js",
   ];
   const modules = Object.fromEntries(
     await Promise.all(
@@ -107,7 +106,6 @@ test("the local Worker streams manual and voice writes through a Durable Object"
               const pathname = new URL(forwarded.url).pathname;
               const [, , , competitionId] = pathname.split("/");
               if (forwarded.method === "GET") return Response.json({ id: competitionId });
-              if (pathname.endsWith("/voice/prepare")) return Response.json({ status: "ready" });
               return Response.json({ saved: true }, {headers: {
                 "X-Ping-Pong-Competition-Id": competitionId,
                 "X-Ping-Pong-Competition-Revision": String(++revision),
@@ -170,18 +168,12 @@ test("the local Worker streams manual and voice writes through a Durable Object"
     assert.match(await read(viewers[0]), /"revision":9/);
     assert.match(await read(viewers[2]), /"revision":9/);
 
-    const preview = await local.dispatchFetch(`${game}/voice/prepare`, {
-      method: "POST",
-    });
-    assert.deepEqual(await preview.json(), { status: "ready" });
-    // Both voice points and voice undo commit through the same save endpoint.
-    for (const [command, revision] of [
-      ["point", 10],
-      ["undo", 11],
+    for (const [action, revision] of [
+      ["undo", 10],
+      ["redo", 11],
     ]) {
-      const saved = await local.dispatchFetch(`${game}/voice/save`, {
+      const saved = await local.dispatchFetch(`${game}/${action}`, {
         method: "POST",
-        body: JSON.stringify({ command }),
       });
       assert.equal(saved.status, 200);
       assert.deepEqual(await saved.json(), { saved: true });

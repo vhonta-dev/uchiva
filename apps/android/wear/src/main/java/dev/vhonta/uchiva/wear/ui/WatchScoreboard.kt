@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +74,6 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 // A stray swipe up must not leave later taps on Undo or Finish.
 private const val MANAGEMENT_RETURN_MILLIS = 8_000L
@@ -83,7 +81,7 @@ private val ScoreInk = Color(UchivaTokens.headerText)
 private val ServeRose = Color(UchivaTokens.rose)
 
 @Composable
-internal fun WatchScoreboard(state: WatchScoreboardState, voice: WatchVoiceState) {
+internal fun WatchScoreboard(state: WatchScoreboardState) {
     val game = state.selected
     val activity = LocalActivity.current
     key(game) {
@@ -91,7 +89,7 @@ internal fun WatchScoreboard(state: WatchScoreboardState, voice: WatchVoiceState
             // The theme turns off system swipe-to-dismiss for the live page. Keep swipe-back here, where it is harmless.
             SwipeBack(enabled = true, onBack = { activity?.finish() }) { WatchGameOffers(state) }
         } else {
-            WatchGamePages(game, state, voice)
+            WatchGamePages(game, state)
         }
     }
 }
@@ -139,11 +137,9 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
 }
 
 @Composable
-private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: WatchVoiceState) {
+private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
     val pagerState = rememberPagerState(pageCount = { 2 })
     val managementListState = rememberScalingLazyListState()
-    val scope = rememberCoroutineScope()
-    val requestVoice = rememberVoicePermission(voice, game) { scope.launch { pagerState.scrollToPage(0) } }
     val snapshot = state.snapshot
     val live = state.liveGame == game
     val onPoints = pagerState.currentPage == 0
@@ -174,7 +170,7 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: 
                         } else if (snapshot.result != null) {
                             FinalScore(state, snapshot)
                         } else {
-                            PointsPage(state, voice, pagerState)
+                            PointsPage(state, pagerState)
                         }
                     } else {
                         Box(
@@ -187,7 +183,7 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: 
                                 }
                             },
                         ) {
-                            ManagementPage(game, snapshot, state, voice, requestVoice, managementListState)
+                            ManagementPage(game, snapshot, state, managementListState)
                         }
                     }
                 }
@@ -317,7 +313,7 @@ private fun Modifier.scoreFace(ambient: Boolean): Modifier {
 }
 
 @Composable
-private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, pagerState: PagerState) {
+private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
     // Show the confirmed score with the queued points applied, so a gesture changes the score at once.
     val snapshot = state.displayed ?: return
     val players = snapshot.playersInDisplayOrder()
@@ -340,8 +336,8 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
         pagerMoved = { pagerState.isScrollInProgress || pagerState.currentPage != 0 },
     ) { outcome ->
         when (outcome) {
-            GestureOutcome.Tap -> state.record(ScoringSource.Tap, ScoringSide.Wearer)
-            GestureOutcome.Swipe -> state.record(ScoringSource.Swipe, ScoringSide.Opponent)
+            GestureOutcome.Tap -> state.record(ScoringSide.Wearer)
+            GestureOutcome.Swipe -> state.record(ScoringSide.Opponent)
             GestureOutcome.Hold -> state.undoLatest(hold = true)
             GestureOutcome.Ignored -> Unit
         }
@@ -350,7 +346,7 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             Modifier.fillMaxSize().scoreFace(ambient)
-                .scoreboardCues(voice.activity.takeUnless { ambient }, state.switchHandsVisible && !ambient)
+                .scoreboardCues(state.switchHandsVisible && !ambient)
                 .then(scoring),
         ) {
             val wideScore = players.any { it.score >= 100 }
@@ -442,8 +438,6 @@ private fun ManagementPage(
     game: WatchGame,
     snapshot: WatchSnapshot?,
     state: WatchScoreboardState,
-    voice: WatchVoiceState,
-    requestVoice: (Boolean) -> Unit,
     listState: ScalingLazyListState,
 ) {
     val invitation = state.invitation
@@ -453,37 +447,6 @@ private fun ManagementPage(
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        if (snapshot?.organizer == true) {
-            val eligible = state.voiceGame == game && state.canWrite
-            if (voice.pendingSave(game) != null) {
-                if (voice.scoreChecked(game)) {
-                    item { StatusText(snapshot.players.joinToString("–") { it.score.toString() }) }
-                    item { ScoreButton("Resume voice", enabled = true) { voice.resumeAfterCheck(game) } }
-                } else {
-                    item { ScoreButton("Check score", enabled = connection == null) { voice.checkScore(game) } }
-                }
-                item { StatusText("Save unconfirmed. Review the score before continuing.") }
-            } else if (voice.preview) {
-                item { ScoreButton("Close preview", enabled = true, onClick = voice::closePreview) }
-                item { StatusText("Preview · scores stay unchanged") }
-            } else {
-                if (voice.enabled(game)) {
-                    item { ScoreButton("Mute voice", enabled = true) { voice.mute(game) } }
-                    if (!voice.microphoneAllowed) {
-                        item { ScoreButton("Allow microphone", eligible) { requestVoice(false) } }
-                    }
-                } else {
-                    item {
-                        ScoreButton("Enable voice", eligible, detail = "Cloudflare transcription", prominent = true) {
-                            requestVoice(false)
-                        }
-                    }
-                }
-                item { ScoreButton("Preview commands", eligible, detail = "Cloudflare transcription") { requestVoice(true) } }
-            }
-            voice.status?.let { status -> item { StatusText(status) } }
-            voice.lastHeard?.let { heard -> item { StatusText("Heard “$heard”") } }
-        }
         if (snapshot != null && state.canTakeOver) {
             item { StatusText("${snapshot.organizerName ?: "Your opponent"} is scoring") }
             item { ScoreButton("Take over scoring", enabled = true) { state.takeOver(snapshot) } }

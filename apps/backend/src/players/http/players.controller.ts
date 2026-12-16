@@ -37,14 +37,12 @@ export class PlayersController {
       !body ||
       typeof body !== "object" ||
       Array.isArray(body) ||
-      Object.keys(body).some(
-        (key) => key !== "displayName" && key !== "aliases",
-      )
+      Object.keys(body).some((key) => key !== "displayName")
     ) {
       throw apiError(
         400,
         "INVALID_INPUT",
-        "Provide a display name or aliases for your profile.",
+        "Provide a display name for your profile.",
       );
     }
     const update: ProfileUpdate = await apiValidation.transform(body, {

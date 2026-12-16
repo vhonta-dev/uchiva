@@ -18,7 +18,6 @@ import {
 } from "./game-history.test-support.js";
 import { fetchPrivateSite } from "./private-site.js";
 import { pushHostname } from "./push-gateway.js";
-import { fetchSpeech, speechHostname } from "./speech-gateway.js";
 import { createAnalyticsFixture } from "./stats.test-support.js";
 
 function executeLocally(database, query) {
@@ -312,22 +311,31 @@ async function migrateSchema(database, through) {
   for (const file of files.slice(0, count)) await migrate(database, file);
 }
 
-test("the alias migration gives existing profiles an empty list", async (t) => {
+test("removing aliases preserves existing player profiles", async (t) => {
   const database = await openLocalDatabase(t);
-  await migrateSchema(database, "0011_game_event_history.sql");
+  await migrateSchema(database, "0015_first_serve.sql");
+  const playerId = randomUUID();
   await database
     .prepare(
-      "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO players (id, email, display_name, created_at, aliases) VALUES (?, ?, ?, ?, ?)",
     )
-    .bind(randomUUID(), "existing@example.com", "Existing Player", "now")
+    .bind(
+      playerId,
+      "existing@example.com",
+      "Existing Player",
+      "now",
+      '["Former Alias"]',
+    )
     .run();
-  await migrate(database, "0012_player_aliases.sql");
+  await migrate(database, "0016_remove_player_aliases.sql");
   const [player] = await executeLocally(
     database,
     queries.selectFrom("players").selectAll().compile(),
   );
+  assert.equal(player.id, playerId);
   assert.equal(player.display_name, "Existing Player");
-  assert.deepEqual(JSON.parse(player.aliases), []);
+  assert.equal(player.email, "existing@example.com");
+  assert.equal(Object.hasOwn(player, "aliases"), false);
 });
 
 test("the game history cutover clears competitions and preserves players and friendships", async (t) => {
@@ -560,7 +568,7 @@ test("NestJS player and competition API persists and authorizes requests through
   const local = localBindings(t);
   const database = await local.getD1Database("DB");
   const bucket = await local.getR2Bucket("AVATARS");
-  await migrateSchema(database);
+  await migrateSchema(database, "0015_first_serve.sql");
 
   const { NestFactory } = await import("@nestjs/core");
   const { AppModule } = await import("../apps/backend/dist/app.module.js");
@@ -574,11 +582,6 @@ test("NestJS player and competition API persists and authorizes requests through
   });
   t.after(() => app.close());
   app.useBodyParser("raw", { type: "application/octet-stream", limit: "5mb" });
-  app.useBodyParser("raw", {
-    type: "application/vnd.ping-pong.voice",
-    limit: 196144,
-    inflate: false,
-  });
   app.setGlobalPrefix("api");
   app.useGlobalPipes(apiValidation);
   await app.listen(0, "127.0.0.1");
@@ -593,25 +596,7 @@ test("NestJS player and competition API persists and authorizes requests through
     else process.env.VAPID_PUBLIC_KEY = previousVapidKey;
   });
   let failAvatarUpload = false;
-  let transcription = "Point for Sam, please";
-  let interpretation = { command: "none", playerId: null };
-  let voiceClips = 0;
-  let voiceRoster;
   t.mock.method(globalThis, "fetch", (url, options) => {
-    if (url === `http://${speechHostname}/transcribe`) {
-      voiceClips++;
-      return fetchSpeech(new Request(url, options), {
-        async run(model, input) {
-          if (model === "@cf/openai/whisper-large-v3-turbo") {
-            return { text: transcription };
-          }
-          voiceRoster = JSON.parse(input.messages[1].content).players;
-          return {
-            choices: [{ message: { content: JSON.stringify(interpretation) } }],
-          };
-        },
-      });
-    }
     if (url === `http://${pushHostname}/send`) {
       const message = JSON.parse(options.body);
       pushes.push(message);
@@ -741,7 +726,6 @@ test("NestJS player and competition API persists and authorizes requests through
       displayName: "Alex",
       avatarUrl: null,
       email: alex,
-      aliases: [],
     },
   });
   assert.deepEqual(await registration(alex, "Changed", 200), profile);
@@ -764,25 +748,12 @@ test("NestJS player and competition API persists and authorizes requests through
     status: 403,
     code: "REGISTRATION_REQUIRED",
   });
-  const aliases = ["Леся", "Lex", "Álex", "AX", "Olesya"];
-  const withAliases = await request("me/profile", {
-    email: alex,
-    data: { aliases: aliases.map((alias) => ` ${alias} `) },
-  });
-  assert.deepEqual(withAliases, { player: { ...profile.player, aliases } });
   for (const data of [
     {},
     { displayName: "  " },
     { displayName: null },
     { displayName: "a".repeat(161) },
-    { aliases: null },
-    { aliases: "Lex" },
-    { aliases: [" "] },
-    { aliases: ["a".repeat(41)] },
-    { aliases: [42] },
-    { aliases: ["Lex", "LEX "] },
-    { aliases: ["Álex", "A\u0301lex"] },
-    { aliases: [...aliases, "Six"] },
+    { aliases: ["Former alias"] },
     { playerId: samId, displayName: "Changed" },
   ]) {
     await request("me/profile", {
@@ -792,13 +763,13 @@ test("NestJS player and competition API persists and authorizes requests through
       code: "INVALID_INPUT",
     });
   }
-  assert.deepEqual(await request("me", { email: alex }), withAliases);
+  assert.deepEqual(await request("me", { email: alex }), profile);
   assert.deepEqual(
     await request("me/profile", {
       email: alex,
       data: { displayName: " Alex Updated " },
     }),
-    { player: { ...withAliases.player, displayName: "Alex Updated" } },
+    { player: { ...profile.player, displayName: "Alex Updated" } },
   );
   const publicProfile = (await request("players", { email: sam })).players.find(
     ({ id }) => id === alexId,
@@ -807,7 +778,7 @@ test("NestJS player and competition API persists and authorizes requests through
   assert.deepEqual(
     await request("me/profile", {
       email: alex,
-      data: { displayName: "Alex", aliases: [] },
+      data: { displayName: "Alex" },
     }),
     profile,
   );
@@ -1023,32 +994,36 @@ test("NestJS player and competition API persists and authorizes requests through
     { status: 401 },
   );
 
-  const protectedProfile = async (token, aliases) =>
-    fetchHttp(`${appUrl}/api/me${aliases ? "/profile" : ""}`, {
+  const protectedProfile = async (token, displayName) =>
+    fetchHttp(`${appUrl}/api/me${displayName ? "/profile" : ""}`, {
       headers: {
         "X-Ping-Pong-Require-App-Session": "1",
         "X-Ping-Pong-Verified-Email": sam,
         Authorization: `Bearer ${token}`,
-        ...(aliases && { "Content-Type": "application/json" }),
+        ...(displayName && { "Content-Type": "application/json" }),
       },
-      ...(aliases && { method: "POST", body: JSON.stringify({ aliases }) }),
+      ...(displayName && {
+        method: "POST",
+        body: JSON.stringify({ displayName }),
+      }),
     });
   assert.equal((await protectedProfile(pending.registrationToken)).status, 401);
   const profileResponse = await protectedProfile(access.token);
   assert.equal(profileResponse.status, 200);
   assert.equal((await profileResponse.json()).player.id, alexId);
   assert.equal(
-    (await protectedProfile(pending.registrationToken, ["Lex"])).status,
+    (await protectedProfile(pending.registrationToken, "Lex")).status,
     401,
   );
-  const updatedProfile = await protectedProfile(access.token, ["Lex"]);
+  const updatedProfile = await protectedProfile(access.token, "Lex");
   assert.equal(updatedProfile.status, 200);
   assert.equal((await updatedProfile.json()).player.id, alexId);
-  assert.deepEqual((await request("me", { email: alex })).player.aliases, [
+  assert.equal(
+    (await request("me", { email: alex })).player.displayName,
     "Lex",
-  ]);
-  assert.deepEqual((await request("me", { email: sam })).player.aliases, []);
-  assert.equal((await protectedProfile(access.token, [])).status, 200);
+  );
+  assert.equal((await request("me", { email: sam })).player.displayName, "Sam");
+  assert.equal((await protectedProfile(access.token, "Alex")).status, 200);
   const other = await bootstrap.bootstrap(alex);
   const otherAccess = issueAccessToken({ ...record, id: other.session }, now);
   await sessions.signOut(access.token, now);
@@ -1118,7 +1093,7 @@ test("NestJS player and competition API persists and authorizes requests through
 
   const competition = await request("competitions", {
     email: alex,
-    data: { name: "Voice scoring fixture", playerIds: [alexId, samId, patId] },
+    data: { name: "Manual scoring fixture", playerIds: [alexId, samId, patId] },
     status: 201,
   });
   const game = await request(`competitions/${competition.id}/games`, {
@@ -1126,76 +1101,47 @@ test("NestJS player and competition API persists and authorizes requests through
     data: { firstPlayerId: alexId, secondPlayerId: samId, target: 11 },
     status: 201,
   });
-  const voice = `competitions/${competition.id}/games/${game.id}/voice`;
-  const attempt = { sessionId: randomUUID(), utteranceId: randomUUID() };
-  const voiceMetadata = {
-    ...attempt,
-    competitionId: competition.id,
-    gameId: game.id,
-    accountId: alexId,
-    historyVersion: game.historyVersion,
-    preview: false,
-  };
-  const fixture = Buffer.from(
-    "524946462600000057415645666d74201000000001000100803e0000007d00000200100064617461020000000000",
-    "hex",
-  );
-  function prepare(email, input) {
-    const data = Buffer.from(JSON.stringify(input));
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    return fetchHttp(`${appUrl}/api/${voice}/prepare`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/vnd.ping-pong.voice",
-        "X-Ping-Pong-Verified-Email": email,
-      },
-      body: Buffer.concat([length, data, fixture]),
-    });
-  }
-  assert.equal(
-    (await prepare(sam, { ...voiceMetadata, accountId: samId })).status,
-    403,
-  );
-  assert.equal(voiceClips, 0);
-  await request("me/profile", {
-    email: sam,
-    data: { aliases: ["Sami", "Сем"] },
-  });
-  await request("me/profile", { email: pat, data: { aliases: ["Pato"] } });
-  transcription = "Point for Sami";
-  interpretation = { command: "point", playerId: samId };
-  assert.deepEqual(
-    await (await prepare(alex, { ...voiceMetadata, preview: true })).json(),
-    { status: "preview", transcript: transcription, label: "Point for Sam" },
-  );
-  assert.equal(
-    voiceRoster,
-    undefined,
-    "preview can match the saved alias directly",
-  );
-  await request(`${voice}/save`, {
+  const gamePath = `competitions/${competition.id}/games/${game.id}`;
+  const manualPoint = randomUUID();
+  await request(`${gamePath}/points`, {
     email: alex,
-    data: attempt,
-    status: 409,
-    code: "VOICE_ACTION_EXPIRED",
+    data: { actionId: manualPoint, playerId: samId },
   });
-  transcription = ".4 V";
-  interpretation = { command: "none", playerId: null };
-  assert.equal(
-    (await (await prepare(alex, voiceMetadata)).json()).status,
-    "unclear",
+  const priorHistory = await request(`${gamePath}/history`, { email: alex });
+  const migrationSession = await bootstrap.bootstrap(alex);
+  const migrationAccess = issueAccessToken(
+    {
+      id: migrationSession.session,
+      playerId: alexId,
+      expiresAt: migrationSession.expiresAt,
+    },
+    now,
   );
+  await migrate(database, "0016_remove_player_aliases.sql");
+  assert.deepEqual(
+    await request(`${gamePath}/history`, { email: alex }),
+    priorHistory,
+  );
+  assert.equal((await protectedProfile(migrationAccess.token)).status, 200);
   const savedCompetition = () =>
     request(`competitions/${competition.id}`, { email: alex });
   const beforeRename = await savedCompetition();
   await request("me/profile", {
     email: sam,
-    data: { displayName: "Sam Updated", aliases: ["Sampo"] },
+    data: { displayName: "Sam Updated" },
   });
   const afterRename = await savedCompetition();
   assert.equal(afterRename.revision, beforeRename.revision);
-  assert.deepEqual(afterRename.games, beforeRename.games);
+  assert.deepEqual(
+    afterRename.games,
+    beforeRename.games.map((saved) => ({
+      ...saved,
+      history: {
+        ...saved.history,
+        undo: { targetId: manualPoint, label: "Point for Sam Updated" },
+      },
+    })),
+  );
   assert.deepEqual(
     afterRename.roster.find(({ id }) => id === samId),
     {
@@ -1204,43 +1150,62 @@ test("NestJS player and competition API persists and authorizes requests through
       avatarUrl: null,
     },
   );
-  transcription = "Point for Sampo, please";
-  interpretation = { command: "point", playerId: samId };
-  assert.equal(
-    (await (await prepare(alex, voiceMetadata)).json()).status,
-    "ready",
-  );
-  assert.deepEqual(voiceRoster, [
-    { id: alexId, name: "Alex", aliases: [] },
-    { id: samId, name: "Sam Updated", aliases: ["Sampo"] },
-  ]);
-  const firstVoiceSave = await request(`${voice}/save`, {
+  const forward = {
+    PING_PONG: {
+      getByName: () => ({
+        fetch(incoming) {
+          const url = new URL(incoming.url);
+          return fetchHttp(new Request(appUrl + url.pathname, incoming));
+        },
+      }),
+    },
+  };
+  const ctx = {
+    access: { getIdentity: () => ({ email: alex }) },
+    waitUntil() {
+      assert.fail("A retired route cannot publish a revision");
+    },
+  };
+  for (const [route, type, body] of [
+    [
+      "prepare",
+      "application/vnd.ping-pong.voice",
+      new Uint8Array([0, 0, 0, 1, 0, 87, 65, 86]),
+    ],
+    [
+      "save",
+      "application/json",
+      JSON.stringify({ utteranceId: randomUUID(), sessionId: randomUUID() }),
+    ],
+  ]) {
+    const path = `/api/${gamePath}/voice/${route}`;
+    const init = {
+      method: "POST",
+      headers: { "Content-Type": type, "X-Ping-Pong-Verified-Email": alex },
+      body,
+    };
+    assert.equal((await fetchHttp(appUrl + path, init)).status, 404);
+    assert.equal(
+      (
+        await fetchPrivateSite(
+          new Request(`https://test.example${path}`, init),
+          forward,
+          ctx,
+        )
+      ).status,
+      404,
+    );
+  }
+  assert.deepEqual(await savedCompetition(), afterRename);
+  const corrected = await request(`${gamePath}/undo`, {
     email: alex,
-    data: attempt,
+    data: {
+      actionId: randomUUID(),
+      expectedSequence: priorHistory.historyVersion,
+      targetId: manualPoint,
+    },
   });
-  assert.equal(firstVoiceSave.players.find(({ id }) => id === samId).score, 1);
-  assert.equal(firstVoiceSave.players.find(({ id }) => id === alexId).score, 0);
-  assert.deepEqual(
-    await request(`${voice}/save`, { email: alex, data: attempt }),
-    firstVoiceSave,
-  );
-  transcription = "Скасовано";
-  interpretation = { command: "undo", playerId: null };
-  const undo = { sessionId: attempt.sessionId, utteranceId: randomUUID() };
-  assert.equal(
-    (
-      await (
-        await prepare(alex, {
-          ...voiceMetadata,
-          ...undo,
-          historyVersion: firstVoiceSave.historyVersion,
-        })
-      ).json()
-    ).status,
-    "ready",
-  );
-  const undone = await request(`${voice}/save`, { email: alex, data: undo });
-  assert.equal(undone.players.find(({ id }) => id === samId).score, 0);
+  assert.equal(corrected.players.find(({ id }) => id === samId).score, 0);
 
   await t.test(
     "head-to-head analytics scope the effective history to the signed-in pair",
@@ -2286,25 +2251,23 @@ async function checkCompetitionApi(
   const firstPoint = randomUUID();
   const secondPoint = randomUUID();
   const wearScoreboard = (game, options = {}) =>
-    request(
-      `${options.path ?? competitionPath}/games/${game.id}/scoreboard${options.actionId === undefined ? "" : `?actionId=${options.actionId}`}`,
-      { email: pat, ...options },
-    );
-  const firstView = await wearScoreboard(historyGame, { actionId: firstPoint });
+    request(`${options.path ?? competitionPath}/games/${game.id}/scoreboard`, {
+      email: pat,
+      ...options,
+    });
+  const firstView = await wearScoreboard(historyGame);
   assert.equal(firstView.canScore, true);
   assert.deepEqual(firstView.game, {
     accountId: patId,
     competitionId: competition.id,
     gameId: historyGame.id,
   });
-  assert.equal(firstView.confirmedActionId, undefined);
   await wearScoreboard(historyGame, { email: undefined, status: 401 });
   await wearScoreboard(historyGame, {
     email: alex,
     status: 403,
     code: "NOT_GAME_PARTICIPANT",
   });
-  await wearScoreboard(historyGame, { actionId: "invalid", status: 400 });
   await wearScoreboard(historyGame, {
     path: `competitions/${unrelated.id}`,
     status: 404,
@@ -2312,8 +2275,7 @@ async function checkCompetitionApi(
   });
   await point(historyGame, patId, { actionId: firstPoint });
   let corrected = await point(historyGame, samId, { actionId: secondPoint });
-  const savedView = await wearScoreboard(historyGame, { actionId: firstPoint });
-  assert.equal(savedView.confirmedActionId, firstPoint);
+  const savedView = await wearScoreboard(historyGame);
   assert.equal(savedView.switchHands, true);
   assert.equal(savedView.target, 11);
   assert.equal(savedView.organizerId, patId);
@@ -2327,17 +2289,11 @@ async function checkCompetitionApi(
   assert.equal(savedView.undo.targetId, secondPoint);
   const opponentView = await wearScoreboard(historyGame, {
     email: sam,
-    actionId: firstPoint,
   });
   assert.equal(opponentView.canScore, false);
   assert.equal(opponentView.canTakeOver, true);
   assert.equal(opponentView.organizerName, savedView.organizerName);
   assert.equal(opponentView.undo, undefined);
-  assert.equal(opponentView.confirmedActionId, undefined);
-  assert.equal(
-    (await wearScoreboard(racing, { actionId: firstPoint })).confirmedActionId,
-    undefined,
-  );
   const rematchedView = await wearScoreboard(finished21);
   assert.equal(rematchedView.canFinish, false);
   assert.equal(rematchedView.canRematch, false);
@@ -2357,11 +2313,6 @@ async function checkCompetitionApi(
     });
   const firstUndo = randomUUID();
   corrected = await correct("undo", secondPoint, firstUndo);
-  assert.equal(
-    (await wearScoreboard(historyGame, { actionId: firstUndo }))
-      .confirmedActionId,
-    firstUndo,
-  );
   corrected = await correct("undo", firstPoint);
   assert.deepEqual((await rallyHistory(historyGame)).rallies, []);
   corrected = await correct("redo", firstPoint);

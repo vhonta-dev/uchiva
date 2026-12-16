@@ -13,7 +13,7 @@
 
 **Non-Goals**
 
-- Changing scoring roles, NFC or hardware inputs, live transport, or voice commands.
+- Changing scoring roles, NFC or hardware inputs, or live transport.
 
 ## Decisions
 

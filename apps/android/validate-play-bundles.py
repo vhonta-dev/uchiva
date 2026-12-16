@@ -81,6 +81,17 @@ def verify_bundle(module, minimum_sdk, version_code, version_name, args):
     app = manifest.find("application")
     require(app.get(ANDROID + "debuggable") != "true", f"{bundle}: debuggable build")
     require(app.get(ANDROID + "usesCleartextTraffic") == "false", f"{bundle}: cleartext traffic enabled")
+    retired_manifest_names = {
+        "android.permission.RECORD_AUDIO",
+        "android.hardware.microphone",
+        "android.intent.action.TTS_SERVICE",
+    }
+    for element in manifest.iter():
+        name = element.get(ANDROID + "name", "")
+        path = element.get(ANDROID + "path", "")
+        require(name not in retired_manifest_names and not name.endswith(".WatchVoiceService")
+                and not path.startswith("/ping-pong/voice/"),
+                f"{bundle}: retired microphone or voice component")
     watch = manifest.find(f"uses-feature[@{ANDROID}name='android.hardware.type.watch']")
     standalone = app.find(f"meta-data[@{ANDROID}name='com.google.android.wearable.standalone']")
     if module == "wear":

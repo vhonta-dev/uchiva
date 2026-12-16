@@ -12,10 +12,9 @@ import org.json.JSONObject
 internal data class WatchScoreboardRead(val snapshot: WatchSnapshot, val competitionOpen: Boolean)
 
 internal class WatchScoreboardApiClient(private val token: String) {
-    suspend fun load(game: WatchGame, actionId: String? = null, timeoutMillis: Int = 10_000): WatchScoreboardRead =
+    suspend fun load(game: WatchGame, timeoutMillis: Int = 10_000): WatchScoreboardRead =
         withContext(Dispatchers.IO) {
-            val query = actionId?.let { "?actionId=$it" }.orEmpty()
-            val url = "$apiOrigin/api/competitions/${game.competitionId}/games/${game.gameId}/scoreboard$query"
+            val url = "$apiOrigin/api/competitions/${game.competitionId}/games/${game.gameId}/scoreboard"
             val data = requestBytes(url, bearer = token,
                 readTimeoutMillis = timeoutMillis, connectTimeoutMillis = timeoutMillis)
             val response = JSONObject(data.decodeToString())

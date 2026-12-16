@@ -85,10 +85,8 @@ internal class WatchScoreboardBridge(
         return when (path) {
             "$prefix/offers" -> offers(accountId)
             "$prefix/snapshot" -> {
-                val (game, actionId) = decode(payload) { data ->
-                    WatchGame.read(data) to if (data.isNull("pendingVoiceActionId")) null else data.uuid("pendingVoiceActionId")
-                } ?: return reply("invalid")
-                if (game.accountId != accountId) reply("account_changed") else snapshot(nodeId, game, actionId)
+                val game = decode(payload, WatchGame::read) ?: return reply("invalid")
+                if (game.accountId != accountId) reply("account_changed") else snapshot(nodeId, game)
             }
             "$prefix/command" -> {
                 val command = decode(payload, WatchCommand::read) ?: return reply("invalid")
@@ -146,9 +144,9 @@ internal class WatchScoreboardBridge(
             })
     }
 
-    private suspend fun snapshot(nodeId: String, reference: WatchGame, actionId: String?): JSONObject {
+    private suspend fun snapshot(nodeId: String, reference: WatchGame): JSONObject {
         val compact = try {
-            session.authenticated { token -> WatchScoreboardApiClient(token).load(reference, actionId) }
+            session.authenticated { token -> WatchScoreboardApiClient(token).load(reference) }
         } catch (error: ApiFailure) {
             if (error.status != 404 || error.code == "COMPETITION_GAME_NOT_FOUND" ||
                 error.code == "COMPETITION_NOT_FOUND"

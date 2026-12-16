@@ -20,29 +20,16 @@ import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
 
 @Composable
-internal fun Modifier.scoreboardCues(activity: VoiceActivity?, switchHands: Boolean): Modifier {
-    if (activity == null && !switchHands) return this
-    val pulse = if (switchHands || activity == VoiceActivity.Recording) cuePulse() else null
-    val description = listOfNotNull("Switch hands".takeIf { switchHands }, activity?.description)
-        .joinToString(". ")
+internal fun Modifier.scoreboardCues(switchHands: Boolean): Modifier {
+    if (!switchHands) return this
+    val pulse = cuePulse()
     return semantics {
-        stateDescription = description
+        stateDescription = "Switch hands"
         liveRegion = LiveRegionMode.Polite
     }.drawWithContent {
         drawContent()
         val radius = size.minDimension / 2
-        val voiceRadius = if (switchHands) radius - 7.dp.toPx() else radius
-        when (activity) {
-            VoiceActivity.Listening -> glow(Color(UchivaTokens.open), voiceRadius, 7.dp.toPx(), 0.48f)
-            VoiceActivity.Recording -> glow(Color(UchivaTokens.live), voiceRadius, 12.dp.toPx(), pulse?.value ?: 1f)
-            VoiceActivity.Waiting -> glow(Color(UchivaTokens.finished), voiceRadius, 5.dp.toPx(), 0.3f)
-            VoiceActivity.Failed -> glow(Color(UchivaTokens.rose), voiceRadius, 11.dp.toPx(), 0.95f)
-            VoiceActivity.Unconfirmed -> glow(Color(UchivaTokens.live), voiceRadius, 8.dp.toPx(), 0.76f)
-            null -> Unit
-        }
-        if (switchHands) {
-            glow(Color(UchivaTokens.headerText), radius, 6.dp.toPx(), pulse?.value ?: 1f)
-        }
+        glow(Color(UchivaTokens.headerText), radius, 6.dp.toPx(), pulse.value)
     }
 }
 

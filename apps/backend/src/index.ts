@@ -6,11 +6,6 @@ import { apiValidation } from "./api-errors.ts";
 import { AppModule } from "./app.module.ts";
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
-app.useBodyParser("raw", {
-  type: "application/vnd.ping-pong.voice",
-  limit: 196144,
-  inflate: false,
-});
 app.useBodyParser("raw", { type: "application/octet-stream", limit: "5mb" });
 app.setGlobalPrefix("api");
 app.useGlobalPipes(apiValidation);

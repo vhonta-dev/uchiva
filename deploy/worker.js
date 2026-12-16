@@ -4,7 +4,6 @@ import { CompetitionEventRelay } from "./competition-events.js";
 import { d1Hostname, fetchD1 } from "./d1-gateway.js";
 import { fetchPrivateSite } from "./private-site.js";
 import { fetchPush, pushHostname } from "./push-gateway.js";
-import { fetchSpeech, speechHostname } from "./speech-gateway.js";
 
 const PORT = 8080;
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -19,12 +18,6 @@ export class D1Gateway extends WorkerEntrypoint {
 export class AvatarGateway extends WorkerEntrypoint {
   fetch(request) {
     return fetchAvatar(request, this.env.AVATARS);
-  }
-}
-
-export class SpeechGateway extends WorkerEntrypoint {
-  fetch(request) {
-    return fetchSpeech(request, this.env.AI);
   }
 }
 
@@ -87,10 +80,6 @@ export class PingPong extends DurableObject {
     await container.interceptOutboundHttp(
       avatarHostname,
       this.ctx.exports.AvatarGateway,
-    );
-    await container.interceptOutboundHttp(
-      speechHostname,
-      this.ctx.exports.SpeechGateway,
     );
     await container.interceptOutboundHttp(
       pushHostname,

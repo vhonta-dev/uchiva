@@ -91,7 +91,6 @@ internal data class WatchSnapshot(
     val dismissalRevision: Long? = null,
     val canFinish: Boolean = false,
     val switchHands: Boolean = false,
-    val confirmedActionId: String? = null,
     // Absent from older phones, which rebuild the snapshot without unknown fields.
     // Without a target, the watch waits for saved state to decide game point and switch hands.
     val target: Int? = null,
@@ -108,7 +107,7 @@ internal data class WatchSnapshot(
         .put("organizer", organizer).put("canScore", canScore).put("historyVersion", historyVersion)
         .put("undo", undo?.json()).put("redo", redo?.json())
         .put("dismissalRevision", dismissalRevision).put("canFinish", canFinish)
-        .put("switchHands", switchHands).put("confirmedActionId", confirmedActionId)
+        .put("switchHands", switchHands)
         .put("target", target).put("recentActionIds", JSONArray(recentActionIds))
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
         .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
@@ -128,7 +127,6 @@ internal data class WatchSnapshot(
                 if (data.isNull("dismissalRevision")) null else data.getLong("dismissalRevision"),
                 data.optBoolean("canFinish"),
                 data.optBoolean("switchHands"),
-                if (data.isNull("confirmedActionId")) null else data.uuid("confirmedActionId"),
                 if (data.isNull("target")) null else data.getInt("target").also { require(it > 0) },
                 data.optJSONArray("recentActionIds")?.let { ids ->
                     List(ids.length()) { index ->

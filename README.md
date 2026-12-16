@@ -13,7 +13,7 @@ Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match track
 [![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?logo=kotlin&logoColor=7F52FF)](apps/android)
 [![Cloudflare](https://img.shields.io/badge/Cloudflare-hosting-F38020?logo=cloudflare&logoColor=F38020)](wrangler.jsonc)
 
-Create a competition, invite players, and follow live scores on your phone or in a browser. Use a paired Wear OS watch to keep score at the table, with touch controls or voice commands. Game history supports scoring corrections and rematches.
+Create a competition, invite players, and follow live scores on your phone or in a browser. Use a paired Wear OS watch to keep score at the table, with touch controls. Game history supports scoring corrections and rematches.
 
 See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance requires a Cloudflare Access invitation. See [local development](#backend-and-web) and [self-hosting](#private-cloudflare-deployment) to run your own instance.
 
@@ -23,7 +23,7 @@ See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and f
 | [`apps/backend`](apps/backend)               | NestJS API shared by the web and Android apps                                                    |
 | [`apps/android/mobile`](apps/android/mobile) | Android phone app in Kotlin and Jetpack Compose                                                  |
 | [`apps/android/wear`](apps/android/wear)     | Wear OS app in Kotlin and Compose for Wear OS                                                    |
-| [`deploy`](deploy)                           | Cloudflare Worker and D1 migrations, with R2 for avatars and Workers AI for voice commands       |
+| [`deploy`](deploy)                           | Cloudflare Worker and D1 migrations, with R2 for avatars                                         |
 
 See [Architecture](ARCHITECTURE.md) for the data flow and [OpenSpec](openspec/specs) for product requirements.
 
@@ -52,7 +52,7 @@ Cloudflare container intercept, so its `/api/db/health` reports unavailable.
 
 For the coordinated production hostname and repository transition, follow the [Uchiva migration runbook](UCHIVA-MIGRATION.md).
 
-The Cloudflare Worker routes traffic to the NestJS container, which sleeps after five idle minutes. Cloudflare Access controls who can sign in. The Worker binds D1 for game data, private R2 for avatars, and Workers AI for voice commands.
+The Cloudflare Worker routes traffic to the NestJS container, which sleeps after five idle minutes. Cloudflare Access controls who can sign in. The Worker binds D1 for game data, and private R2 for avatars.
 
 1. Enable Workers Paid and Cloudflare Zero Trust in your account. Create a D1 database and a private R2 bucket. Start Docker and authenticate Wrangler in that account.
 2. Update `wrangler.jsonc` with your custom hostname, D1 database name and ID, R2 bucket name, and Access team URL. Set `APPLICATION_SESSION_ORIGIN` to the HTTPS origin of your custom hostname. Keep `workers_dev` and `preview_urls` disabled.
