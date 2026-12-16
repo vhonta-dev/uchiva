@@ -24,7 +24,7 @@ async function vapidEnv() {
   return {
     VAPID_PUBLIC_KEY: base64Url(raw),
     VAPID_PRIVATE_KEY: jwk.d,
-    VAPID_SUBJECT: "https://ping-pong.example.com",
+    VAPID_SUBJECT: "https://uchiva.example.com",
     verifyKey: pair.publicKey,
   };
 }

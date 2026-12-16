@@ -6,7 +6,7 @@ The watch's two color-filled halves look like separate score targets even though
 
 ## What Changes
 
-- Show stacked player rows and large scores on one Uchiha navy watch face.
+- Show stacked player rows and large scores on one Uchiva navy watch face.
 - Verify and enforce whole-face scoring for an eligible scorer. A tap awards the wearer's point and a right-to-left swipe awards the opponent's point.
 - Add a deliberate hold to undo the latest eligible rally point. Keep the labeled management controls and reconcile uncertain point writes before undoing them.
 

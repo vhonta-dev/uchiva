@@ -1,7 +1,7 @@
 @import "../../app/styles.css";
 
 .about-wrap {
-  width: min(100% - 2 * var(--uchiha-space-large), 74rem);
+  width: min(100% - 2 * var(--uchiva-space-large), 74rem);
   margin-inline: auto;
 }
 
@@ -54,7 +54,7 @@
 .about-entry p,
 .about-match figcaption,
 .about-feature-copy p {
-  color: var(--uchiha-muted-text);
+  color: var(--uchiva-muted-text);
 }
 
 .about-entry p,
@@ -72,15 +72,15 @@
 .about-phone {
   width: 100%;
   height: auto;
-  border: 1px solid var(--uchiha-border);
-  border-radius: var(--uchiha-radius-card);
+  border: 1px solid var(--uchiva-border);
+  border-radius: var(--uchiva-radius-card);
 }
 
 .about-match .about-browser {
   grid-area: 1 / 1 / 2 / 3;
   width: 90%;
   box-shadow: 0 1rem 2rem
-    color-mix(in srgb, var(--uchiha-header) 11%, transparent);
+    color-mix(in srgb, var(--uchiva-header) 11%, transparent);
 }
 
 .about-watch {
@@ -89,10 +89,10 @@
   width: 100%;
   height: auto;
   margin-bottom: -0.9rem;
-  border: 0.35rem solid var(--uchiha-header);
+  border: 0.35rem solid var(--uchiva-header);
   border-radius: 50%;
   box-shadow: 0 0.75rem 1.5rem
-    color-mix(in srgb, var(--uchiha-header) 22%, transparent);
+    color-mix(in srgb, var(--uchiva-header) 22%, transparent);
 }
 
 .about-match figcaption {
@@ -105,7 +105,7 @@
 }
 
 .about-features h2 {
-  margin-bottom: var(--uchiha-space-large);
+  margin-bottom: var(--uchiva-space-large);
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -114,13 +114,13 @@
 .about-feature-grid {
   display: grid;
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-  gap: var(--uchiha-space-large);
+  gap: var(--uchiva-space-large);
 }
 
 .about-feature {
   display: grid;
   align-content: start;
-  gap: var(--uchiha-space-large);
+  gap: var(--uchiva-space-large);
   overflow: hidden;
 }
 
@@ -150,7 +150,7 @@
 .about-stats-images {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
-  gap: var(--uchiha-space-medium);
+  gap: var(--uchiva-space-medium);
   align-items: start;
 }
 

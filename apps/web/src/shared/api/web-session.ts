@@ -1,5 +1,10 @@
-const renewalKey = "ping-pong-renewal";
-export const signOutKey = "ping-pong-signed-out";
+// Keep pending logout and renewal operations on previously deployed origins.
+const storagePrefix =
+  window.location.origin === "https://uchiva.vhonta.dev"
+    ? "uchiva"
+    : "ping-pong";
+const renewalKey = `${storagePrefix}-renewal`;
+export const signOutKey = `${storagePrefix}-signed-out`;
 let enabled = false;
 let pending: Promise<Response | undefined> | undefined;
 
@@ -37,7 +42,7 @@ export function webSignOutPending() {
 
 function serialized<T>(task: () => Promise<T>): Promise<T> {
   return navigator.locks
-    ? navigator.locks.request("ping-pong-session", task)
+    ? navigator.locks.request(`${storagePrefix}-session`, task)
     : task();
 }
 

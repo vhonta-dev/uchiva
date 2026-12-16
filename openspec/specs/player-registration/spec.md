@@ -8,7 +8,7 @@ Let approved friends establish a player profile and find each other across the m
 
 ### Requirement: Private sign-in
 
-The system SHALL require Cloudflare-confirmed approval and verified identity to establish a new Ping Pong session. It SHALL require a registered profile and a valid Ping Pong session for player and game data. Removing Cloudflare approval SHALL prevent a new sign-in. Existing sessions SHALL continue to follow Ping Pong's expiry and revocation rules.
+The system SHALL require Cloudflare-confirmed approval and verified identity to establish a new Uchiva session. It SHALL require a registered profile and a valid Uchiva session for player and game data. Removing Cloudflare approval SHALL prevent a new sign-in. Existing sessions SHALL continue to follow Uchiva's expiry and revocation rules.
 
 #### Scenario: Approved tester signs in
 
@@ -22,9 +22,9 @@ The system SHALL require Cloudflare-confirmed approval and verified identity to 
 
 #### Scenario: Cloudflare approval is removed during an application session
 
-- **WHEN** a player loses Cloudflare approval after Ping Pong has established their session
+- **WHEN** a player loses Cloudflare approval after Uchiva has established their session
 - **THEN** the player cannot establish a new session through Cloudflare
-- **AND** the existing session continues until Ping Pong expires or revokes it
+- **AND** the existing session continues until Uchiva expires or revokes it
 
 ### Requirement: Register one player profile
 

@@ -19,4 +19,4 @@
 !apps/web/src/**/*.tsx
 !apps/web/src/**/*.css
 !apps/web/public/
-!apps/web/public/ping-pong.png
+!apps/web/public/uchiva.png

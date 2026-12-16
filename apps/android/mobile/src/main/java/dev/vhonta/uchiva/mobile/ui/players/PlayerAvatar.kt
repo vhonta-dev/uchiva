@@ -1,0 +1,46 @@
+package dev.vhonta.uchiva.mobile.ui.players
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.vhonta.uchiva.mobile.data.players.Player
+import dev.vhonta.uchiva.shared.theme.UchivaTokens
+
+@Composable
+internal fun PlayerAvatar(loadAvatar: suspend (String) -> Bitmap?, player: Player, size: Dp = 32.dp) {
+    val url = player.avatarUrl
+    val photo by produceState<Bitmap?>(null, url) {
+        value = null
+        if (url != null) value = loadAvatar(url)
+    }
+    val initials = player.displayName.trim().split(Regex("\\s+")).take(2)
+        .joinToString("") { it.take(1) }.uppercase()
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(Color(UchivaTokens.secondary)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bitmap = photo
+        if (bitmap == null) {
+            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        } else {
+            Image(bitmap.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}

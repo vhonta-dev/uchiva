@@ -36,7 +36,7 @@ function RecordPanel({
         {sides.map((side) => (
           <div
             key={side}
-            className={`min-w-0 space-y-2 rounded-xl p-3 sm:p-5 ${side === "v" ? "bg-[var(--uchiha-player-0)]" : "bg-[var(--uchiha-player-1)]"}`}
+            className={`min-w-0 space-y-2 rounded-xl p-3 sm:p-5 ${side === "v" ? "bg-[var(--uchiva-player-0)]" : "bg-[var(--uchiva-player-1)]"}`}
           >
             <h3 className="wrap-anywhere font-semibold">
               {names[side]}
@@ -44,7 +44,7 @@ function RecordPanel({
             </h3>
             <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
               <strong
-                className={`text-4xl leading-none sm:text-5xl ${side === "v" ? "text-[var(--uchiha-action)]" : "text-[var(--uchiha-finished-text)]"}`}
+                className={`text-4xl leading-none sm:text-5xl ${side === "v" ? "text-[var(--uchiva-action)]" : "text-[var(--uchiva-finished-text)]"}`}
               >
                 {record.wins[side]}
               </strong>
@@ -82,7 +82,7 @@ function RecordPanel({
           {form.map(({ gameId, winner }) => (
             <li
               key={gameId}
-              className={`grid size-8 place-items-center rounded-lg text-sm font-semibold ${winner === "v" ? "bg-[var(--uchiha-open)] text-[var(--uchiha-open-text)]" : "bg-[var(--uchiha-abandoned)] text-[var(--uchiha-abandoned-text)]"}`}
+              className={`grid size-8 place-items-center rounded-lg text-sm font-semibold ${winner === "v" ? "bg-[var(--uchiva-open)] text-[var(--uchiva-open-text)]" : "bg-[var(--uchiva-abandoned)] text-[var(--uchiva-abandoned-text)]"}`}
             >
               <span className="sr-only">{winner === "v" ? "Win" : "Loss"}</span>
               <span aria-hidden="true">{winner === "v" ? "W" : "L"}</span>

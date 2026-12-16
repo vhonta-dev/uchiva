@@ -14,7 +14,7 @@
         </intent>
     </queries>
 
-    <application android:icon="@mipmap/ping_pong_launcher" android:roundIcon="@mipmap/ping_pong_launcher" android:label="Ping Pong" android:theme="@style/Theme.PingPong">
+    <application android:icon="@mipmap/uchiva_launcher" android:roundIcon="@mipmap/uchiva_launcher" android:label="Uchiva" android:theme="@style/Theme.Uchiva">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>

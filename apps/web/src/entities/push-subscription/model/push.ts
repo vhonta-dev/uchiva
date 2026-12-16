@@ -78,7 +78,7 @@ export async function enableSwitchHandsAlerts(
 ) {
   if ((await permission) !== "granted")
     throw new Error(
-      "Notifications are blocked. Allow them for Ping Pong in your device settings, then try again.",
+      "Notifications are blocked. Allow them for Uchiva in your device settings, then try again.",
     );
   await registerServiceWorker();
   const registration = await navigator.serviceWorker.ready;

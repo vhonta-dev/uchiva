@@ -1,0 +1,263 @@
+package dev.vhonta.uchiva.wear.ui
+
+import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
+import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import dev.vhonta.uchiva.shared.scoreboard.WatchGame
+import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
+import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
+import dev.vhonta.uchiva.wear.data.CommandPreferences
+import dev.vhonta.uchiva.wear.data.PendingWatchCommand
+import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
+import dev.vhonta.uchiva.wear.data.ScoreboardPhone
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class MemoryPreferences : CommandPreferences {
+    val values = mutableMapOf<String, String>()
+    var failWrites = false
+
+    override fun read(key: String) = values[key]
+
+    override fun write(values: Map<String, String?>): Boolean {
+        if (failWrites) return false
+        values.forEach { (key, value) -> if (value == null) this.values.remove(key) else this.values[key] = value }
+        return true
+    }
+}
+
+// Each request waits until the test answers it, so the test controls the order of replies.
+private class FakePhone : ScoreboardPhone {
+    val requests = mutableListOf<Pair<String, JSONObject>>()
+    private val answers = ArrayDeque<CompletableDeferred<JSONObject>>()
+
+    override suspend fun find(preferred: String?) = "phone"
+
+    override suspend fun request(phoneId: String, action: String, body: JSONObject): JSONObject {
+        requests += action to body
+        val answer = CompletableDeferred<JSONObject>()
+        answers.addLast(answer)
+        return answer.await()
+    }
+
+    override fun listen(onChanged: (String) -> Unit): () -> Unit = {}
+
+    fun reply(json: JSONObject) = answers.removeFirst().complete(json)
+
+    fun fail() = answers.removeFirst().completeExceptionally(IllegalStateException("Phone unreachable"))
+
+    val sentActionIds get() = requests.filter { it.first == "command" }.map { it.second.getString("actionId") }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PointQueueTest {
+    private val wearer = UUID.randomUUID().toString()
+    private val opponent = UUID.randomUUID().toString()
+    private val game = WatchGame(wearer, UUID.randomUUID().toString(), UUID.randomUUID().toString())
+    private val preferences = MemoryPreferences()
+    private val phone = FakePhone()
+    private val events = mutableListOf<PointQueueEvent>()
+
+    private fun point(playerId: String = wearer) = PendingWatchCommand(
+        "phone", WatchCommand(game, UUID.randomUUID().toString(), WatchCommandKind.Point, playerId),
+    )
+
+    private fun saved(point: PendingWatchCommand) =
+        JSONObject().put("status", "saved").put("actionId", point.command.actionId)
+
+    private fun snapshot(vararg committed: PendingWatchCommand) = WatchSnapshot(
+        game, revision = 3,
+        players = listOf(WatchPlayer(wearer, "Pat", 1), WatchPlayer(opponent, "Sam", 0)),
+        result = null, organizer = true, canScore = true, historyVersion = 2, undo = null, redo = null,
+        target = 11, recentActionIds = committed.map { it.command.actionId },
+    )
+
+    private fun TestScope.queue(paused: () -> Boolean = { false }) =
+        PointQueue(backgroundScope, phone, PendingWatchCommandStore(preferences), paused) { events += it }
+
+    @Test
+    fun sendsPointsInOrderWithTheirOriginalIds() = runTest {
+        val queue = queue()
+        queue.start()
+        val points = List(3) { point() }
+        points.forEach { assertTrue(queue.append(it)) }
+        runCurrent()
+        assertEquals(listOf(points[0].command.actionId), phone.sentActionIds)
+        points.forEach { point ->
+            phone.reply(saved(point))
+            runCurrent()
+        }
+        assertEquals(points.map { it.command.actionId }, phone.sentActionIds)
+        assertTrue(queue.points.isEmpty())
+        assertEquals(3, events.count { it is PointQueueEvent.Saved })
+    }
+
+    @Test
+    fun timeoutRetriesTheSameIdAfterBackoff() = runTest {
+        val queue = queue()
+        queue.start()
+        val first = point()
+        queue.append(first)
+        runCurrent()
+        phone.fail()
+        runCurrent()
+        assertTrue(queue.retrying)
+        assertFalse(queue.removeLatestUnsent(queue.points.last()))
+        val restored = queue()
+        assertTrue(restored.points.single().attempted)
+        assertFalse(restored.removeLatestUnsent(restored.points.single()))
+        advanceTimeBy(999)
+        assertEquals(1, phone.sentActionIds.size)
+        advanceTimeBy(2)
+        assertEquals(List(2) { first.command.actionId }, phone.sentActionIds)
+        phone.reply(saved(first))
+        runCurrent()
+        assertFalse(queue.retrying)
+        assertTrue(queue.points.isEmpty())
+    }
+
+    @Test
+    fun readContainingTheInFlightPointDoesNotCountItTwice() = runTest {
+        val queue = queue()
+        queue.start()
+        val first = point()
+        val second = point()
+        queue.append(first)
+        queue.append(second)
+        runCurrent()
+        queue.confirm(game, snapshot(first).recentActionIds)
+        assertEquals(listOf(second), queue.points)
+        assertEquals(2, snapshot().withQueued(queue.points.map { it.command }).players.sumOf { it.score })
+    }
+
+    @Test
+    fun rejectionDropsThatPointAndEveryLaterOne() = runTest {
+        val queue = queue()
+        queue.start()
+        val points = List(3) { point() }
+        points.forEach(queue::append)
+        runCurrent()
+        phone.reply(saved(points[0]))
+        runCurrent()
+        phone.reply(JSONObject().put("status", "rejected").put("message", "This game is no longer in progress."))
+        runCurrent()
+        assertEquals("snapshot", phone.requests.last().first)
+        phone.reply(JSONObject().put("status", "ok").put("snapshot", snapshot(points[0]).json()))
+        runCurrent()
+        assertTrue(queue.points.isEmpty())
+        val rolledBack = events.last() as PointQueueEvent.RolledBack
+        assertEquals("This game is no longer in progress.", rolledBack.message)
+        assertEquals(2, phone.sentActionIds.size)
+    }
+
+    @Test
+    fun rejectedRetryOfACommittedPointCountsAsSaved() = runTest {
+        val queue = queue()
+        queue.start()
+        val first = point()
+        val second = point()
+        queue.append(first)
+        queue.append(second)
+        runCurrent()
+        phone.reply(JSONObject().put("status", "rejected").put("code", "NOT_GAME_ORGANIZER"))
+        runCurrent()
+        phone.reply(JSONObject().put("status", "ok").put("snapshot", snapshot(first).json()))
+        runCurrent()
+        assertTrue(events.single() is PointQueueEvent.Saved)
+        assertEquals(listOf(first.command.actionId, second.command.actionId), phone.sentActionIds)
+    }
+
+    @Test
+    fun undoRemovesOnlyAnUnsentPoint() = runTest {
+        val queue = queue()
+        queue.start()
+        val first = point()
+        queue.append(first)
+        runCurrent()
+        assertFalse(queue.removeLatestUnsent(queue.points.last()))
+        val second = point(opponent)
+        queue.append(second)
+        assertTrue(queue.removeLatestUnsent(queue.points.last()))
+        assertEquals(listOf(first.copy(attempted = true)), queue.points)
+        phone.reply(saved(first))
+        runCurrent()
+        assertEquals(listOf(first.command.actionId), phone.sentActionIds)
+    }
+
+    @Test
+    fun storageFailurePreventsLocalUndoAndFirstDelivery() = runTest {
+        val queue = queue()
+        val point = point()
+        assertTrue(queue.append(point))
+        preferences.failWrites = true
+        assertFalse(queue.removeLatestUnsent(point))
+        queue.start()
+        runCurrent()
+        assertEquals(listOf(point), queue.points)
+        assertTrue(phone.requests.isEmpty())
+        preferences.failWrites = false
+        queue.retryNow()
+        runCurrent()
+        assertEquals(listOf(point.command.actionId), phone.sentActionIds)
+    }
+
+    @Test
+    fun pausedSenderWaitsForCorrections() = runTest {
+        var busy = true
+        val queue = queue { busy }
+        queue.start()
+        queue.append(point())
+        runCurrent()
+        assertTrue(phone.requests.isEmpty())
+        busy = false
+        queue.wake()
+        runCurrent()
+        assertEquals(1, phone.sentActionIds.size)
+    }
+
+    @Test
+    fun accountChangeClearsTheQueue() = runTest {
+        val queue = queue()
+        queue.start()
+        queue.append(point())
+        queue.append(point())
+        runCurrent()
+        phone.reply(JSONObject().put("status", "account_changed"))
+        runCurrent()
+        assertTrue(queue.points.isEmpty())
+        assertTrue(events.single() is PointQueueEvent.AccountChanged)
+        assertNull(preferences.values["queue"])
+    }
+
+    @Test
+    fun queueSurvivesRestartAndMigratesTheOldPendingPoint() = runTest {
+        val legacy = point()
+        preferences.values["pending"] = JSONObject().put("phoneId", "phone").put("command", legacy.command.json()).toString()
+        val restarted = PendingWatchCommandStore(preferences)
+        assertEquals(listOf(legacy.copy(attempted = true)), restarted.loadQueue())
+        assertNull(preferences.values["pending"])
+
+        val queue = queue()
+        val next = point()
+        queue.append(next)
+        assertEquals(listOf(legacy.copy(attempted = true), next), PendingWatchCommandStore(preferences).loadQueue())
+    }
+
+    @Test
+    fun queueStopsAtItsCap() = runTest {
+        val queue = queue { true }
+        repeat(POINT_QUEUE_LIMIT) { assertTrue(queue.append(point())) }
+        assertFalse(queue.append(point()))
+        assertEquals(POINT_QUEUE_LIMIT, queue.points.size)
+    }
+}

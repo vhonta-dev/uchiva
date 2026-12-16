@@ -1,6 +1,6 @@
 {
-  "name": "Ping Pong",
-  "short_name": "Ping Pong",
+  "name": "Uchiva",
+  "short_name": "Uchiva",
   "description": "Score table tennis games and follow competitions.",
   "id": "/",
   "start_url": "/competitions",

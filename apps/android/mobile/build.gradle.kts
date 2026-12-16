@@ -16,21 +16,21 @@ plugins {
 }
 
 android {
-    namespace = "dev.vhonta.pingpong.mobile"
+    namespace = "dev.vhonta.uchiva.mobile"
     compileSdk = 36
 
     defaultConfig {
-        val sessionOrigin = providers.gradleProperty("pingPongApplicationSessionOrigin")
-            .orElse("https://ping-pong.vhonta.dev").get()
+        val sessionOrigin = providers.gradleProperty("uchivaApplicationSessionOrigin")
+            .orElse("https://uchiva.vhonta.dev").get()
         if (sessionOrigin.isNotEmpty()) {
             val origin = URI(sessionOrigin)
             require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
                 origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
-                "pingPongApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
+                "uchivaApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
             }
         }
         buildConfigField("String", "APPLICATION_SESSION_ORIGIN", "\"$sessionOrigin\"")
-        applicationId = "dev.vhonta.pingpong"
+        applicationId = "dev.vhonta.uchiva"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -78,7 +78,7 @@ android {
 // JVM tests read the switch-hands table shared with the backend and web tests.
 tasks.withType<Test>().configureEach {
     systemProperty(
-        "pingPong.switchHandsFixture",
+        "uchiva.switchHandsFixture",
         rootProject.file("../../deploy/fixtures/switch-hands.json").absolutePath,
     )
 }

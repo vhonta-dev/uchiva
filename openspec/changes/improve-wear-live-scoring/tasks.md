@@ -2,7 +2,7 @@
 
 ## 1. Wear OS layout and input
 
-- [x] 1.1 Reproduce the reported half-face tap behavior on a round device and exercise both rows with gesture logs. Build the stacked Uchiha navy live face and verify taps above, below, between, and beside the score rows all award one wearer point when eligible.
+- [x] 1.1 Reproduce the reported half-face tap behavior on a round device and exercise both rows with gesture logs. Build the stacked Uchiva navy live face and verify taps above, below, between, and beside the score rows all award one wearer point when eligible.
 - [x] 1.2 Add exclusive tap, swipe and hold outcomes with vertical pager handoff. Extend classifier tests for the point lockout, stationary release, movement, ambient, cancellation, multi-touch and palms. Verify a hold cannot emit a point and a swipe up still opens game actions.
 - [ ] 1.3 Add distinct successful-undo feedback and keep the labeled Undo and Redo actions accessible. Verify the haptic feels different from point and switch-hands cues.
 

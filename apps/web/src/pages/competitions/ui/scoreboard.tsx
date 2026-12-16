@@ -48,7 +48,7 @@ function GameClock({ game }: { game: CompetitionGame }) {
   const seconds = String(elapsed % 60).padStart(2, "0");
   return (
     <span
-      className="uchiha-clock"
+      className="uchiva-clock"
       data-running={running}
       role="timer"
       aria-label={
@@ -261,12 +261,12 @@ function Scoreboard({
           return (
             <div
               key={player.id}
-              className="uchiha-score-panel"
+              className="uchiva-score-panel"
               data-tint={playerTint(name)}
               data-runner-up={runnerUp || undefined}
             >
               <Avatar player={member ?? { displayName: name }} />
-              <h2 className="uchiha-player-name">
+              <h2 className="uchiva-player-name">
                 {name}
                 {nextServerId && (
                   <span className="mt-1 block min-h-5 text-xs leading-5 font-semibold text-primary">
@@ -274,13 +274,13 @@ function Scoreboard({
                   </span>
                 )}
               </h2>
-              <p className="uchiha-score">
+              <p className="uchiva-score">
                 {player.score}
                 {winner && (
                   <>
                     <span className="sr-only"> · Winner</span>
                     <span
-                      className="uchiha-halo"
+                      className="uchiva-halo"
                       data-animate={observedLive || undefined}
                       aria-hidden="true"
                     >
@@ -384,7 +384,7 @@ function Scoreboard({
           </span>
         )}
         {switchHands && (
-          <p className="rounded-md bg-[var(--uchiha-live)] px-3 py-2 text-center text-[var(--uchiha-live-text)]">
+          <p className="rounded-md bg-[var(--uchiva-live)] px-3 py-2 text-center text-[var(--uchiva-live-text)]">
             Switch hands
           </p>
         )}
