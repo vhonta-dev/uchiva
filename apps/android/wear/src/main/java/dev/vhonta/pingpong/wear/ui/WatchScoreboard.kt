@@ -116,7 +116,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
     ) {
         if (connection != null) item { StatusText(connection) }
         if (connection == null && created == null && invitation == null && pending == null) {
-            item { StatusText("No paired games") }
+            item { StatusText("Start a game on your paired phone to score here.") }
         }
         if (created != null && connection == null) {
             item { StatusText("Game you started") }
@@ -333,7 +333,6 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
             null -> null
         }
     } else null
-    val colors = MaterialTheme.colorScheme
     val ambient = state.ambient
     val scoring = Modifier.scoringSurface(
         enabled = snapshot.canScore,
@@ -379,11 +378,14 @@ private fun PointsPage(state: WatchScoreboardState, voice: WatchVoiceState, page
                 StatusText("Checking last point…", Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
             }
             if (state.queuedPoints > 0 && !ambient) {
-                // A small dot while points wait for the phone. The management page says how many.
-                Box(
-                    Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(6.dp)
-                        .clip(CircleShape).background(colors.onBackground)
-                        .border(1.dp, colors.background, CircleShape),
+                val count = state.queuedPoints
+                Text(
+                    "$count ${if (count == 1) "point" else "points"} waiting",
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
+                        .fillMaxWidth(0.65f).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = ScoreInk,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -417,14 +419,18 @@ private fun PlayerScoreRow(player: WatchPlayer, serves: Boolean, wideScore: Bool
                     }
                     drawCircle(ServeRose, radius = 3.dp.toPx())
                 }
-                .semantics { contentDescription = "${player.name} serves next" }
             else Modifier),
         )
-        Text(
-            player.name, modifier = Modifier.weight(1f), color = ScoreInk,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 24.sp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(
+                player.name, color = ScoreInk,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 24.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (serves) {
+                Text("Serves next", color = ScoreInk, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
         Text(
             player.score.toString(), color = ScoreInk, textAlign = TextAlign.End, maxLines = 1,
             style = MaterialTheme.typography.displayLarge.copy(
@@ -484,8 +490,8 @@ private fun ManagementPage(
             voice.lastHeard?.let { heard -> item { StatusText("Heard “$heard”") } }
         }
         if (snapshot != null && state.canTakeOver) {
-            item { ScoreButton("Score from this watch", enabled = true, prominent = true) { state.takeOver(snapshot) } }
             item { StatusText("${snapshot.organizerName ?: "Your opponent"} is scoring") }
+            item { ScoreButton("Take over scoring", enabled = true) { state.takeOver(snapshot) } }
         }
         state.queueStatus?.let { status -> item { StatusText(status) } }
         if (snapshot != null) {

@@ -63,7 +63,7 @@ export function ScoreboardVoice({
     };
     const offline = () => {
       if (active.current)
-        stop("Connection lost. Arm voice again once you're online.");
+        stop("Connection lost. Start voice scoring again once you're online.");
     };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", leave);
@@ -171,7 +171,7 @@ export function ScoreboardVoice({
               ? "Could not confirm the save. Check the refreshed score before repeating the command."
               : error instanceof ApiError
                 ? error.message
-                : "Could not send speech to Whisper. Arm voice again to retry.",
+                : "Could not send speech to Whisper. Start voice scoring again to retry.",
           );
         }
       } finally {
@@ -185,7 +185,7 @@ export function ScoreboardVoice({
         (event) => void handle(event),
         () => {
           if (current())
-            stop("Microphone unavailable. Arm voice again to retry.");
+            stop("Microphone unavailable. Start voice scoring again to retry.");
         },
       );
     } catch (error) {
@@ -202,8 +202,8 @@ export function ScoreboardVoice({
 
   return (
     <div className="space-y-2 rounded-md border p-3">
-      <p className="text-sm text-muted-foreground">
-        While armed, speech clips are processed by Cloudflare.
+      <p className="text-sm text-pretty text-muted-foreground">
+        Cloudflare processes speech clips while voice is active.
       </p>
       <div className="flex flex-wrap gap-2">
         {mode ? (
@@ -218,11 +218,11 @@ export function ScoreboardVoice({
           <>
             <button
               type="button"
-              className="action"
+              className="min-h-11 rounded-md border px-3 font-medium hover:bg-secondary focus-visible:outline-2 disabled:opacity-50"
               disabled={!enabled}
               onClick={() => void arm(false)}
             >
-              Arm voice
+              Start voice scoring
             </button>
             <button
               type="button"

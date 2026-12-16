@@ -171,7 +171,25 @@ function Scoreboard({
     competitionOrganizer &&
     competition.status === "open" &&
     game.status === "in_progress";
+  const nextServerId =
+    competition.status === "open" && game.status === "in_progress"
+      ? game.nextServerId
+      : undefined;
   const switchHands = game.status === "in_progress" && game.switchHands;
+  const pendingPoint =
+    gameOrganizer && point.isPending ? point.variables : undefined;
+  const savedGame = point.data;
+  const savedPoint =
+    gameOrganizer &&
+    savedGame &&
+    savedGame.historyVersion === game.historyVersion &&
+    game.players.every(({ id, score }) =>
+      savedGame.players.some(
+        (player) => player.id === id && player.score === score,
+      ),
+    )
+      ? point.variables
+      : undefined;
   const retryAction =
     point.error &&
     (!(point.error instanceof ApiError) ||
@@ -250,17 +268,11 @@ function Scoreboard({
               <Avatar player={member ?? { displayName: name }} />
               <h2 className="uchiha-player-name">
                 {name}
-                {competition.status === "open" &&
-                  game.status === "in_progress" &&
-                  game.nextServerId === player.id && (
-                    <>
-                      <span
-                        className="ml-1 inline-block size-3 rounded-full border border-[var(--uchiha-action)] bg-[var(--uchiha-rose)] align-middle"
-                        aria-hidden="true"
-                      />
-                      <span className="sr-only"> serves next</span>
-                    </>
-                  )}
+                {nextServerId && (
+                  <span className="mt-1 block min-h-5 text-xs leading-5 font-semibold text-primary">
+                    {nextServerId === player.id && " Serves next"}
+                  </span>
+                )}
               </h2>
               <p className="uchiha-score">
                 {player.score}
@@ -279,6 +291,16 @@ function Scoreboard({
                   </>
                 )}
               </p>
+              {(canScore || savedPoint?.playerId === player.id) && (
+                <p
+                  aria-hidden="true"
+                  className="min-h-5 text-xs leading-5 font-semibold"
+                >
+                  {pendingPoint?.playerId === player.id
+                    ? "Saving point…"
+                    : savedPoint?.playerId === player.id && "Point saved"}
+                </p>
+              )}
               {canScore && (
                 <button
                   type="button"
@@ -308,6 +330,37 @@ function Scoreboard({
           );
         })}
       </div>
+      {gameOrganizer && (game.historyVersion !== undefined || game.history) && (
+        <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-2">
+          {(["undo", "redo"] as const).map((direction) => {
+            const target = canCorrect ? correction.target(direction) : null;
+            const label = direction === "undo" ? "Undo" : "Redo";
+            return (
+              <button
+                type="button"
+                key={direction}
+                className="flex h-16 min-w-0 flex-col items-center justify-center rounded-md border px-2 text-sm leading-5 font-medium hover:bg-secondary disabled:opacity-50"
+                aria-label={target ? `${label}: ${target.label}` : label}
+                title={target?.label}
+                disabled={
+                  !target ||
+                  gameWritePending ||
+                  correctionBusy ||
+                  Boolean(retryAction)
+                }
+                onClick={() => correction.correct(direction)}
+              >
+                {label}
+                <span className="flex h-8 w-full items-center justify-center text-xs leading-4 text-muted-foreground">
+                  <span className="line-clamp-2 wrap-anywhere">
+                    {target?.label}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div role="status" className="wrap-anywhere font-semibold">
         <span className={game.tied ? undefined : "sr-only"}>
           {gameResult(competition, game)}
@@ -315,9 +368,14 @@ function Scoreboard({
         <span className="sr-only">
           . Score {game.players.map(({ score }) => score).join(" to ")}.
         </span>
-        {point.isPending && (
-          <span className="ml-2 text-sm font-normal text-muted-foreground">
-            Saving point…
+        {pendingPoint && (
+          <span className="sr-only">
+            {` Saving point for ${displayName(competition, pendingPoint.playerId)}.`}
+          </span>
+        )}
+        {savedPoint && (
+          <span className="sr-only">
+            {` Point for ${displayName(competition, savedPoint.playerId)} saved.`}
           </span>
         )}
         {correction.pending && (
@@ -334,7 +392,10 @@ function Scoreboard({
       {point.error && (
         <RequestError
           error={point.error}
-          {...(retryAction && { retry: () => point.mutate(retryAction) })}
+          {...(retryAction && {
+            retry: () => point.mutate(retryAction),
+            retryLabel: `Retry point for ${displayName(competition, retryAction.playerId)}`,
+          })}
         />
       )}
       {!gameOrganizer && newScorerId === game.creatorId && (
@@ -354,41 +415,17 @@ function Scoreboard({
           )}
           <button
             type="button"
-            className="action"
+            className="min-h-11 rounded-md border px-3 font-medium hover:bg-secondary focus-visible:outline-2 disabled:opacity-50"
             disabled={gameWritePending}
             onClick={() => {
               if (!takeOver.isPending) takeOver.mutate();
             }}
           >
-            {takeOver.isPending ? "Taking over…" : "Score from this device"}
+            {takeOver.isPending ? "Taking over…" : "Take over scoring"}
           </button>
         </div>
       )}
       {takeOver.error && <RequestError error={takeOver.error} />}
-      {gameOrganizer && (game.historyVersion !== undefined || game.history) && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {(["undo", "redo"] as const).map((direction) => {
-            const target = canCorrect ? correction.target(direction) : null;
-            const label = direction === "undo" ? "Undo" : "Redo";
-            return (
-              <button
-                type="button"
-                key={direction}
-                className="min-h-11 max-w-full wrap-anywhere rounded-md border px-4 py-2 font-medium hover:bg-secondary disabled:opacity-50"
-                disabled={
-                  !target ||
-                  gameWritePending ||
-                  correctionBusy ||
-                  Boolean(retryAction)
-                }
-                onClick={() => correction.correct(direction)}
-              >
-                {target ? `${label}: ${target.label}` : label}
-              </button>
-            );
-          })}
-        </div>
-      )}
       {correction.error && <RequestError error={correction.error} />}
       {gameOrganizer && (
         <ScoreboardVoice
@@ -418,7 +455,7 @@ function Scoreboard({
         <div className="flex justify-center">
           <button
             type="button"
-            className="action"
+            className="min-h-11 rounded-md px-3 font-medium text-destructive hover:bg-secondary focus-visible:outline-2 disabled:opacity-50"
             disabled={gameWritePending || correctionBusy}
             onClick={() => confirmAbandon.current?.showModal()}
           >

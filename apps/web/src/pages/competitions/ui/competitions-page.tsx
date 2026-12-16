@@ -219,7 +219,9 @@ export function CompetitionsPage({ organizerId }: { organizerId: string }) {
           retry={() => void competitions.refetch()}
         />
       ) : competitions.data.competitions.length === 0 ? (
-        <p className="text-muted-foreground">No competitions yet.</p>
+        <p className="text-muted-foreground">
+          Create a competition to invite players and start scoring games.
+        </p>
       ) : (
         <ul className="grid gap-3">
           {competitions.data.competitions.map((competition) => (

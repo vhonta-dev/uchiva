@@ -228,9 +228,21 @@ make emulator-install     # build, install, and launch the phone app
 
 To install Firefox for browser sign-in, run `./apps/android/emulator install ~/Downloads/firefox-arm64.apk`.
 
-The release targets save APKs in `apps/android/build/releases/` under the build timestamp. Both APK names use the same local `YYYY-MM-DD-HH-MM-SS` suffix, for example `mobile-release-2026-12-07-14-35-20.apk`. `make android-release-desktop` copies that build's APKs to `~/Desktop`. Set `ANDROID_RELEASE_DESKTOP` to use a different destination.
+The build targets `android-release` and `android-release-desktop` save APKs in `apps/android/build/releases/` under the build timestamp. Both APK names use the same local `YYYY-MM-DD-HH-MM-SS` suffix, for example `mobile-release-2026-12-07-14-35-20.apk`. `make android-release-desktop` copies that build's APKs to `~/Desktop`. Set `ANDROID_RELEASE_DESKTOP` to use a different destination.
 
 The remote migration and deployment targets act on the Cloudflare account and database selected by Wrangler. Confirm `wrangler.jsonc` points to the intended resources and authenticate Wrangler before running either target. Apply remote migrations before deploying code that needs the schema.
+
+### Install a published Wear OS APK
+
+Put the watch and computer on the same Wi-Fi network. On the watch, open **Settings → Developer options → Wireless debugging**. If you need to pair, open **Pair new device**, run `adb pair IP:PAIRING_PORT`, and enter the code on the watch. Return to the main **Wireless debugging** screen and use the address shown there with `adb connect IP:CONNECTION_PORT`. [Wear OS wireless debugging guide](https://developer.android.com/training/wearables/get-started/debug-wifi)
+
+Sign in to GitHub CLI with `gh auth login` and find the watch serial with `adb devices`. Replace `WATCH_SERIAL` with that serial. The install updates an existing copy while keeping its app data. [GitHub CLI download guide](https://cli.github.com/manual/gh_release_download)
+
+```sh
+download_dir=$(mktemp -d)
+gh release download --repo vitaliihonta/ping-pong --pattern wear-release.apk --dir "$download_dir" &&
+  adb -s WATCH_SERIAL install -r "$download_dir/wear-release.apk"
+```
 
 ### Check the Cloudflare Access sign-in label
 

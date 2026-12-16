@@ -10,9 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,12 +49,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vhonta.pingpong.mobile.R
@@ -159,6 +158,30 @@ internal fun CompetitionScoreboard(
             }
         }
     }
+    if (gameOrganizer && (game.historyVersion != null || game.history != null)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (direction in CorrectionDirection.entries) {
+                val target = state.correctionTarget(game, direction)
+                OutlinedButton(
+                    onClick = { state.correctCompetitionGame(game, direction) },
+                    enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(direction.label, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            target?.label.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
     if (game.switchHands) {
         Surface(
             color = Color(UchihaTokens.live),
@@ -173,41 +196,28 @@ internal fun CompetitionScoreboard(
         Text(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.Bold)
     }
     if (game.tied) Text("Tied")
-    if (state.savingPoint) Text("Saving point…")
     if (state.savingCorrection) Text("Saving correction…")
-    if (gameOrganizer && (game.historyVersion != null || game.history != null)) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            for (direction in CorrectionDirection.entries) {
-                val target = state.correctionTarget(game, direction)
-                OutlinedButton(
-                    onClick = { state.correctCompetitionGame(game, direction) },
-                    enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null,
-                ) { Text(if (target != null) "${direction.label}: ${target.label}" else direction.label) }
-            }
-        }
-    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (state.canTakeOver(game)) {
             Text("${summary.scoringPlayer(game.creatorId).displayName} is scoring this game.")
-            Button(onClick = { state.takeOverScoring(game) }, enabled = !state.busy) { Text("Score from this phone") }
+            OutlinedButton(onClick = { state.takeOverScoring(game) }, enabled = !state.busy) { Text("Take over scoring") }
         }
         if (pendingCorrection != null && !state.savingCorrection) {
             Button(onClick = state::retryCompetitionCorrection, enabled = !state.busy) {
                 Text("Retry correction: ${pendingCorrection.target.label}")
             }
         }
-        if (state.canRetryPoint && !state.savingPoint && state.canCorrect(game)) {
-            Button(onClick = state::retryCompetitionPoint, enabled = !state.busy) { Text("Retry point") }
+        val retryPoint = state.pendingPoint?.takeIf { !state.savingPoint && state.canCorrect(game) }
+        if (retryPoint != null) {
+            Button(onClick = state::retryCompetitionPoint, enabled = !state.busy) {
+                Text("Retry point for ${summary.scoringPlayer(retryPoint.playerId).displayName}")
+            }
         }
         if (canAbandon) {
-            Button(
+            TextButton(
                 onClick = { confirmAbandon = true },
                 enabled = !state.busy && pendingCorrection == null,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text("Abandon game") }
         }
         if (state.canRematch(game)) {
@@ -312,7 +322,12 @@ private fun ScorePanel(
     modifier: Modifier,
 ) {
     val player = summary.scoringPlayer(score.playerId)
-    val serves = summary.isOpen && game.nextServerId == player.id
+    val server = game.nextServerId?.takeIf { summary.isOpen }
+    val pointStatus = when {
+        canScore && state.savingPoint && state.pendingPoint?.playerId == player.id -> "Saving point…"
+        state.canCorrect(game) && state.lastPointPlayer(game) == player.id -> "Point saved"
+        else -> null
+    }
     val won = game.status == CompetitionGameStatus.Finished && game.winnerId == player.id
     val dimmed = game.status == CompetitionGameStatus.Finished && !won
     val opacity by animateFloatAsState(
@@ -330,28 +345,40 @@ private fun ScorePanel(
             verticalArrangement = Arrangement.spacedBy(UchihaTokens.spaceSmall.dp),
         ) {
             PlayerAvatar(loadAvatar, player, 44.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            Text(
+                player.displayName,
+                fontSize = UchihaTokens.typePlayer.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+            )
+            if (server != null) {
                 Text(
-                    player.displayName,
-                    fontSize = UchihaTokens.typePlayer.sp,
-                    fontWeight = FontWeight.Bold,
+                    if (server == player.id) "Serves next" else "",
+                    modifier = if (server == player.id) Modifier.clearAndSetSemantics {
+                        contentDescription = "${player.displayName} serves next"
+                    } else Modifier,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
                 )
-                if (serves) {
-                    Box(Modifier.size(13.dp).border(1.dp, Color(UchihaTokens.action), CircleShape)
-                        .padding(3.dp).background(Color(UchihaTokens.action), CircleShape)
-                        .semantics { contentDescription = "${player.displayName} serves next" })
-                }
             }
             Box(Modifier.fillMaxWidth().sizeIn(minHeight = 86.dp), contentAlignment = Alignment.Center) {
                 if (won) VictoryHalo(Modifier.matchParentSize(), animateWinner, onCelebrated)
                 Text(
                     score.points.toString(), fontSize = UchihaTokens.typeScore.sp, fontWeight = FontWeight.Bold,
                     modifier = if (won) Modifier.semantics { contentDescription = "Winner, ${score.points} points" } else Modifier,
+                )
+            }
+            if (canScore || pointStatus != null) {
+                Text(
+                    pointStatus.orEmpty(),
+                    modifier = Modifier.clearAndSetSemantics {
+                        liveRegion = LiveRegionMode.Polite
+                        if (pointStatus != null) contentDescription = "${player.displayName}: $pointStatus"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
                 )
             }
             if (canScore) {

@@ -265,7 +265,7 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
           {competition.status === "open" &&
             playerId === competition.organizer.id && (
               <EndCompetition
-                key={competition.id}
+                key={`end:${competition.id}`}
                 competition={competition}
                 playerId={playerId}
               />
@@ -273,7 +273,7 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
           {competition.status === "open" &&
             competition.roster.some(({ id }) => id === playerId) && (
               <AddGameForm
-                key={competition.id}
+                key={`add-game:${competition.id}`}
                 competition={competition}
                 playerId={playerId}
               />
