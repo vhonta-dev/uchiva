@@ -37,12 +37,6 @@
       "custom_domain": true,
       "previews_enabled": true,
       "enabled": true
-    },
-    {
-      "pattern": "ping-pong.vhonta.dev",
-      "custom_domain": true,
-      "previews_enabled": true,
-      "enabled": true
     }
   ],
   "vars": {
@@ -52,6 +46,7 @@
   },
   "containers": [
     {
+      "name": "ping-pong-pingpong",
       "class_name": "PingPong",
       "scheduling_policy": "durable_object",
       "images": {
