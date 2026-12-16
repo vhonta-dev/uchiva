@@ -2,6 +2,18 @@ import { apiError } from "../../api-errors.ts";
 
 const gateway = "http://ping-pong-avatars.internal/avatars/";
 
+export async function purgePlayerAvatars(playerId: string) {
+  const response = await fetch(gateway + playerId, {
+    method: "DELETE",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error("Avatar cleanup is unavailable");
+  }
+  return response.status === 204;
+}
+
 export async function avatarStorage(
   key: string,
   method: "GET" | "PUT" | "DELETE",

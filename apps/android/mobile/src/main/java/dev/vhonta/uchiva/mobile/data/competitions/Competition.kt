@@ -6,7 +6,7 @@ import dev.vhonta.uchiva.shared.scoreboard.GameRules
 internal data class CompetitionSummary(
     val id: String,
     val name: String,
-    val organizer: Player,
+    val organizer: Player?,
     val roster: List<Player>,
     val createdAt: String,
     val isOpen: Boolean,

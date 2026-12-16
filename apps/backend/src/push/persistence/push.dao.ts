@@ -55,6 +55,13 @@ export class PushDao {
         .selectFrom("push_subscriptions")
         .select(["endpoint", "p256dh", "auth"])
         .where("player_id", "=", playerId)
+        .where(({ exists, selectFrom }) =>
+          exists(
+            selectFrom("active_players")
+              .select("id")
+              .where("id", "=", playerId),
+          ),
+        )
         .compile(),
     );
   }

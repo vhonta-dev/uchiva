@@ -94,7 +94,7 @@ internal fun CompetitionScoreboard(
         return
     }
     val gameOrganizer = game.creatorId == profile.id
-    val competitionOrganizer = summary.organizer.id == profile.id
+    val competitionOrganizer = summary.organizer?.id == profile.id
     val canScore = gameOrganizer && summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val canAbandon = competitionOrganizer && summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }

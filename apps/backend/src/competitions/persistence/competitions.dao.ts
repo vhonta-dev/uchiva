@@ -18,8 +18,8 @@ type CompetitionRow = {
   revision: number;
   type: "free-form";
   first_serve_strategy: FirstServeStrategy;
-  organizer_id: string;
-  organizer_name: string;
+  organizer_id: string | null;
+  organizer_name: string | null;
   organizer_avatar_key: string | null;
   created_at: string;
   ended_at: string | null;
@@ -65,11 +65,11 @@ export type GameProjection = Pick<
 
 const competitionView = sql`
   SELECT s.*, p.display_name AS organizer_name, p.avatar_key AS organizer_avatar_key
-  FROM competitions AS s JOIN players AS p ON p.id = s.organizer_id`;
+  FROM competitions AS s LEFT JOIN active_players AS p ON p.id = s.organizer_id`;
 
 const rosterView = sql`
   SELECT r.competition_id, p.id, p.display_name, p.avatar_key
-  FROM competition_roster AS r JOIN players AS p ON p.id = r.player_id`;
+  FROM competition_roster AS r JOIN active_players AS p ON p.id = r.player_id`;
 
 const rosterOrder = sql`ORDER BY p.display_name, p.id`;
 
@@ -90,20 +90,20 @@ const competitionQueries = {
   roster: (id: string) =>
     sql<RosterRow>`${rosterView} WHERE r.competition_id = ${id} ${rosterOrder}`,
   games: (id: string) => sql<CompetitionGameHistoryRow>`
-    SELECT g.*, ${gameHistoryColumns} FROM competition_games AS g
+    SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
     WHERE g.competition_id = ${id} ORDER BY g.created_at DESC, g.id DESC`,
   game: (competitionId: string, gameId: string) => sql<CompetitionGameRow>`
-    SELECT * FROM competition_games WHERE competition_id = ${competitionId} AND id = ${gameId}`,
+    SELECT * FROM available_competition_games WHERE competition_id = ${competitionId} AND id = ${gameId}`,
   gameWithHistory: (
     competitionId: string,
     gameId: string,
   ) => sql<CompetitionGameHistoryRow>`
-    SELECT g.*, ${gameHistoryColumns} FROM competition_games AS g
+    SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
     WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   gamePlayers: (competitionId: string, gameId: string) =>
     sql<{ id: string; display_name: string }>`
       SELECT p.id, p.display_name
-      FROM competition_games AS g
+      FROM available_competition_games AS g
       JOIN players AS p ON p.id IN (g.first_player_id, g.second_player_id)
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
       ORDER BY p.display_name, p.id`,
@@ -116,19 +116,19 @@ const competitionQueries = {
         AND json_extract(payload_json, '$.rematchId') = g.id
       ORDER BY sequence LIMIT 1
     ) AS source_version
-    FROM competition_games AS g WHERE g.competition_id = ${competitionId} AND g.rematch_of_id = ${sourceId}
+    FROM available_competition_games AS g WHERE g.competition_id = ${competitionId} AND g.rematch_of_id = ${sourceId}
     ORDER BY g.created_revision, g.id LIMIT 1`,
   rematchCommand: (gameId: string, actionId: string | null) => sql<{
     kind: string;
-    actor_id: string;
+    actor_id: string | null;
     request_json: string;
   }>`
     SELECT kind, actor_id, request_json FROM game_commands WHERE game_id = ${gameId} AND command_id = ${actionId}`,
   scoreboardFlags: (competitionId: string, gameId: string) =>
     sql<{ rematched: 0 | 1 }>`
       SELECT
-        EXISTS (SELECT 1 FROM competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id) AS rematched
-      FROM competition_games AS g WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
+        EXISTS (SELECT 1 FROM available_competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id) AS rematched
+      FROM available_competition_games AS g WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   create: (
     id: string,
     name: string,
@@ -141,7 +141,7 @@ const competitionQueries = {
     SELECT ${id}, ${name}, ${organizerId}, ${createdAt}, ${firstServeStrategy}
     WHERE NOT EXISTS (
       SELECT 1 FROM json_each(${roster}) AS member
-      WHERE NOT EXISTS (SELECT 1 FROM players WHERE id = member.value)
+      WHERE NOT EXISTS (SELECT 1 FROM active_players WHERE id = member.value)
     )
     RETURNING id`,
   addRoster: (id: string, roster: string) => sql`
@@ -172,13 +172,13 @@ const competitionQueries = {
            coalesce(CASE c.first_serve_strategy
              WHEN 'alternate' THEN (
                SELECT CASE previous.first_server_id WHEN ${game.firstId} THEN ${game.secondId} ELSE ${game.firstId} END
-               FROM competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
+               FROM available_competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
                  AND previous.first_server_id IS NOT NULL
                ORDER BY previous.serve_revision DESC LIMIT 1
              )
              WHEN 'previous-winner' THEN (
                SELECT previous.winner_id
-               FROM competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
+               FROM available_competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
                  AND previous.status = 'finished' AND previous.winner_id IS NOT NULL
                ORDER BY previous.ended_at DESC, previous.id DESC LIMIT 1
              )
@@ -193,13 +193,13 @@ const competitionQueries = {
       AND ${game.creatorId} IN (${game.firstId}, ${game.secondId})
       AND (
         ${game.rematchOfId} IS NULL OR EXISTS (
-          SELECT 1 FROM competition_games AS source
+          SELECT 1 FROM available_competition_games AS source
           WHERE source.id = ${game.rematchOfId}
             AND source.competition_id = ${game.competitionId}
             AND source.creator_id = ${game.creatorId}
             AND source.status = 'finished' AND source.winner_id IS NOT NULL
             AND NOT EXISTS (
-              SELECT 1 FROM competition_games AS child
+              SELECT 1 FROM available_competition_games AS child
               WHERE child.competition_id = source.competition_id AND child.rematch_of_id = source.id
             )
             AND (${game.expectedHistoryVersion ?? null} IS NULL OR ${game.expectedHistoryVersion ?? null} =
@@ -225,6 +225,7 @@ const competitionQueries = {
       AND EXISTS (
         SELECT 1 FROM competitions WHERE id = ${id}
           AND organizer_id = ${organizerId} AND ended_at IS NULL
+          AND EXISTS (SELECT 1 FROM active_players WHERE id = ${organizerId})
       )
     RETURNING *`,
 };
@@ -244,7 +245,7 @@ const orderedWrites = {
       AND game.dismissed_history_version IS NOT ${expectedHistoryVersion}
       AND (SELECT max(sequence) FROM game_events WHERE game_id = game.id) = ${expectedHistoryVersion}
       AND NOT EXISTS (
-        SELECT 1 FROM competition_games WHERE competition_id = ${competitionId} AND rematch_of_id = game.id
+        SELECT 1 FROM available_competition_games WHERE competition_id = ${competitionId} AND rematch_of_id = game.id
       )
     RETURNING dismissal_revision`,
   // Not a game-history command, so undo targets and game_commands kinds stay
@@ -263,11 +264,11 @@ const orderedWrites = {
   inviteGamePlayers: (gameId: string) => sql`
     INSERT INTO game_invitations (id, game_id, recipient_id, created_at)
     SELECT ${randomUUID()}, id, first_player_id, created_at
-    FROM competition_games WHERE id = ${gameId}
+    FROM available_competition_games WHERE id = ${gameId}
       AND first_player_id <> creator_id
     UNION ALL
     SELECT ${randomUUID()}, id, second_player_id, created_at
-    FROM competition_games WHERE id = ${gameId}
+    FROM available_competition_games WHERE id = ${gameId}
       AND second_player_id <> creator_id`,
   // The command insert is adjacent to the projection update so only a new
   // command may increment the score, even when identical requests race.
@@ -275,7 +276,7 @@ const orderedWrites = {
     WITH scores AS (
       SELECT target, first_score + (first_player_id = ${point.playerId}) AS first,
              second_score + (second_player_id = ${point.playerId}) AS second
-      FROM competition_games WHERE id = ${point.gameId}
+      FROM available_competition_games WHERE id = ${point.gameId}
     ), outcome AS (
       SELECT first, second, max(first, second) >= target AND abs(first - second) >= 2 AS won
       FROM scores
@@ -291,6 +292,7 @@ const orderedWrites = {
   end: (id: string, organizerId: string, endedAt: string) => sql`
     UPDATE competitions SET ended_at = ${endedAt}
     WHERE id = ${id} AND organizer_id = ${organizerId} AND ended_at IS NULL
+          AND EXISTS (SELECT 1 FROM active_players WHERE id = ${organizerId})
     RETURNING id`,
   abandonGames: (id: string, actionId: string, endedAt: string) => sql`
     UPDATE competition_games SET status = 'abandoned', ended_at = ${endedAt}

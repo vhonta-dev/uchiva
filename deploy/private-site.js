@@ -7,6 +7,7 @@ import {
 const competitionIdHeader = "X-Ping-Pong-Competition-Id";
 const revisionHeader = "X-Ping-Pong-Competition-Revision";
 const authorizedUntilHeader = "X-Ping-Pong-Authorized-Until";
+const deletionJobHeader = "X-Ping-Pong-Account-Deletion-Job";
 const competitionIdPattern =
   "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const eventPath = new RegExp(
@@ -17,6 +18,37 @@ const mutationPath = new RegExp(
   `^/api/competitions/(${competitionIdPattern})/(?:end|games(?:/${competitionIdPattern}/(?:points|scorer|rematch|abandon|undo|redo|dismiss))?)/?$`,
   "i",
 );
+
+export async function runScheduledDeletion(_schedule, env) {
+  const now = Date.now();
+  const pending = await env.DB.prepare(`
+    SELECT 1 FROM account_deletions
+    WHERE available_at <= ? AND (lease_until IS NULL OR lease_until <= ?) LIMIT 1
+  `)
+    .bind(now, now)
+    .first();
+  if (!pending) return;
+  const response = await env.PING_PONG.getByName("app").fetch(
+    new Request("https://container/api/internal/account-deletion", {
+      method: "POST",
+      headers: { [deletionJobHeader]: "1" },
+    }),
+  );
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error("Account deletion processor is unavailable");
+  }
+  const { revisions } = await response.json();
+  await Promise.all(
+    revisions.map(({ id, revision }) =>
+      env.COMPETITION_EVENTS.getByName(id)
+        .publish(revision)
+        .catch(() => {
+          console.warn("Competition deletion update notification failed");
+        }),
+    ),
+  );
+}
 
 export async function fetchPrivateSite(request, env, ctx) {
   const url = new URL(request.url);
@@ -229,6 +261,7 @@ function forwardToContainer(
   forwarded.headers.delete("X-Ping-Pong-Session-Route");
   forwarded.headers.delete("X-Ping-Pong-Verified-Email");
   forwarded.headers.delete(authorizedUntilHeader);
+  forwarded.headers.delete(deletionJobHeader);
   forwarded.headers.delete("Cookie");
   forwarded.headers.delete("Authorization");
   forwarded.headers.delete(revisionHeader);

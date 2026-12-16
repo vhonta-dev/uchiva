@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
+import { AccountDeletionModule } from "./account-deletion/account-deletion.module.ts";
 import { ApiBadRequestFilter } from "./api-errors.ts";
 import { CompetitionsModule } from "./competitions/competitions.module.ts";
 import { FriendshipsModule } from "./friendships/friendships.module.ts";
@@ -18,6 +19,7 @@ import { StatsModule } from "./stats/stats.module.ts";
     SessionsModule,
     PushModule,
     StatsModule,
+    AccountDeletionModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiBadRequestFilter }],
 })

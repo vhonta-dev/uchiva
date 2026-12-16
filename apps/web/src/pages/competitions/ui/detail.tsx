@@ -220,7 +220,7 @@ function CompetitionRoster({ competition }: { competition: Competition }) {
               <div className="min-w-0 wrap-anywhere">
                 <p>
                   {player.displayName}
-                  {player.id === competition.organizer.id && (
+                  {player.id === competition.organizer?.id && (
                     <span className="text-sm text-muted-foreground">
                       {" "}
                       · Organizer
@@ -263,7 +263,7 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
             <StatusBadge status={competition.status} />
           </div>
           {competition.status === "open" &&
-            playerId === competition.organizer.id && (
+            playerId === competition.organizer?.id && (
               <EndCompetition
                 key={`end:${competition.id}`}
                 competition={competition}

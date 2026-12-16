@@ -211,7 +211,7 @@ internal fun CompetitionDetailScreen(
         Text(summary.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         StatusBadge(summary.badge)
     }
-    if (summary.isOpen && summary.organizer.id == profile.id) {
+    if (summary.isOpen && summary.organizer?.id == profile.id) {
         EndCompetition(competition, state.busy, state::endCompetition)
     }
     if (summary.isOpen) {
@@ -231,7 +231,7 @@ internal fun CompetitionDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerAvatar(loadAvatar, player)
                     Column(Modifier.weight(1f)) {
-                        Text(if (player.id == summary.organizer.id) "${player.displayName} · Organizer" else player.displayName)
+                        Text(if (player.id == summary.organizer?.id) "${player.displayName} · Organizer" else player.displayName)
                         val count = wins[player.id] ?: 0
                         Text(if (count == 1) "1 win" else "$count wins", style = MaterialTheme.typography.bodySmall)
                     }
