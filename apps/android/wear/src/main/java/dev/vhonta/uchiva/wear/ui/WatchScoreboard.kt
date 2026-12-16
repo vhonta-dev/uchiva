@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.foundation.pager.PagerState
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
@@ -63,6 +66,7 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.PagerScaffoldDefaults
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.VerticalPageIndicator
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
@@ -106,13 +110,12 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
     val created = state.created
     val pending = state.pendingGame
     val invitation = state.invitation
+    val listState = rememberScalingLazyListState()
 
-    ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
+    WatchList(
+        listState,
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        autoCentering = null,
     ) {
         if (connection != null) item { StatusText(connection) }
         if (connection == null && created == null && invitation == null && pending == null) {
@@ -139,6 +142,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
 @Composable
 private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: WatchVoiceState) {
     val pagerState = rememberPagerState(pageCount = { 2 })
+    val managementListState = rememberScalingLazyListState()
     val scope = rememberCoroutineScope()
     val requestVoice = rememberVoicePermission(voice, game) { scope.launch { pagerState.scrollToPage(0) } }
     val snapshot = state.snapshot
@@ -184,12 +188,14 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState, voice: 
                                 }
                             },
                         ) {
-                            ManagementPage(game, snapshot, state, voice, requestVoice)
+                            ManagementPage(game, snapshot, state, voice, requestVoice, managementListState)
                         }
                     }
                 }
             }
-            VerticalPageIndicator(pagerState = pagerState, modifier = Modifier.align(Alignment.CenterEnd))
+            if (pagerState.currentPage != 1 || !managementListState.isScrollInProgress) {
+                VerticalPageIndicator(pagerState = pagerState, modifier = Modifier.align(Alignment.CenterEnd))
+            }
         }
     }
 }
@@ -300,21 +306,12 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
 }
 
 private fun Modifier.scoreFace(ambient: Boolean): Modifier {
-    val face = clip(CircleShape)
-    if (ambient) return face.background(Color.Black)
+    val face = clip(CircleShape).background(Color.Black)
+    if (ambient) return face
     return face.drawWithCache {
-        val navy = Color(UchivaTokens.header)
-        val blue = Color(UchivaTokens.finishedText)
-        val wash = Brush.radialGradient(
-            colors = listOf(blue.copy(alpha = 0.64f), Color.Transparent),
-            center = Offset(size.width * 0.32f, size.height * 0.14f),
-            radius = size.minDimension * 0.8f,
-        )
         val rimWidth = 1.dp.toPx()
         val rim = Brush.verticalGradient(listOf(ScoreInk.copy(alpha = 0.14f), ScoreInk.copy(alpha = 0.03f)))
         onDrawBehind {
-            drawRect(navy)
-            drawRect(wash)
             drawCircle(rim, radius = (size.minDimension - rimWidth) / 2f, style = Stroke(rimWidth))
         }
     }
@@ -448,15 +445,14 @@ private fun ManagementPage(
     state: WatchScoreboardState,
     voice: WatchVoiceState,
     requestVoice: (Boolean) -> Unit,
+    listState: ScalingLazyListState,
 ) {
     val invitation = state.invitation
     val connection = state.connection
-    ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize().clip(CircleShape),
+    WatchList(
+        listState,
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        autoCentering = null,
     ) {
         if (snapshot?.organizer == true) {
             val eligible = state.voiceGame == game && state.canWrite
@@ -526,6 +522,29 @@ private fun ManagementPage(
         snapshot?.result?.let { result -> item { StatusText(result) } }
         if (connection != null) item { StatusText(connection) }
         state.feedback?.let { feedback -> item { StatusText(feedback) } }
+    }
+}
+
+@Composable
+private fun WatchList(
+    listState: ScalingLazyListState,
+    contentPadding: PaddingValues,
+    verticalArrangement: Arrangement.Vertical,
+    content: ScalingLazyListScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        ScalingLazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().clip(CircleShape),
+            contentPadding = contentPadding,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = verticalArrangement,
+            autoCentering = null,
+            content = content,
+        )
+        if (listState.isScrollInProgress) {
+            ScrollIndicator(state = listState, modifier = Modifier.align(Alignment.CenterEnd))
+        }
     }
 }
 

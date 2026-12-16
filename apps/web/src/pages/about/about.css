@@ -21,6 +21,28 @@
   font-weight: 650;
 }
 
+.privacy-policy {
+  max-width: 46rem;
+  padding-block: 3rem 4rem;
+  line-height: 1.65;
+}
+
+.privacy-policy h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 750;
+  line-height: 1.12;
+}
+
+.privacy-policy h2 {
+  margin-top: 2rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.privacy-policy p {
+  margin-top: 0.8rem;
+}
+
 .about-hero {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);

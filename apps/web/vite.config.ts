@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => ({
     build: {
       outDir: "dist-about",
       rolldownOptions: {
-        input: resolve(import.meta.dirname, "about.html"),
+        input: [
+          resolve(import.meta.dirname, "about.html"),
+          resolve(import.meta.dirname, "privacy.html"),
+        ],
         output: { assetFileNames: "about-assets/[name]-[hash][extname]" },
       },
     },

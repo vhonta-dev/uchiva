@@ -21,7 +21,7 @@ import dev.vhonta.uchiva.shared.theme.UchivaTokens
 private val colors = ColorScheme(
     primary = Color(UchivaTokens.action),
     onPrimary = Color(UchivaTokens.actionText),
-    background = Color(UchivaTokens.header),
+    background = Color.Black,
     onBackground = Color(UchivaTokens.headerText),
     surfaceContainerLow = Color(UchivaTokens.panel),
     surfaceContainer = Color(UchivaTokens.secondary),

@@ -2,6 +2,17 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.util.Properties
 
+val productionOrigin = "https://uchiva.vhonta.dev"
+val debugOrigin = providers.gradleProperty("uchivaApplicationSessionOrigin")
+    .orElse(productionOrigin).get()
+if (debugOrigin.isNotEmpty()) {
+    val origin = URI(debugOrigin)
+    require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
+        origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
+        "uchivaApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
+    }
+}
+
 val keystoreProperties = Properties().apply {
     val propsFile = rootProject.file("keystore.properties")
     if (propsFile.exists()) {
@@ -20,21 +31,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        val sessionOrigin = providers.gradleProperty("uchivaApplicationSessionOrigin")
-            .orElse("https://uchiva.vhonta.dev").get()
-        if (sessionOrigin.isNotEmpty()) {
-            val origin = URI(sessionOrigin)
-            require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
-                origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
-                "uchivaApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
-            }
-        }
-        buildConfigField("String", "APPLICATION_SESSION_ORIGIN", "\"$sessionOrigin\"")
-        applicationId = "dev.vhonta.uchiva"
+        buildConfigField("String", "APPLICATION_SESSION_ORIGIN", "\"$productionOrigin\"")
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
     }
 
     sourceSets["main"].java.srcDir("../shared/src/main/kotlin")
@@ -64,6 +63,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "APPLICATION_SESSION_ORIGIN", "\"$debugOrigin\"")
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false

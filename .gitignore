@@ -25,6 +25,7 @@ build/
 local.properties
 keystore.properties
 key.properties
+play-upload.properties
 *.jks
 *.keystore
 *.apk

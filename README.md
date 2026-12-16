@@ -172,7 +172,7 @@ cd apps/android
 ./gradlew :mobile:assembleDebug :wear:assembleDebug
 ```
 
-Both apps use the application ID `dev.vhonta.uchiva` and the existing release signing identity so they can communicate over the Wear OS Data Layer. Builds default to `https://uchiva.vhonta.dev`. To point the phone app at your own deployment, pass `-PuchivaApplicationSessionOrigin=https://<your-host>` when building it. The intended Google Play listing title is **Uchiva: Table Tennis Score**.
+Both apps use the application ID `dev.vhonta.uchiva`. Install both with the same signing identity so they can communicate over the Wear OS Data Layer. Builds default to `https://uchiva.vhonta.dev`. To point a phone debug build at your own deployment, pass `-PuchivaApplicationSessionOrigin=https://<your-host>`. See the [Google Play release runbook](docs/release/google-play-release.md) for signing, bundles and Internal Testing.
 
 Existing Ping Pong APK users need to install both Uchiva APKs as separate apps and sign in again on the phone. Saved credentials and preferences belong to the old installations. Your existing player profile, competitions and game history are available after sign-in with the same approved account. You can uninstall the old apps after verifying the new pair.
 
@@ -258,7 +258,7 @@ If the unexpected label is the organization heading, inspect **Zero Trust → Re
 
 The [CI workflow](.github/workflows/ci.yml) runs the formatting, type, token, and gateway tests, builds the API, web app, and container, and lints and builds both Android apps. It runs on pull requests, pushes to `main`, and manual runs. For deployment, see [Cloudflare Workers Builds](#deploy-with-cloudflare-workers-builds).
 
-### Android releases
+### Android sideload releases
 
 Create an `android-release` GitHub environment restricted to version tags (`v*`). Add these environment secrets.
 
@@ -267,7 +267,7 @@ Create an `android-release` GitHub environment restricted to version tags (`v*`)
 | `ANDROID_KEYSTORE_BASE64`    | Base64-encoded Android release keystore                                                                                                                               |
 | `ANDROID_SIGNING_PROPERTIES` | Contents of the Gradle signing properties file without `storeFile`. Include `storePassword` and `keyAlias`, plus `keyPassword` if it differs from the store password. |
 
-Before tagging a release, update `versionName` and increment `versionCode` in both Gradle modules. Use the same keystore and key for every release so existing installs can upgrade and the phone and watch can communicate. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. This starts the [Android release workflow](.github/workflows/android-release.yml), which builds both signed APKs and attaches them with the license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases). Review the draft and publish it when ready.
+Before tagging a release, set `uchivaVersionName` and advance `uchivaReleaseSequence` in [gradle.properties](apps/android/gradle.properties). Use the existing sideload signing key so existing sideload installs can upgrade and phone and watch builds can communicate. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. This starts the [Android release workflow](.github/workflows/android-release.yml), which builds both signed APKs and attaches them with the license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases). Review the draft and publish it when ready.
 
 ## License
 

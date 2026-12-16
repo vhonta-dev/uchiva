@@ -1,5 +1,7 @@
 package dev.vhonta.uchiva.wear.ui
 
+import dev.vhonta.uchiva.wear.BuildConfig
+
 import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -72,7 +74,7 @@ private suspend fun PointerInputScope.detectScoring(
         val ending = gate()
         val trace = GestureTrace(samples, pointers, touchMajor, released && !pagerMoved() && !ending.ambient && !ending.settling)
         val result = ScoringGesture.classify(trace, widthDp, started, touchSlopDp)
-        logGesture(result, trace, widthDp)
+        if (BuildConfig.DEBUG) logGesture(result, trace, widthDp)
         if (result.outcome != GestureOutcome.Ignored) onGesture(result.outcome)
     }
 }
