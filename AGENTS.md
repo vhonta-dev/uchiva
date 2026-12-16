@@ -1,4 +1,4 @@
-# Ping Pong
+# Uchiva
 
 Use the repository root for npm, Wrangler, and emulator commands. Use `apps/android` for direct Gradle commands.
 
@@ -30,7 +30,7 @@ Run checks from a second terminal while the dev servers are running, or run them
 
 Use `npm run check` for formatting, types, token consistency, and tests. Use `npm test` to run the gateway tests against isolated local D1. Plain NestJS development has no Worker intercept, so `/api/db/health` reports unavailable there.
 
-For Uchiha theme changes, edit `design/uchiha/tokens.json` and run `node design/uchiha/generate.mjs` to update the generated web CSS and phone Kotlin tokens together.
+For Uchiva theme changes, edit `design/uchiva/tokens.json` and run `node design/uchiva/generate.mjs` to update the generated web CSS and phone Kotlin tokens together.
 
 ## Android and Wear OS
 
@@ -44,7 +44,7 @@ The APKs are in each module's `build/outputs/apk/debug` directory. Run `:mobile:
 
 For the Apple Silicon phone emulator, see [README.md](README.md#local-phone-emulator-on-apple-silicon) for SDK and JDK prerequisites. Run `./apps/android/emulator setup` to create the Pixel 6 API 35 AVD with laptop keyboard input. Run `./apps/android/emulator start` in one terminal. When the Android home screen appears, run `./apps/android/emulator install` in another terminal to build, install, and launch the app.
 
-The phone app uses the deployed API origin defined in [HttpTransport.kt](apps/android/mobile/src/main/java/dev/vhonta/pingpong/mobile/data/network/HttpTransport.kt). For a sign-in check, pass an official Firefox ARM64 APK to `./apps/android/emulator install` to set the default browser. Verify that sign-in returns to the app and that the signed-in app can reach the API. See [README.md](README.md#verify-android-managed-oauth-in-staging) for Cloudflare Managed OAuth setup and discovery checks.
+The phone app uses the deployed API origin defined in [HttpTransport.kt](apps/android/mobile/src/main/java/dev/vhonta/uchiva/mobile/data/network/HttpTransport.kt). For a sign-in check, pass an official Firefox ARM64 APK to `./apps/android/emulator install` to set the default browser. Verify that sign-in returns to the app and that the signed-in app can reach the API. See [README.md](README.md#verify-android-managed-oauth-in-staging) for Cloudflare Managed OAuth setup and discovery checks.
 
 ## Cloudflare deployment
 

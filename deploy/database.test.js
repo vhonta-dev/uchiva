@@ -35,7 +35,7 @@ function localBindings(t) {
     workers: [
       {
         config: {
-          name: "ping-pong-test",
+          name: "uchiva-test",
           compatibilityDate: "2026-12-03",
           manifest: {
             mainModule: "test.mjs",
@@ -44,7 +44,7 @@ function localBindings(t) {
             },
           },
           env: {
-            DB: { type: "d1", id: "ping-pong-integration-test" },
+            DB: { type: "d1", id: "uchiva-integration-test" },
             AVATARS: { type: "r2", name: "avatars-test" },
           },
           exports: {},
@@ -71,7 +71,7 @@ test("backend sends compiled SQL to the private D1 query endpoint", async (t) =>
 test("D1 transport rejects wrong hosts, routes, methods, and payloads", async () => {
   const url = `http://${d1Hostname}/query`;
   assert.equal(
-    (await fetchD1(new Request("https://ping-pong.example.com/query"))).status,
+    (await fetchD1(new Request("https://uchiva.example.com/query"))).status,
     404,
   );
   assert.equal(
@@ -1659,7 +1659,7 @@ test("the private D1 batch validates requests and rolls back a failed batch", as
     400,
   );
   assert.equal(
-    (await post({}, "https://ping-pong.example.com/batch")).status,
+    (await post({}, "https://uchiva.example.com/batch")).status,
     404,
   );
   assert.equal((await fetchD1(new Request(url), database)).status, 405);

@@ -14,7 +14,7 @@ ENV NODE_ENV=production PORT=8080
 COPY package.json package-lock.json ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/web/package.json apps/web/
-RUN npm ci --omit=dev --workspace @ping-pong/backend --no-audit --no-fund
+RUN npm ci --omit=dev --workspace @uchiva/backend --no-audit --no-fund
 COPY --from=build /app/apps/backend/dist apps/backend/dist
 COPY --from=build /app/apps/web/dist apps/web/dist
 USER node

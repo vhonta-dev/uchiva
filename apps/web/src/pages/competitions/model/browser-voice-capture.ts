@@ -35,7 +35,7 @@ export async function openVoiceMicrophone(
     signal.throwIfAborted();
     await context.audioWorklet.addModule(workletUrl);
     signal.throwIfAborted();
-    const worklet = new AudioWorkletNode(context, "ping-pong-voice");
+    const worklet = new AudioWorkletNode(context, "uchiva-voice");
     worklet.port.onmessage = ({ data }: MessageEvent<CaptureEvent>) =>
       onCapture(data);
     worklet.onprocessorerror = onLost;

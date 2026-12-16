@@ -14,11 +14,11 @@ adaptive
 
 ## Product Purpose
 
-Ping Pong helps people play and track table tennis competitions. A player can keep score at the table, both players can follow the same game, and the group can revisit the result and how the rallies unfolded.
+Uchiva is an open-source platform for sports scoring, match tracking, and competition management. Table tennis is the first supported sport. A player can keep score at the table, both players can follow the same game, and the group can revisit the result and how the rallies unfolded.
 
 ## Operating Context
 
-- Ping Pong spans the responsive web dashboard, the Android phone app, and the Wear OS app paired with Android.
+- Uchiva spans the responsive web dashboard, the Android phone app, and the Wear OS app paired with Android.
 - Before play, registered players organize a competition and add players to its roster. Games draw their players from that roster and can be played to 11 or 21.
 - During play, the scorer can use touch or voice on Wear OS with a paired Android phone. The phone and web scoreboards support live scoring and display the next server, score, and rally history for the selected game.
 - After play, players can review the result, start a rematch, and compare head-to-head results on Android or the web.

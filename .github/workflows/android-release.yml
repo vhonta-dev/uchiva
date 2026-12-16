@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 
-concurrency: android-release-${{ github.ref }}
+concurrency: uchiva-android-release-${{ github.ref }}
 
 jobs:
   verify-tag:
@@ -58,7 +58,7 @@ jobs:
           "$apksigner" verify wear/build/outputs/apk/release/wear-release.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-release
+          name: uchiva-android-release
           path: |
             apps/android/mobile/build/outputs/apk/release/mobile-release.apk
             apps/android/wear/build/outputs/apk/release/wear-release.apk
@@ -76,7 +76,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: android-release
+          name: uchiva-android-release
           path: release-assets
       - name: Create or update the draft release
         env:

@@ -2,23 +2,23 @@
 
 ## Purpose
 
-Let registered players stay signed in across app restarts while Ping Pong controls renewal, expiry, and sign-out.
+Let registered players stay signed in across app restarts while Uchiva controls renewal, expiry, and sign-out.
 
 ## Requirements
 
 ### Requirement: Issue time-limited application credentials
 
-Ping Pong SHALL issue signed JWT access tokens with a one-hour lifetime, bounded by the current session's expiry, and a revocable refresh token. The refresh credential SHALL expire seven days after the session is established. Renewing access SHALL preserve that deadline.
+Uchiva SHALL issue signed JWT access tokens with a one-hour lifetime, bounded by the current session's expiry, and a revocable refresh token. The refresh credential SHALL expire seven days after the session is established. Renewing access SHALL preserve that deadline.
 
 #### Scenario: An access token expires within the session window
 
 - **WHEN** a signed-in client presents its current refresh token before the seven-day deadline
-- **THEN** Ping Pong issues a fresh access token without requiring interactive sign-in or extending the session deadline
+- **THEN** Uchiva issues a fresh access token without requiring interactive sign-in or extending the session deadline
 
 #### Scenario: The session reaches its deadline
 
 - **WHEN** a client attempts to use or renew the session at or after its seven-day deadline
-- **THEN** Ping Pong denies access and requires sign-in
+- **THEN** Uchiva denies access and requires sign-in
 
 ### Requirement: Restore sessions securely across client restarts
 
@@ -41,7 +41,7 @@ The Android phone and web apps SHALL retain the refresh credential across restar
 
 ### Requirement: End an application session
 
-Ping Pong SHALL revoke the current device or browser session on successful sign-out and deny further API requests or new live subscriptions from it. Revocation SHALL also prevent renewal. An existing live connection SHALL end within its bounded lease.
+Uchiva SHALL revoke the current device or browser session on successful sign-out and deny further API requests or new live subscriptions from it. Revocation SHALL also prevent renewal. An existing live connection SHALL end within its bounded lease.
 
 #### Scenario: A player signs out on one device
 

@@ -15,11 +15,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.vhonta.pingpong.wear"
+    namespace = "dev.vhonta.uchiva.wear"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.vhonta.pingpong"
+        applicationId = "dev.vhonta.uchiva"
         minSdk = 30
         targetSdk = 36
         versionCode = 1
@@ -66,7 +66,7 @@ android {
 // JVM tests read the switch-hands table shared with the backend and web tests.
 tasks.withType<Test>().configureEach {
     systemProperty(
-        "pingPong.switchHandsFixture",
+        "uchiva.switchHandsFixture",
         rootProject.file("../../deploy/fixtures/switch-hands.json").absolutePath,
     )
 }

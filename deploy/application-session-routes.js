@@ -51,7 +51,7 @@ export function applicationAuthorization(request) {
 export function applicationRouteAllowed(path, method) {
   if (method === "GET" || method === "HEAD") {
     if (
-      /^\/(?:assets\/[A-Za-z0-9._-]+|ping-pong\.png|manifest\.webmanifest|sw\.js|icons\/[A-Za-z0-9._-]+|games(?:\/[A-Za-z0-9-]+)?|players|stats|competitions(?:\/[A-Za-z0-9-]+(?:\/games\/[A-Za-z0-9-]+)?)?)?$/.test(
+      /^\/(?:assets\/[A-Za-z0-9._-]+|uchiva\.png|manifest\.webmanifest|sw\.js|icons\/[A-Za-z0-9._-]+|games(?:\/[A-Za-z0-9-]+)?|players|stats|competitions(?:\/[A-Za-z0-9-]+(?:\/games\/[A-Za-z0-9-]+)?)?)?$/.test(
         path,
       )
     ) {

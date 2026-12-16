@@ -28,7 +28,7 @@ jobs:
           npm ci
       - run: npm run check
       - run: npm run build
-      - run: npm run build:about -w @ping-pong/web
+      - run: npm run build:about -w @uchiva/web
       - run: docker build --platform linux/amd64 .
 
   android:

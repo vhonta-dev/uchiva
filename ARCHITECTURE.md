@@ -1,4 +1,4 @@
-# Ping Pong architecture
+# Uchiva architecture
 
 The mobile web and Android apps call one NestJS HTTP API. The public Cloudflare
 Worker enforces Cloudflare Access and forwards the verified email to the
@@ -57,6 +57,6 @@ Apply the additive D1 migration before releasing code that reads the revision.
 
 ## Voice scoring diagnostics
 
-Wear and the paired Android phone emit `PingPongVoice` records in logcat. NestJS emits `VoiceScoring` records for preparation and save, and the private speech gateway emits `voice_scoring` recognition records in Worker observability. Match records by utterance ID and use the elapsed time reported by each stage.
+Wear and the paired Android phone emit `UchivaVoice` records in logcat. NestJS emits `VoiceScoring` records for preparation and save, and the private speech gateway emits `voice_scoring` recognition records in Worker observability. Match records by utterance ID and use the elapsed time reported by each stage.
 
 A capture discard with no relay record happened before upload. A completed Watch relay with an unclear recognition outcome reached the scoring service. Compare an unconfirmed save with the same action ID in saved game history before treating it as a missed point. The structured diagnostic records contain no audio, transcripts, aliases, player identifiers, or credentials.

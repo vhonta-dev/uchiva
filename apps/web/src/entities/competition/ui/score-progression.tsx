@@ -52,7 +52,7 @@ export function ScoreProgression({
         <path
           d={`M ${left} ${top} V ${bottom} H ${right}`}
           fill="none"
-          stroke="var(--uchiha-muted-text)"
+          stroke="var(--uchiva-muted-text)"
         />
         {turningPoint && (
           <line
@@ -60,24 +60,24 @@ export function ScoreProgression({
             x2={x(turningPoint)}
             y1={top}
             y2={bottom}
-            stroke="var(--uchiha-muted-text)"
+            stroke="var(--uchiva-muted-text)"
             strokeDasharray="2 4"
           />
         )}
         <path
           d={path("first")}
           fill="none"
-          stroke="var(--uchiha-action)"
+          stroke="var(--uchiva-action)"
           strokeWidth="2.5"
         />
         <path
           d={path("second")}
           fill="none"
-          stroke="var(--uchiha-finished-text)"
+          stroke="var(--uchiva-finished-text)"
           strokeWidth="2.5"
           strokeDasharray="5 3"
         />
-        <g fill="var(--uchiha-muted-text)" fontSize="12">
+        <g fill="var(--uchiva-muted-text)" fontSize="12">
           <text x="26" y={top + 4} textAnchor="end">
             {maxScore}
           </text>
@@ -90,10 +90,10 @@ export function ScoreProgression({
         </g>
       </svg>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <span className="text-[var(--uchiha-action)]">
+        <span className="text-[var(--uchiva-action)]">
           ━ {firstName} {final.first}
         </span>
-        <span className="text-[var(--uchiha-finished-text)]">
+        <span className="text-[var(--uchiva-finished-text)]">
           ┄ {secondName} {final.second}
         </span>
       </figcaption>

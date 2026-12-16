@@ -9,7 +9,7 @@ Wear OS SHALL make the whole first page of a live game one scoring surface for t
 #### Scenario: Swipe between points and game actions
 
 - **WHEN** either player opens a game on a round watch
-- **THEN** the first page shows the organizer's name and score in the top row and their opponent's in the bottom row on one continuous Uchiha navy face
+- **THEN** the first page shows the organizer's name and score in the top row and their opponent's in the bottom row on one continuous Uchiva navy face
 - **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
 
 #### Scenario: Score without looking

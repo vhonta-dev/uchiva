@@ -14,7 +14,7 @@ export function StatusBadge({
   label?: string;
 }) {
   return (
-    <span className="uchiha-status wrap-anywhere" data-status={status}>
+    <span className="uchiva-status wrap-anywhere" data-status={status}>
       {label}
     </span>
   );

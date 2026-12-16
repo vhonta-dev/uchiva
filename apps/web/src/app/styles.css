@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./uchiha-tokens.css";
+@import "./uchiva-tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -42,30 +42,30 @@
 }
 
 :root {
-  --background: var(--uchiha-panel);
-  --foreground: var(--uchiha-text);
-  --card: var(--uchiha-card);
-  --card-foreground: var(--uchiha-text);
+  --background: var(--uchiva-panel);
+  --foreground: var(--uchiva-text);
+  --card: var(--uchiva-card);
+  --card-foreground: var(--uchiva-text);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: var(--uchiha-action);
-  --primary-foreground: var(--uchiha-action-text);
-  --secondary: var(--uchiha-secondary);
-  --secondary-foreground: var(--uchiha-text);
-  --muted: var(--uchiha-secondary);
-  --muted-foreground: var(--uchiha-muted-text);
+  --primary: var(--uchiva-action);
+  --primary-foreground: var(--uchiva-action-text);
+  --secondary: var(--uchiva-secondary);
+  --secondary-foreground: var(--uchiva-text);
+  --muted: var(--uchiva-secondary);
+  --muted-foreground: var(--uchiva-muted-text);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: var(--uchiha-border);
-  --input: var(--uchiha-border);
-  --ring: var(--uchiha-action);
+  --border: var(--uchiva-border);
+  --input: var(--uchiva-border);
+  --ring: var(--uchiva-action);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: var(--uchiha-radius-control);
+  --radius: var(--uchiva-radius-control);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -117,16 +117,16 @@
 
   body {
     @apply bg-background text-foreground;
-    font-size: var(--uchiha-type-body);
+    font-size: var(--uchiva-type-body);
   }
 }
 
 @layer components {
   .panel {
     @apply border bg-card p-4;
-    border-radius: var(--uchiha-radius-card);
+    border-radius: var(--uchiva-radius-card);
     @media (min-width: 640px) {
-      padding: var(--uchiha-space-large);
+      padding: var(--uchiva-space-large);
     }
   }
 
@@ -155,29 +155,29 @@
   }
 }
 
-.uchiha-header {
-  background: var(--uchiha-header);
-  color: var(--uchiha-header-text);
+.uchiva-header {
+  background: var(--uchiva-header);
+  color: var(--uchiva-header-text);
 }
-.uchiha-header .nav-link:is(:hover, [aria-current="page"]) {
+.uchiva-header .nav-link:is(:hover, [aria-current="page"]) {
   background: #ffffff20;
 }
 
-.uchiha-avatar {
+.uchiva-avatar {
   position: relative;
   display: inline-grid;
   place-items: center;
   flex: none;
   width: 2rem;
   height: 2rem;
-  background: var(--uchiha-secondary);
-  color: var(--uchiha-text);
+  background: var(--uchiva-secondary);
+  color: var(--uchiva-text);
   border-radius: 50%;
   overflow: hidden;
   font-size: 0.75rem;
   font-weight: 750;
 }
-.uchiha-avatar img {
+.uchiva-avatar img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -185,162 +185,162 @@
   object-fit: cover;
   object-position: center;
 }
-.uchiha-status {
+.uchiva-status {
   display: inline-block;
   padding: 0.25rem 0.65rem;
   border-radius: 999px;
   font-size: 0.82rem;
   font-weight: 700;
 }
-.uchiha-status[data-status="open"] {
-  background: var(--uchiha-open);
-  color: var(--uchiha-open-text);
+.uchiva-status[data-status="open"] {
+  background: var(--uchiva-open);
+  color: var(--uchiva-open-text);
 }
-.uchiha-status[data-status="ended"] {
-  background: var(--uchiha-ended);
-  color: var(--uchiha-ended-text);
+.uchiva-status[data-status="ended"] {
+  background: var(--uchiva-ended);
+  color: var(--uchiva-ended-text);
 }
-.uchiha-status[data-status="in_progress"] {
-  background: var(--uchiha-live);
-  color: var(--uchiha-live-text);
+.uchiva-status[data-status="in_progress"] {
+  background: var(--uchiva-live);
+  color: var(--uchiva-live-text);
 }
-.uchiha-status[data-status="finished"] {
-  background: var(--uchiha-finished);
-  color: var(--uchiha-finished-text);
+.uchiva-status[data-status="finished"] {
+  background: var(--uchiva-finished);
+  color: var(--uchiva-finished-text);
 }
-.uchiha-status[data-status="abandoned"] {
-  background: var(--uchiha-abandoned);
-  color: var(--uchiha-abandoned-text);
+.uchiva-status[data-status="abandoned"] {
+  background: var(--uchiva-abandoned);
+  color: var(--uchiva-abandoned-text);
 }
 
-.uchiha-clock {
+.uchiva-clock {
   padding: 0.25rem 0.7rem;
-  border-radius: var(--uchiha-radius-control);
-  background: var(--uchiha-abandoned);
-  color: var(--uchiha-abandoned-text);
-  font-size: var(--uchiha-type-timer);
+  border-radius: var(--uchiva-radius-control);
+  background: var(--uchiva-abandoned);
+  color: var(--uchiva-abandoned-text);
+  font-size: var(--uchiva-type-timer);
   line-height: 1.2;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-.uchiha-clock[data-running="true"] {
-  background: var(--uchiha-live);
-  color: var(--uchiha-live-text);
+.uchiva-clock[data-running="true"] {
+  background: var(--uchiva-live);
+  color: var(--uchiva-live-text);
 }
-.uchiha-score-panel {
+.uchiva-score-panel {
   display: flex;
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: var(--uchiha-space-small);
-  padding: var(--uchiha-space-medium);
-  border: 1px solid var(--uchiha-border);
-  border-radius: var(--uchiha-radius-card);
+  gap: var(--uchiva-space-small);
+  padding: var(--uchiva-space-medium);
+  border: 1px solid var(--uchiva-border);
+  border-radius: var(--uchiva-radius-card);
   text-align: center;
   transition: opacity 450ms ease-out;
 }
-.uchiha-score-panel[data-tint="0"] {
-  background: var(--uchiha-player-0);
+.uchiva-score-panel[data-tint="0"] {
+  background: var(--uchiva-player-0);
 }
-.uchiha-score-panel[data-tint="1"] {
-  background: var(--uchiha-player-1);
+.uchiva-score-panel[data-tint="1"] {
+  background: var(--uchiva-player-1);
 }
-.uchiha-score-panel[data-tint="2"] {
-  background: var(--uchiha-player-2);
+.uchiva-score-panel[data-tint="2"] {
+  background: var(--uchiva-player-2);
 }
-.uchiha-score-panel[data-tint="3"] {
-  background: var(--uchiha-player-3);
+.uchiva-score-panel[data-tint="3"] {
+  background: var(--uchiva-player-3);
 }
-.uchiha-score-panel[data-tint="4"] {
-  background: var(--uchiha-player-4);
+.uchiva-score-panel[data-tint="4"] {
+  background: var(--uchiva-player-4);
 }
-.uchiha-score-panel[data-runner-up] {
+.uchiva-score-panel[data-runner-up] {
   opacity: 0.42;
 }
-.uchiha-score-panel .uchiha-avatar {
+.uchiva-score-panel .uchiva-avatar {
   width: 2.65rem;
   height: 2.65rem;
 }
-.uchiha-player-name {
-  font-size: clamp(1.05rem, 3.6vw, var(--uchiha-type-player));
+.uchiva-player-name {
+  font-size: clamp(1.05rem, 3.6vw, var(--uchiva-type-player));
   line-height: 1.15;
   font-weight: 750;
   overflow-wrap: anywhere;
 }
-.uchiha-score {
+.uchiva-score {
   position: relative;
-  font-size: clamp(3rem, 11vw, var(--uchiha-type-score));
+  font-size: clamp(3rem, 11vw, var(--uchiva-type-score));
   font-weight: 750;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.uchiha-halo {
+.uchiva-halo {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.uchiha-halo i {
+.uchiva-halo i {
   position: absolute;
   top: 50%;
   left: 50%;
   height: 6px;
   width: 6px;
   border-radius: 50%;
-  background: var(--uchiha-action);
+  background: var(--uchiva-action);
   opacity: 0.62;
   transform: translate(var(--x), var(--y)) scale(0.65);
 }
-.uchiha-halo i:nth-child(even) {
-  background: var(--uchiha-rose);
+.uchiva-halo i:nth-child(even) {
+  background: var(--uchiva-rose);
 }
-.uchiha-halo i:nth-child(1) {
+.uchiva-halo i:nth-child(1) {
   --x: max(-100px, -15vw);
   --y: -25px;
 }
-.uchiha-halo i:nth-child(2) {
+.uchiva-halo i:nth-child(2) {
   --x: max(-72px, -12vw);
   --y: -45px;
 }
-.uchiha-halo i:nth-child(3) {
+.uchiva-halo i:nth-child(3) {
   --x: max(-42px, -8vw);
   --y: -52px;
 }
-.uchiha-halo i:nth-child(4) {
+.uchiva-halo i:nth-child(4) {
   --x: 0;
   --y: -58px;
 }
-.uchiha-halo i:nth-child(5) {
+.uchiva-halo i:nth-child(5) {
   --x: min(45px, 8vw);
   --y: -52px;
 }
-.uchiha-halo i:nth-child(6) {
+.uchiva-halo i:nth-child(6) {
   --x: min(74px, 12vw);
   --y: -46px;
 }
-.uchiha-halo i:nth-child(7) {
+.uchiva-halo i:nth-child(7) {
   --x: min(102px, 15vw);
   --y: -23px;
 }
-.uchiha-halo i:nth-child(8) {
+.uchiva-halo i:nth-child(8) {
   --x: min(77px, 12vw);
   --y: 20px;
 }
-.uchiha-halo i:nth-child(9) {
+.uchiva-halo i:nth-child(9) {
   --x: max(-80px, -12vw);
   --y: 20px;
 }
-.uchiha-halo i:nth-child(10) {
+.uchiva-halo i:nth-child(10) {
   --x: 12px;
   --y: 43px;
 }
-.uchiha-halo[data-animate] i {
-  animation: uchiha-spark 950ms ease-out 3 backwards;
+.uchiva-halo[data-animate] i {
+  animation: uchiva-spark 950ms ease-out 3 backwards;
 }
-.uchiha-halo[data-animate] i:nth-child(even) {
+.uchiva-halo[data-animate] i:nth-child(even) {
   animation-delay: 160ms;
 }
 
-@keyframes uchiha-spark {
+@keyframes uchiva-spark {
   0% {
     opacity: 0;
     transform: translate(0, 0) scale(0.5);
@@ -355,10 +355,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .uchiha-halo[data-animate] i {
+  .uchiva-halo[data-animate] i {
     animation: none;
   }
-  .uchiha-score-panel {
+  .uchiva-score-panel {
     transition: none;
   }
 }

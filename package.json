@@ -1,5 +1,5 @@
 {
-  "name": "ping-pong",
+  "name": "uchiva",
   "private": true,
   "workspaces": [
     "apps/backend",
@@ -11,13 +11,13 @@
   },
   "scripts": {
     "dev": "concurrently --kill-others --names api,web \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:api": "npm run dev -w @ping-pong/backend",
-    "dev:web": "npm run dev -w @ping-pong/web --",
+    "dev:api": "npm run dev -w @uchiva/backend",
+    "dev:web": "npm run dev -w @uchiva/web --",
     "build": "npm run build --workspaces",
-    "start": "npm run start -w @ping-pong/backend",
-    "check:tokens": "node design/uchiha/generate.mjs --check",
+    "start": "npm run start -w @uchiva/backend",
+    "check:tokens": "node design/uchiva/generate.mjs --check",
     "check": "npm run check:tokens && biome check . && npm run check --workspaces && npm test",
-    "test": "npm run build -w @ping-pong/backend && node --test deploy/*.test.js"
+    "test": "npm run build -w @uchiva/backend && node --test deploy/*.test.js"
   },
   "type": "module",
   "packageManager": "npm@11.20.0",

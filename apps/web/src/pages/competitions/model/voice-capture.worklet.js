@@ -117,4 +117,4 @@ class VoiceCaptureWorklet extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("ping-pong-voice", VoiceCaptureWorklet);
+registerProcessor("uchiva-voice", VoiceCaptureWorklet);

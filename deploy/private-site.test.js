@@ -10,7 +10,7 @@ const accessFor = (email) => ({
 });
 
 test("the web shell allows local avatar previews as images", async () => {
-  const origin = "https://ping-pong.example.com";
+  const origin = "https://uchiva.example.com";
   const response = await fetchPrivateSite(
     new Request(origin),
     {
@@ -26,9 +26,52 @@ test("the web shell allows local avatar previews as images", async () => {
   assert.ok(directives?.includes("default-src 'self'"));
 });
 
+test("only the new origin serves the Uchiva shell and enables application sessions during cutover", async () => {
+  const newOrigin = "https://uchiva.vhonta.dev";
+  const oldOrigin = "https://ping-pong.vhonta.dev";
+  const env = {
+    APPLICATION_SESSION_ORIGIN: newOrigin,
+    PING_PONG: {
+      getByName: () => ({
+        fetch: (request) => new Response(new URL(request.url).pathname),
+      }),
+    },
+  };
+  const newConfig = await fetchPrivateSite(
+    new Request(`${newOrigin}/api/session/config`),
+    env,
+    {},
+  );
+  assert.deepEqual(await newConfig.json(), { enabled: true });
+  const oldConfig = await fetchPrivateSite(
+    new Request(`${oldOrigin}/api/session/config`),
+    env,
+    accessFor(owner),
+  );
+  assert.deepEqual(await oldConfig.json(), { enabled: false });
+  const oldBootstrap = await fetchPrivateSite(
+    new Request(`${oldOrigin}/api/session/access`, { method: "POST" }),
+    env,
+    accessFor(owner),
+  );
+  assert.equal(oldBootstrap.status, 404);
+  const oldHealth = await fetchPrivateSite(
+    new Request(`${oldOrigin}/api/health`),
+    env,
+    {},
+  );
+  assert.equal(oldHealth.status, 403);
+  const newIcon = await fetchPrivateSite(
+    new Request(`${newOrigin}/uchiva.png`),
+    env,
+    {},
+  );
+  assert.equal(await newIcon.text(), "/uchiva.png");
+});
+
 test("dashboard, assets, and API require a Cloudflare Access email identity", async () => {
   for (const path of ["/", "/assets/dashboard.js", "/api/health"]) {
-    const request = new Request(`https://ping-pong.example.com${path}`, {
+    const request = new Request(`https://uchiva.example.com${path}`, {
       headers: {
         "Cf-Access-Jwt-Assertion": "untrusted-header",
         ...forgedIdentity,
@@ -44,7 +87,7 @@ test("dashboard, assets, and API require a Cloudflare Access email identity", as
 
 for (const email of [owner, tester]) {
   test(`requests from ${email} reach the container with verified identity`, async () => {
-    const request = new Request("https://ping-pong.example.com/api/health", {
+    const request = new Request("https://uchiva.example.com/api/health", {
       headers: {
         "Cf-Access-Jwt-Assertion": "assertion",
         Cookie: "CF_Authorization=session",
@@ -92,7 +135,7 @@ for (const email of [owner, tester]) {
 }
 
 test("browser API writes require a matching origin and native bearer writes can omit it", async () => {
-  const origin = "https://ping-pong.example.com";
+  const origin = "https://uchiva.example.com";
   for (const [headers, expected, method = "POST"] of [
     [{ Cookie: "CF_Authorization=session", Origin: origin }, 200],
     [{ Cookie: "CF_Authorization=session" }, 403],
@@ -119,7 +162,7 @@ test("browser API writes require a matching origin and native bearer writes can 
 });
 
 test("live subscriptions check Access, registration, and competition scope before creating a stream", async () => {
-  const host = "https://ping-pong.example.com";
+  const host = "https://uchiva.example.com";
   const competitionId = "634a0ccc-eb77-46f6-b114-aa6399d18611";
   const target = `${host}/api/competitions/${competitionId}/events`;
   const relayRequests = [];
@@ -256,7 +299,7 @@ test("only successful private mutation responses can publish revisions", async (
   };
   const send = (path = `/api/competitions/${id}/end`, method = "POST") =>
     fetchPrivateSite(
-      new Request(`https://ping-pong.example.com${path}`, {
+      new Request(`https://uchiva.example.com${path}`, {
         method,
         headers: { [header]: "999", [idHeader]: "untrusted" },
       }),

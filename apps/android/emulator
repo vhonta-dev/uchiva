@@ -16,7 +16,7 @@ case "${1:-}" in
 esac
 
 ensure_hardware_keyboard() {
-    local config="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}/$avd.avd/config.ini"
+    local config="$avd_dir/$avd.avd/config.ini"
     [[ -f "$config" ]] || fail 'Run ./emulator setup first.'
     if ! grep -qx 'hw.keyboard=yes' "$config"; then
         sed -i '' '/^hw\.keyboard[[:space:]]*=/d' "$config"
@@ -39,7 +39,12 @@ if [[ -n "$browser_apk" && "$browser_apk" != /* ]]; then
 fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-avd=Ping_Pong_Dev_API_35
+avd=Uchiva_Dev_API_35
+avd_dir="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}"
+legacy_avd=Ping_Pong_Dev_API_35
+if [[ "$1" != setup && ! -f "$avd_dir/$avd.avd/config.ini" && -f "$avd_dir/$legacy_avd.avd/config.ini" ]]; then
+    avd="$legacy_avd"
+fi
 image='system-images;android-35;default;arm64-v8a'
 
 [[ "$(uname -s):$(uname -m)" == Darwin:arm64 ]] ||
@@ -58,7 +63,7 @@ case "$1" in
         "$tools/sdkmanager" --sdk_root="$ANDROID_HOME" \
             platform-tools emulator 'platforms;android-36' 'build-tools;35.0.0' "$image"
 
-        config="${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}/$avd.avd/config.ini"
+        config="$avd_dir/$avd.avd/config.ini"
         if [[ ! -f "$config" ]]; then
             "$tools/avdmanager" create avd --name "$avd" --package "$image" --device pixel_6 <<< no
         fi
@@ -94,6 +99,6 @@ case "$1" in
         fi
         ./gradlew :mobile:assembleDebug
         "$adb" -s "$serial" install -r mobile/build/outputs/apk/debug/mobile-debug.apk
-        "$adb" -s "$serial" shell am start -n dev.vhonta.pingpong/dev.vhonta.pingpong.mobile.MainActivity
+        "$adb" -s "$serial" shell am start -n dev.vhonta.uchiva/dev.vhonta.uchiva.mobile.MainActivity
         ;;
 esac

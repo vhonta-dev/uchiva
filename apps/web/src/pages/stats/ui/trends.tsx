@@ -40,7 +40,7 @@ function WinTrend({
         <path
           d="M 24 18 V 98 H 398"
           fill="none"
-          stroke="var(--uchiha-muted-text)"
+          stroke="var(--uchiva-muted-text)"
         />
         {plotted.map(({ period, wins }, index) => {
           const x = 24 + index * step + (step - width) / 2;
@@ -51,19 +51,19 @@ function WinTrend({
                 y={bottom - height(wins.v)}
                 width={width}
                 height={height(wins.v)}
-                fill="var(--uchiha-action)"
+                fill="var(--uchiva-action)"
               />
               <rect
                 x={x}
                 y={bottom - height(wins.v + wins.o)}
                 width={width}
                 height={height(wins.o)}
-                fill="var(--uchiha-finished-text)"
+                fill="var(--uchiva-finished-text)"
               />
             </g>
           );
         })}
-        <g fill="var(--uchiha-muted-text)" fontSize="12">
+        <g fill="var(--uchiva-muted-text)" fontSize="12">
           <text x="20" y="22" textAnchor="end">
             {maxGames}
           </text>
@@ -81,8 +81,8 @@ function WinTrend({
         </g>
       </svg>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <span className="text-[var(--uchiha-action)]">■ {names.v} wins</span>
-        <span className="text-[var(--uchiha-finished-text)]">
+        <span className="text-[var(--uchiva-action)]">■ {names.v} wins</span>
+        <span className="text-[var(--uchiva-finished-text)]">
           ■ {names.o} wins
         </span>
       </figcaption>

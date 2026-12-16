@@ -145,7 +145,7 @@ function CompetitionPreview({
     >
       <header className="design-app-header">
         <span>
-          <Mark /> Ping Pong
+          <Mark /> Uchiva
         </span>
         <span>Competitions</span>
       </header>
@@ -218,7 +218,7 @@ function GameFlow({
     <article className={`design-screen ${phone ? "design-phone" : ""}`}>
       <header className="design-app-header">
         <span>
-          <Mark /> Ping Pong
+          <Mark /> Uchiva
         </span>
         <span>Friday Ladder</span>
       </header>
@@ -538,7 +538,7 @@ export default function DesignPrototype() {
         <div className="design-identity-samples">
           <figure>
             <div className="design-wordmark">
-              <Mark /> Ping Pong
+              <Mark /> Uchiva
             </div>
             <figcaption>Website logo</figcaption>
           </figure>

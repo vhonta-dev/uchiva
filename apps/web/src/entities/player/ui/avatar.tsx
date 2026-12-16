@@ -15,7 +15,7 @@ export function Avatar({
     .join("")
     .toUpperCase();
   return (
-    <span aria-hidden="true" className="uchiha-avatar">
+    <span aria-hidden="true" className="uchiva-avatar">
       {player.avatarUrl && player.avatarUrl !== failedUrl ? (
         <img
           src={player.avatarUrl}

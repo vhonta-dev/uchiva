@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PingPong"
+rootProject.name = "Uchiva"
 include(":mobile", ":wear")

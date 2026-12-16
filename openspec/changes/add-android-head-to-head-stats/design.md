@@ -2,7 +2,7 @@
 
 ## Context
 
-The web Stats page already uses three authenticated reads and gets both the pair aggregates and game pages from NestJS. In the phone app, `PingPongViewModel` and `PingPongScreen` own navigation, the signed-in session provides credentials, and the competition state holder already opens a saved scoreboard by competition and game ID.
+The web Stats page already uses three authenticated reads and gets both the pair aggregates and game pages from NestJS. In the phone app, `UchivaViewModel` and `UchivaScreen` own navigation, the signed-in session provides credentials, and the competition state holder already opens a saved scoreboard by competition and game ID.
 
 ## Goals / Non-Goals
 

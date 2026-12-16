@@ -1,10 +1,12 @@
-# Ping Pong
+# Uchiva
 
-<img src="apps/web/public/ping-pong.png" alt="Ping Pong logo" width="64" height="64">
+<img src="apps/web/public/uchiva.png" alt="Uchiva logo" width="64" height="64">
 
-Open-source table tennis scoring and competition tracking for web, Android, and Wear OS.
+**Play. Score. Achieve.**
 
-[![CI](https://github.com/vitaliihonta/ping-pong/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/vitaliihonta/ping-pong/actions/workflows/ci.yml)
+Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match tracking, and competition management on web, Android, and Wear OS. Table tennis is the first supported sport. The name draws on the shape shared by a Japanese handheld fan and a table tennis paddle, and the English word “achieve.”
+
+[![CI](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml)
 [![License: BSD 3-Clause](https://img.shields.io/badge/license-BSD_3--Clause-blue)](LICENSE)
 [![React](https://img.shields.io/badge/React-web-61DAFB?logo=react&logoColor=61DAFB)](apps/web)
 [![NestJS](https://img.shields.io/badge/NestJS-API-E0234E?logo=nestjs&logoColor=E0234E)](apps/backend)
@@ -13,7 +15,7 @@ Open-source table tennis scoring and competition tracking for web, Android, and 
 
 Create a competition, invite players, and follow live scores on your phone or in a browser. Use a paired Wear OS watch to keep score at the table, with touch controls or voice commands. Game history supports scoring corrections and rematches.
 
-See the [public showcase](https://ping-pong.vhonta.dev/about) for screenshots and features. Playing on the hosted instance requires a Cloudflare Access invitation. See [local development](#backend-and-web) and [self-hosting](#private-cloudflare-deployment) to run your own instance.
+See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance requires a Cloudflare Access invitation. See [local development](#backend-and-web) and [self-hosting](#private-cloudflare-deployment) to run your own instance.
 
 | Path                                         | Project                                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -48,11 +50,13 @@ Cloudflare container intercept, so its `/api/db/health` reports unavailable.
 
 ## Private Cloudflare deployment
 
+For the coordinated production hostname and repository transition, follow the [Uchiva migration runbook](UCHIVA-MIGRATION.md).
+
 The Cloudflare Worker routes traffic to the NestJS container, which sleeps after five idle minutes. Cloudflare Access controls who can sign in. The Worker binds D1 for game data, private R2 for avatars, and Workers AI for voice commands.
 
 1. Enable Workers Paid and Cloudflare Zero Trust in your account. Create a D1 database and a private R2 bucket. Start Docker and authenticate Wrangler in that account.
 2. Update `wrangler.jsonc` with your custom hostname, D1 database name and ID, R2 bucket name, and Access team URL. Set `APPLICATION_SESSION_ORIGIN` to the HTTPS origin of your custom hostname. Keep `workers_dev` and `preview_urls` disabled.
-3. Configure the Access application, its Allow policy, and the application-session variables and secrets described in [Stage Ping Pong application sessions](#stage-ping-pong-application-sessions). Enable Managed OAuth if you want Android sign-in.
+3. Configure the Access application, its Allow policy, and the application-session variables and secrets described in [Stage Uchiva application sessions](#stage-uchiva-application-sessions). Enable Managed OAuth if you want Android sign-in.
 4. From the repository root, apply the schema with `make d1-migrate-remote`, then deploy with `npx wrangler@4.171.1 deploy --keep-vars`.
 5. In separate private browser sessions, verify that an approved account can sign in and open `/api/health` and `/api/db/health`, and that an account outside the Access policy is denied.
 
@@ -61,7 +65,7 @@ The Cloudflare Worker routes traffic to the NestJS container, which sleeps after
 In **Zero Trust → Access controls → Applications**, edit the self-hosted
 application that covers the staging Worker hostname and its API. Under
 **Advanced settings**, enable **Managed OAuth** and add the Android client's
-exact redirect URI `dev.vhonta.pingpong:/oauth/callback` under **Allowed
+exact redirect URI `dev.vhonta.uchiva:/oauth/callback` under **Allowed
 redirect URIs** when configuring dynamic client registration. Save the application. This is a Cloudflare policy change
 and takes effect independently of Worker deploys.
 
@@ -69,7 +73,7 @@ Check discovery on the phone app’s sign-in resource. For a staging build,
 replace the hostname with the staging hostname.
 
 ```sh
-curl -sS -i https://ping-pong.vhonta.dev/.well-known/cloudflare-access-protected-resource/api/session/access
+curl -sS -i https://uchiva.vhonta.dev/.well-known/cloudflare-access-protected-resource/api/session/access
 ```
 
 Expect the response to name the protected resource and list an Access issuer
@@ -85,11 +89,11 @@ Worker sees the same Access email for that account in Android and Safari, and
 that missing and expired credentials are denied. Keep tester emails and tokens
 out of the repository.
 
-The staging Android debug APK completed browser sign-in and reached the API
+Before the rebrand, the Ping Pong staging debug APK completed browser sign-in and reached the API
 on a physical phone during the trial. The staged API returned an OAuth
 challenge when called without a token. The trial owner confirmed the staging authentication checks.
 
-### Stage Ping Pong application sessions
+### Stage Uchiva application sessions
 
 Use a separate HTTPS origin for application-session testing. Give the staging
 Worker a staging D1 database and private avatar bucket. Keep the existing
@@ -113,25 +117,23 @@ origin and its Access application available for legacy clients.
    `node deploy/generate-vapid-keys.mjs` and set its output as the Worker
    secrets `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Keep the pair stable,
    because a new public key invalidates every saved browser subscription.
-3. Verify the staging `DB` binding and apply migrations `0008`–`0010`
-   there before deploying. Open the staging web app and confirm that it
+3. Verify the staging `DB` binding and apply the pending migrations required by the staging build before deploying. Open the staging web app and confirm that it
    shows Sign in, the bootstrap denies an unapproved account, and a signed-in
    player can open `/api/db/health`. Check that the legacy origin still
    uses its existing Access login.
 4. From `apps/android`, build with
-   `./gradlew -PpingPongApplicationSessionOrigin=https://<staging-host> :mobile:assembleDebug :wear:assembleDebug`.
+   `./gradlew -PuchivaApplicationSessionOrigin=https://<staging-host> :mobile:assembleDebug :wear:assembleDebug`.
    After installing on the phone and paired watch, verify new and existing
    accounts, restart recovery, renewal after Access expires, live game
    reconnection, and sign-out on one device while another stays signed in.
    Repeat browser checks on desktop and Safari on iPhone.
 
-To roll back the client rollout, use the existing Access origin and Android
-build while keeping the additive D1 migrations in place.
+To roll back the client rollout, restore the previous Access configuration, origin, and matching APKs. Keep the existing backend data and migration ledger.
 
 ### Publish the public showcase
 
 Wrangler builds `/about` and its images and stylesheet as Worker Static Assets.
-The **Open Ping Pong** button opens the app at `/`.
+The **Open Uchiva** button opens the app at `/`.
 
 If a Cloudflare Access application covers the whole hostname, make only
 `/about` and `/about-assets/*` public. Use public path overrides or
@@ -140,7 +142,7 @@ Keep the existing Allow policy for sign-in.
 [Cloudflare Access application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
 
 After deployment, open `/about` in a signed-out browser and confirm the page
-and all screenshots load. Follow **Open Ping Pong** and verify that an
+and all screenshots load. Follow **Open Uchiva** and verify that an
 invited player can sign in and a non-invited player cannot play. Then update
 the GitHub repository’s **Website** field to point to `/about`.
 
@@ -170,7 +172,9 @@ cd apps/android
 ./gradlew :mobile:assembleDebug :wear:assembleDebug
 ```
 
-Both apps use the application ID `dev.vhonta.pingpong`. Sign both with the same signing identity so they can exchange data over the Wear OS Data Layer. Builds default to the hosted API. To point the phone app at your own deployment, pass `-PpingPongApplicationSessionOrigin=https://<your-host>` when building it.
+Both apps use the application ID `dev.vhonta.uchiva` and the existing release signing identity so they can communicate over the Wear OS Data Layer. Builds default to `https://uchiva.vhonta.dev`. To point the phone app at your own deployment, pass `-PuchivaApplicationSessionOrigin=https://<your-host>` when building it. The intended Google Play listing title is **Uchiva: Table Tennis Score**.
+
+Existing Ping Pong APK users need to install both Uchiva APKs as separate apps and sign in again on the phone. Saved credentials and preferences belong to the old installations. Your existing player profile, competitions and game history are available after sign-in with the same approved account. You can uninstall the old apps after verifying the new pair.
 
 ### Local phone emulator on Apple Silicon
 
@@ -185,7 +189,7 @@ From the project root, run setup, review the Android SDK licenses when prompted,
 
 The emulator script and Android Make targets use `JAVA_HOME` if it points to JDK 17 or newer. Otherwise they select Temurin 17 with Coursier or use a compatible system JDK. For direct Gradle commands from `apps/android`, run `export JAVA_HOME="$(./jdk-home)"` first. The Android Make targets also discover SDKs in the standard Android Studio and Homebrew locations. For a custom SDK, set `ANDROID_HOME` or configure `sdk.dir` in `apps/android/local.properties` for Gradle.
 
-Setup creates `Ping_Pong_Dev_API_35`, a Pixel 6 with the Android 35 ARM64 system image and laptop keyboard input enabled. It installs SDK Platform 36 and Build Tools 35.0.0 for the app build. Android SDK Manager supplies the available revisions of the emulator, platform tools, and system image. The AVD keeps installed apps and sign-in state across launches.
+Setup creates `Uchiva_Dev_API_35`, a Pixel 6 with the Android 35 ARM64 system image and laptop keyboard input enabled. It installs SDK Platform 36 and Build Tools 35.0.0 for the app build. Android SDK Manager supplies the available revisions of the emulator, platform tools, and system image. The AVD keeps installed apps and sign-in state across launches. The scripts can also reuse an existing `Ping_Pong_Dev_API_35` AVD.
 
 Every `emulator start` builds the current phone APK before booting and ensures `hw.keyboard=yes` in the AVD configuration so the Mac keyboard remains attached.
 
@@ -236,17 +240,17 @@ The remote migration and deployment targets act on the Cloudflare account and da
 
 Put the watch and computer on the same Wi-Fi network. On the watch, open **Settings → Developer options → Wireless debugging**. If you need to pair, open **Pair new device**, run `adb pair IP:PAIRING_PORT`, and enter the code on the watch. Return to the main **Wireless debugging** screen and use the address shown there with `adb connect IP:CONNECTION_PORT`. [Wear OS wireless debugging guide](https://developer.android.com/training/wearables/get-started/debug-wifi)
 
-Sign in to GitHub CLI with `gh auth login` and find the watch serial with `adb devices`. Replace `WATCH_SERIAL` with that serial. The install updates an existing copy while keeping its app data. [GitHub CLI download guide](https://cli.github.com/manual/gh_release_download)
+Sign in to GitHub CLI with `gh auth login` and find the watch serial with `adb devices`. Replace `WATCH_SERIAL` with that serial. An upgrade from an existing Uchiva build keeps its app data. For the first Uchiva install, install the matching phone APK too. [GitHub CLI download guide](https://cli.github.com/manual/gh_release_download)
 
 ```sh
 download_dir=$(mktemp -d)
-gh release download --repo vitaliihonta/ping-pong --pattern wear-release.apk --dir "$download_dir" &&
+gh release download --repo vitaliihonta/uchiva --pattern wear-release.apk --dir "$download_dir" &&
   adb -s WATCH_SERIAL install -r "$download_dir/wear-release.apk"
 ```
 
 ### Check the Cloudflare Access sign-in label
 
-If the hosted login shows an unexpected application name, check the application matching the Ping Pong hostname and sign-in path in **Zero Trust → Access controls → Applications**. Its name controls the application label. [Cloudflare Access applications](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/update/)
+If the hosted login shows an unexpected application name, check the application matching the Uchiva hostname and sign-in path in **Zero Trust → Access controls → Applications**. Its name controls the application label. [Cloudflare Access applications](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/update/)
 
 If the unexpected label is the organization heading, inspect **Zero Trust → Reusable components → Custom pages → Access login page**. Organization branding applies across the account's Access applications. Verify the resulting login in a fresh private browser window. [Cloudflare Access login page](https://developers.cloudflare.com/cloudflare-one/reusable-components/custom-pages/access-login-page/)
 
@@ -263,8 +267,8 @@ Create an `android-release` GitHub environment restricted to version tags (`v*`)
 | `ANDROID_KEYSTORE_BASE64`    | Base64-encoded Android release keystore                                                                                                                               |
 | `ANDROID_SIGNING_PROPERTIES` | Contents of the Gradle signing properties file without `storeFile`. Include `storePassword` and `keyAlias`, plus `keyPassword` if it differs from the store password. |
 
-Before tagging a release, update `versionName` and increment `versionCode` in both Gradle modules. Use the same keystore and key for every release so existing installs can upgrade and the phone and watch can communicate. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. This starts the [Android release workflow](.github/workflows/android-release.yml), which builds both signed APKs and attaches them with the license to a draft [GitHub Release](https://github.com/vitaliihonta/ping-pong/releases). Review the draft and publish it when ready.
+Before tagging a release, update `versionName` and increment `versionCode` in both Gradle modules. Use the same keystore and key for every release so existing installs can upgrade and the phone and watch can communicate. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. This starts the [Android release workflow](.github/workflows/android-release.yml), which builds both signed APKs and attaches them with the license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases). Review the draft and publish it when ready.
 
 ## License
 
-Ping Pong is available under the [BSD 3-Clause License](LICENSE).
+Uchiva is available under the [BSD 3-Clause License](LICENSE).

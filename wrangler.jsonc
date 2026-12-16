@@ -2,7 +2,7 @@
   "name": "ping-pong",
   "main": "deploy/worker.js",
   "build": {
-    "command": "npm run build:about -w @ping-pong/web",
+    "command": "npm run build:about -w @uchiva/web",
     "watch_dir": ["apps/web/about.html", "apps/web/src"]
   },
   "assets": {
@@ -33,6 +33,12 @@
   },
   "routes": [
     {
+      "pattern": "uchiva.vhonta.dev",
+      "custom_domain": true,
+      "previews_enabled": true,
+      "enabled": true
+    },
+    {
       "pattern": "ping-pong.vhonta.dev",
       "custom_domain": true,
       "previews_enabled": true,
@@ -40,9 +46,9 @@
     }
   ],
   "vars": {
-    "APPLICATION_SESSION_ORIGIN": "https://ping-pong.vhonta.dev",
+    "APPLICATION_SESSION_ORIGIN": "https://uchiva.vhonta.dev",
     "APPLICATION_SESSION_ACCESS_ISSUER": "https://vhonta.cloudflareaccess.com",
-    "VAPID_SUBJECT": "https://ping-pong.vhonta.dev"
+    "VAPID_SUBJECT": "https://uchiva.vhonta.dev"
   },
   "containers": [
     {

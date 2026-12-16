@@ -1,5 +1,5 @@
 {
-  "name": "@ping-pong/backend",
+  "name": "@uchiva/backend",
   "private": true,
   "type": "module",
   "scripts": {

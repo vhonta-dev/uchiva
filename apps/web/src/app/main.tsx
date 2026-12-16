@@ -129,7 +129,7 @@ function ProductApp() {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
         <section className="panel w-full max-w-md space-y-4 text-center">
-          <h1 className="text-xl font-bold">Ping Pong</h1>
+          <h1 className="text-xl font-bold">Uchiva</h1>
           {signOutError && (
             <RequestError error={signOutError} retry={signOut} />
           )}
@@ -150,17 +150,17 @@ function ProductApp() {
     <div
       className={`mx-auto px-4 pb-10 sm:px-8 ${registered ? "max-w-6xl" : "max-w-3xl"}`}
     >
-      <header className="uchiha-header mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-b-xl px-4 py-3">
+      <header className="uchiva-header mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-b-xl px-4 py-3">
         <NavLink
           to="/competitions"
           className="flex items-center gap-2 text-xl font-bold tracking-tight"
         >
           <img
-            src="/ping-pong.png"
+            src="/uchiva.png"
             className="size-8 rounded-lg ring-1 ring-white/40"
             alt=""
           />
-          Ping Pong
+          Uchiva
         </NavLink>
         {registered && <MobileNavigation />}
         {registered && appSessionsEnabled() && (
