@@ -81,7 +81,7 @@ internal fun Competitions(
         enabled = !state.busy,
     ) { Text("Refresh competitions") }
     state.competitions?.let { competitions ->
-        if (competitions.isEmpty()) Text("No competitions yet.")
+        if (competitions.isEmpty()) Text("Create a competition to invite players and start scoring games.")
         competitions.forEach { competition ->
             Card(
                 onClick = { state.openCompetition(competition.id) },

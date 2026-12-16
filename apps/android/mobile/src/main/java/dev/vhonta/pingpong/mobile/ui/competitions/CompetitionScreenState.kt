@@ -30,6 +30,8 @@ import kotlin.random.Random
 
 internal enum class CompetitionDestination { Detail, Scoreboard }
 
+private data class ConfirmedPoint(val game: CompetitionGame, val playerId: String)
+
 internal class CompetitionScreenState(
     private val scope: CoroutineScope,
     private val repository: CompetitionRepository,
@@ -48,6 +50,8 @@ internal class CompetitionScreenState(
         set(value) { savedCompetition.pendingPoints = value }
     val savingPoint get() = savedCompetition.savingPoint
     val savingCorrection get() = savedCompetition.savingCorrection
+    val pendingPoint get() = unconfirmedPoints[competitionGameId]
+    private var confirmedPoint by mutableStateOf<ConfirmedPoint?>(null)
     var refreshingCompetition by mutableStateOf(false)
         private set
     var competitionRefreshProblem by mutableStateOf<String?>(null)
@@ -69,9 +73,13 @@ internal class CompetitionScreenState(
     val competitionGame: CompetitionGame?
         get() = competition?.games?.find { it.id == competitionGameId }
     val canRetryPoint: Boolean
-        get() = competitionGameId in unconfirmedPoints
+        get() = pendingPoint != null
     val pendingCorrection: CorrectionAction?
         get() = savedCompetition.pendingCorrections[competitionGameId]
+
+    fun lastPointPlayer(game: CompetitionGame): String? = confirmedPoint?.takeIf {
+        it.game.id == game.id && it.game.historyVersion == game.historyVersion && it.game.scores == game.scores
+    }?.playerId
 
     fun canCorrect(game: CompetitionGame): Boolean {
         val current = competition ?: return false
@@ -149,6 +157,7 @@ internal class CompetitionScreenState(
 
     fun clear() {
         leaveDetail()
+        confirmedPoint = null
         savedCompetition.clear()
         competitions = null
     }
@@ -392,11 +401,13 @@ internal class CompetitionScreenState(
         fallback = "Could not confirm the point. Retry the same point.",
     ) {
         val current = competition ?: return@run
+        confirmedPoint = null
         savedCompetition.savingPoint = true
         unconfirmedPoints = unconfirmedPoints + (gameId to action)
         try {
             val saved = session.authenticated { repository.awardPoint(it, current.summary.id, gameId, action) }
             refreshAfterWrite(current.summary.id, saved)
+            confirmedPoint = ConfirmedPoint(saved, action.playerId)
             unconfirmedPoints = unconfirmedPoints - gameId
         } catch (error: ApiFailure) {
             if (error.status in 400..499) {

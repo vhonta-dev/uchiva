@@ -3,9 +3,11 @@ import { ApiError } from "@/shared/api/request";
 export function RequestError({
   error,
   retry,
+  retryLabel = "Try again",
 }: {
   error: Error;
   retry?: () => void;
+  retryLabel?: string;
 }) {
   return (
     <div
@@ -20,7 +22,7 @@ export function RequestError({
       ) : (
         retry && (
           <button type="button" className="action" onClick={retry}>
-            Try again
+            {retryLabel}
           </button>
         )
       )}
