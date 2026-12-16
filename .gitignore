@@ -9,6 +9,11 @@ dist-about/
 .npmrc
 *.tsbuildinfo
 
+# Impeccable local consent and hook state
+/.impeccable/config.local.json
+/.impeccable/hook.cache.json
+/.impeccable/hook.pending.json
+
 # macOS
 .DS_Store
 
