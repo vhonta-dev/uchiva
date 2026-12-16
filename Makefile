@@ -25,7 +25,9 @@ help:
 	  'android-wear-lint    Lint the Wear OS app' \
 	  'emulator-setup       Install Android SDK packages and create the AVD' \
 	  'emulator-start       Build the phone APK and start the emulator' \
-	  'emulator-install     Build, install, and launch the phone app'
+	  'emulator-install     Build, install, and launch the phone app' \
+	  '' \
+	  'See README.md for connecting a watch and installing a published Wear OS APK.'
 
 install:
 	npm ci
