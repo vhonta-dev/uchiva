@@ -16,6 +16,20 @@ final class WatchStore {
     private(set) var switchCue = false
     private(set) var lastPointAt: ContinuousClock.Instant?
     private(set) var active = false
+    private(set) var swipeForPoint = UserDefaults.standard.bool(forKey: "swipeForPoint")
+
+    func setPointGesture(swipe: Bool) {
+        swipeForPoint = swipe
+        UserDefaults.standard.set(swipe, forKey: "swipeForPoint")
+    }
+
+    func scoreGesture(swipe: Bool, beganAt: ContinuousClock.Instant) {
+        if snapshot?.twoWatch == true {
+            if swipe == swipeForPoint { point(wearer: true, beganAt: beganAt) }
+        } else {
+            point(wearer: !swipe, beganAt: beganAt)
+        }
+    }
 
     @ObservationIgnored private var syncing = false
     @ObservationIgnored private var reachable = false
@@ -33,13 +47,17 @@ final class WatchStore {
     var canInput: Bool {
         guard active, let snapshot else { return false }
         let displayed = score.map(\.score)
-        return snapshot.canScore && snapshot.result == nil && pendingAction == nil &&
+        let modeVersion = snapshot.modeVersion ?? 0
+        let stalePoint = outbox.points.contains { $0.game == selected && ($0.command.modeVersion ?? 0) != modeVersion }
+        return !stalePoint && (!snapshot.twoWatch || queuedCount == 0) &&
+            snapshot.canScore && snapshot.result == nil && pendingAction == nil &&
             outbox.deferredUndo == nil && outbox.points.count < WatchOutbox.pointLimit &&
             !ScoringRules.hasWinner(displayed, target: snapshot.target)
     }
 
     var canHold: Bool {
-        active && snapshot?.canScore == true && pendingAction == nil && outbox.deferredUndo == nil
+        guard active, let snapshot, snapshot.canScore, pendingAction == nil, outbox.deferredUndo == nil else { return false }
+        return !snapshot.twoWatch || queuedCount > 0 || snapshot.undo?.playerId == outbox.account?.playerId && snapshot.undo != nil
     }
 
     init() {
@@ -110,7 +128,11 @@ final class WatchStore {
               let player = snapshot.players.first(where: { ($0.id == account.playerId) == wearer })
         else { return }
 
-        let command = WatchCommand(action: .point, target: player.id)
+        if snapshot.twoWatch && !wearer { return }
+        let command = WatchCommand(
+            action: .point, target: player.id, version: snapshot.twoWatch ? snapshot.historyVersion : nil,
+            modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }
+        )
         var state = outbox
         guard state.append(.init(game: selected, command: command)), persist(state) else { return }
         lastPointAt = ContinuousClock().now
@@ -138,21 +160,29 @@ final class WatchStore {
                 }
             }
         } else if let target = snapshot.undo, target.label.hasPrefix("Point for ") {
-            enqueue(.init(action: .undo, target: target.targetId, version: snapshot.historyVersion))
+            enqueue(.init(action: .undo, target: target.targetId, version: snapshot.historyVersion,
+                          modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }))
         }
     }
 
     func manage(_ action: WatchCommand.Action) {
         guard let snapshot, active, snapshot.competitionOpen || action == .finish,
-              outbox.points.isEmpty, pendingAction == nil
+              (outbox.points.isEmpty || action == .scoringMode), pendingAction == nil
         else { return }
         switch action {
         case .undo, .redo:
             if let target = action == .undo ? snapshot.undo : snapshot.redo {
-                enqueue(.init(action: action, target: target.targetId, version: snapshot.historyVersion))
+                enqueue(.init(action: action, target: target.targetId, version: snapshot.historyVersion,
+                              modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }))
             }
         case .takeover:
-            if snapshot.canTakeOver { enqueue(.init(action: action)) }
+            if snapshot.canTakeOver {
+                enqueue(.init(action: action, modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }))
+            }
+        case .scoringMode:
+            if snapshot.canChangeScoringMode == true {
+                enqueue(.init(action: action, modeVersion: snapshot.modeVersion ?? 0, mode: snapshot.twoWatch ? .single : .twoWatch))
+            }
         case .rematch:
             if snapshot.canRematch { enqueue(.init(action: action, version: snapshot.historyVersion)) }
         case .finish:
@@ -189,6 +219,7 @@ final class WatchStore {
     private func enqueue(_ command: WatchCommand) {
         guard let selected, pendingAction == nil else { return }
         var state = outbox
+        if command.action == .scoringMode { state.deferredUndo = nil }
         state.management = QueuedWatchAction(game: selected, command: command)
         if persist(state) {
             feedback = nil
@@ -224,6 +255,10 @@ final class WatchStore {
                 guard applyRead(reply, selected: selected, account: account) else { return }
             }
             status = nil
+            if let action = outbox.management, active, action.command.action == .scoringMode {
+                try await deliverManagement(action, account: account)
+                if outbox.management != nil { return }
+            }
             while active, let head = outbox.points.first, outbox.account == account {
                 guard try await deliverPoint(head, account: account), !Task.isCancelled else { return }
             }
@@ -287,6 +322,8 @@ final class WatchStore {
             apply(saved, account: account)
             return true
         case .missing, .rejected:
+            let message = reply.code == "SCORING_MODE_CHANGED"
+                ? "Point not saved. Check the rally with the organizer." : reply.message
             let read = try await link.request(WatchRequest(operation: .snapshot, account: account, game: head.game))
             guard outbox.account == account else { return false }
             if let saved = read.snapshot, saved.matches(head.game, account: account), read.account == account {
@@ -294,10 +331,10 @@ final class WatchStore {
                     apply(saved, account: account)
                     return outbox.points.first?.command.id != head.command.id
                 }
-                rollback(head.game, message: reply.message)
+                rollback(head.game, message: message)
                 apply(saved, account: account)
             } else if read.status == .missing || read.status == .rejected {
-                rollback(head.game, message: reply.message)
+                rollback(head.game, message: message)
                 if selected == head.game { leave() }
             } else {
                 handleAccount(read)
@@ -320,7 +357,7 @@ final class WatchStore {
             }
             guard let snapshot = read.snapshot, read.account == account, snapshot.matches(pending.game, account: account),
                   outbox.account == account else { handleAccount(read); return }
-            completeManagement(pending, message: snapshot.canScore ? "Scoring from this watch" : "Takeover was unconfirmed. Try again.")
+            completeManagement(pending, message: snapshot.organizerId == account.playerId && !snapshot.twoWatch ? "Scoring from this watch" : "Takeover was unconfirmed. Try again.")
             apply(snapshot, account: account)
             return
         }
@@ -336,6 +373,13 @@ final class WatchStore {
         switch reply.status {
         case .saved:
             guard reply.actionId == pending.command.id else { return }
+            if pending.command.action == .scoringMode {
+                guard let saved = reply.snapshot, saved.matches(pending.game, account: account) else { return }
+                let message = saved.scoringMode == .single ? "Check any pending rally with the other player before scoring." : nil
+                completeManagement(pending, message: message)
+                apply(saved, account: account)
+                return
+            }
             completeManagement(pending, message: nil)
             if let saved = reply.snapshot, saved.matches(pending.game, account: account) {
                 apply(saved, account: account)
@@ -378,9 +422,11 @@ final class WatchStore {
         if let waiting = state.deferredUndo, waiting.game == reference,
            !state.points.contains(where: { $0.command.id == waiting.command.id }) {
             state.deferredUndo = nil
-            if saved.undo?.targetId == waiting.command.id, saved.undo?.label.hasPrefix("Point for ") == true {
+            if saved.undo?.targetId == waiting.command.id, saved.undo?.label.hasPrefix("Point for ") == true,
+               (waiting.command.modeVersion ?? 0) == (saved.modeVersion ?? 0), state.management == nil {
                 state.management = QueuedWatchAction(
-                    game: reference, command: .init(action: .undo, target: waiting.command.id, version: saved.historyVersion)
+                    game: reference, command: .init(action: .undo, target: waiting.command.id, version: saved.historyVersion,
+                                                   modeVersion: waiting.command.modeVersion)
                 )
             } else {
                 feedback = "The last rally can no longer be undone."

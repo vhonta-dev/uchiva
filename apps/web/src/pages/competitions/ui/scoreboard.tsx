@@ -7,6 +7,7 @@ import {
   awardPoint,
   type Competition,
   type CompetitionGame,
+  changeScoringMode,
   competitionGameHref,
   competitionHref,
   createRematch,
@@ -14,6 +15,7 @@ import {
   displayName,
   gameResult,
   type PointAction,
+  type ScoringModeAction,
   takeOverScoring,
 } from "@/entities/competition";
 import { Avatar } from "@/entities/player";
@@ -128,7 +130,14 @@ function Scoreboard({
     onError: refresh,
   });
   const takeOver = useMutation({
-    mutationFn: () => takeOverScoring(competition.id, game.id),
+    mutationFn: () =>
+      takeOverScoring(competition.id, game.id, game.modeVersion),
+    onSuccess: refreshSaved,
+    onError: refresh,
+  });
+  const modeChange = useMutation({
+    mutationFn: (action: ScoringModeAction) =>
+      changeScoringMode(competition.id, game.id, action),
     onSuccess: refreshSaved,
     onError: refresh,
   });
@@ -143,6 +152,9 @@ function Scoreboard({
   }, [game.creatorId, playerId]);
 
   const gameOrganizer = playerId === game.creatorId;
+  const twoWatch = game.scoringMode === "two-watch";
+  const participant = game.players.some(({ id }) => id === playerId);
+  const live = competition.status === "open" && game.status === "in_progress";
   const correction = useGameCorrection(competition.id, game, playerId);
   const hasRematch = competition.games.some(
     ({ rematchOfId }) => rematchOfId === game.id,
@@ -155,17 +167,12 @@ function Scoreboard({
       ? game.historyVersion
       : undefined;
   const canCorrect =
-    gameOrganizer && competition.status === "open" && !hasRematch;
+    (gameOrganizer || (twoWatch && participant)) &&
+    competition.status === "open" &&
+    !hasRematch;
   const competitionOrganizer = playerId === competition.organizer?.id;
-  const canScore =
-    gameOrganizer &&
-    competition.status === "open" &&
-    game.status === "in_progress";
-  const canTakeOver =
-    !gameOrganizer &&
-    game.players.some(({ id }) => id === playerId) &&
-    competition.status === "open" &&
-    game.status === "in_progress";
+  const canScore = gameOrganizer && live && !twoWatch;
+  const canTakeOver = !gameOrganizer && participant && live && !twoWatch;
   const canAbandon =
     competitionOrganizer &&
     competition.status === "open" &&
@@ -204,7 +211,8 @@ function Scoreboard({
     abandon.isPending ||
     rematch.isPending ||
     finish.isPending ||
-    takeOver.isPending;
+    takeOver.isPending ||
+    modeChange.isPending;
 
   return (
     <section aria-label="Scoreboard" className="panel space-y-4">
@@ -315,6 +323,7 @@ function Scoreboard({
                       point.mutate({
                         playerId: player.id,
                         actionId: crypto.randomUUID(),
+                        modeVersion: game.modeVersion,
                       });
                     }
                   }}
@@ -329,37 +338,38 @@ function Scoreboard({
           );
         })}
       </div>
-      {gameOrganizer && (game.historyVersion !== undefined || game.history) && (
-        <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-2">
-          {(["undo", "redo"] as const).map((direction) => {
-            const target = canCorrect ? correction.target(direction) : null;
-            const label = direction === "undo" ? "Undo" : "Redo";
-            return (
-              <button
-                type="button"
-                key={direction}
-                className="flex h-16 min-w-0 flex-col items-center justify-center rounded-md border px-2 text-sm leading-5 font-medium hover:bg-secondary disabled:opacity-50"
-                aria-label={target ? `${label}: ${target.label}` : label}
-                title={target?.label}
-                disabled={
-                  !target ||
-                  gameWritePending ||
-                  correctionBusy ||
-                  Boolean(retryAction)
-                }
-                onClick={() => correction.correct(direction)}
-              >
-                {label}
-                <span className="flex h-8 w-full items-center justify-center text-xs leading-4 text-muted-foreground">
-                  <span className="line-clamp-2 wrap-anywhere">
-                    {target?.label}
+      {(gameOrganizer || (twoWatch && participant)) &&
+        (game.historyVersion !== undefined || game.history) && (
+          <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-2">
+            {(["undo", "redo"] as const).map((direction) => {
+              const target = canCorrect ? correction.target(direction) : null;
+              const label = direction === "undo" ? "Undo" : "Redo";
+              return (
+                <button
+                  type="button"
+                  key={direction}
+                  className="flex h-16 min-w-0 flex-col items-center justify-center rounded-md border px-2 text-sm leading-5 font-medium hover:bg-secondary disabled:opacity-50"
+                  aria-label={target ? `${label}: ${target.label}` : label}
+                  title={target?.label}
+                  disabled={
+                    !target ||
+                    gameWritePending ||
+                    correctionBusy ||
+                    Boolean(retryAction)
+                  }
+                  onClick={() => correction.correct(direction)}
+                >
+                  {label}
+                  <span className="flex h-8 w-full items-center justify-center text-xs leading-4 text-muted-foreground">
+                    <span className="line-clamp-2 wrap-anywhere">
+                      {target?.label}
+                    </span>
                   </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       <div role="status" className="wrap-anywhere font-semibold">
         <span className={game.tied ? undefined : "sr-only"}>
           {gameResult(competition, game)}
@@ -425,6 +435,42 @@ function Scoreboard({
         </div>
       )}
       {takeOver.error && <RequestError error={takeOver.error} />}
+      {live &&
+        (gameOrganizer || twoWatch || game.modeVersion !== undefined) && (
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-sm text-muted-foreground" role="status">
+              {twoWatch ? "Each player scores their own points" : "One scorer"}
+            </p>
+            {gameOrganizer && (
+              <button
+                type="button"
+                className="min-h-11 rounded-md border px-3 hover:bg-secondary"
+                disabled={gameWritePending || correction.pending}
+                onClick={() => {
+                  const mode = twoWatch ? "single" : "two-watch";
+                  const modeVersion = game.modeVersion ?? 0;
+                  const previous = modeChange.variables;
+                  modeChange.mutate(
+                    previous?.mode === mode &&
+                      previous.modeVersion === modeVersion &&
+                      modeChange.isError
+                      ? previous
+                      : { mode, modeVersion, actionId: crypto.randomUUID() },
+                  );
+                }}
+              >
+                {twoWatch ? "Switch to one scorer" : "Enable two-watch scoring"}
+              </button>
+            )}
+            {modeChange.data?.scoringMode === "single" &&
+              modeChange.data.modeVersion === game.modeVersion && (
+                <p className="text-sm" role="status">
+                  Check any pending rally with the other player before scoring.
+                </p>
+              )}
+            {modeChange.error && <RequestError error={modeChange.error} />}
+          </div>
+        )}
       {correction.error && <RequestError error={correction.error} />}
       {canCorrect && correction.retry && (
         <button

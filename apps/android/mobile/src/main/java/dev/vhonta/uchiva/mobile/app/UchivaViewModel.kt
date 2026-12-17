@@ -157,6 +157,8 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
             competition.load()
         }
 
+    suspend fun reportWatchReadiness() = app.watchScoreboard.reportReadiness()
+
     fun updateForeground(active: Boolean) {
         competition.updateForeground(active)
         invitations.updateForeground(active)

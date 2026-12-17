@@ -80,7 +80,8 @@ internal class CompetitionState {
         if (current.summary.id != competitionId || !current.summary.isOpen) return
         val known = current.games.find { it.id == saved.id }
         if (known != null && (!saved.covers(known) ||
-            (saved.history == null && known.history != null && saved.historyVersion == known.history.version))) return
+            (saved.history == null && known.history != null && saved.historyVersion == known.history.version &&
+                saved.modeVersion == known.modeVersion))) return
         val games = if (known != null) {
             current.games.map { if (it.id == saved.id) saved else it }
         } else {
@@ -99,6 +100,7 @@ internal class CompetitionState {
 }
 
 private fun CompetitionGame.covers(previous: CompetitionGame): Boolean {
+    if ((modeVersion ?: 0L) < (previous.modeVersion ?: 0L)) return false
     if (historyVersion != null || previous.historyVersion != null) {
         return (historyVersion ?: -1L) >= (previous.historyVersion ?: -1L)
     }

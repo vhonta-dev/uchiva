@@ -191,7 +191,10 @@ internal class PointQueue(
             return true
         }
         dropGame(game)
-        val message = reply.optString("message").ifBlank { "The point could not be saved." }
+        val message = when (reply.optString("code")) {
+            "SCORING_MODE_CHANGED" -> "Point not saved. Check the rally with the organizer."
+            else -> reply.optString("message").ifBlank { "The point could not be saved." }
+        }
         onEvent(PointQueueEvent.RolledBack(game, message, fresh))
         return true
     }

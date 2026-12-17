@@ -13,6 +13,8 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.uchiva.mobile.data.competitions.PointAction
+import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
 import dev.vhonta.uchiva.mobile.data.competitions.FirstServeStrategy
@@ -81,9 +83,46 @@ internal class CompetitionScreenState(
         it.game.id == game.id && it.game.historyVersion == game.historyVersion && it.game.scores == game.scores
     }?.playerId
 
+    private var modeAction: Pair<String, ScoringModeAction>? = null
+    var scoringModeNotice by mutableStateOf<Pair<String, Long>?>(null)
+        private set
+
+    suspend fun watchReadiness(first: String, second: String): Boolean {
+        val current = competition ?: return false
+        return try {
+            session.authenticated { repository.watchReadiness(it, current.summary.id, first, second) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun changeScoringMode(displayed: CompetitionGame) = requests.run {
+        val current = competition ?: return@run
+        val game = competitionGame ?: return@run
+        if (game.id != displayed.id || game.modeVersion != displayed.modeVersion || !current.summary.isOpen ||
+            game.creatorId != session.account?.player?.id || game.status != CompetitionGameStatus.InProgress) return@run
+        val mode = if (game.scoringMode == ScoringMode.Single) ScoringMode.TwoWatch else ScoringMode.Single
+        val version = game.modeVersion ?: 0L
+        val action = modeAction?.takeIf { it.first == game.id && it.second.mode == mode && it.second.modeVersion == version }
+            ?.second ?: ScoringModeAction(mode, version, UUID.randomUUID().toString())
+        modeAction = game.id to action
+        try {
+            val saved = session.authenticated { repository.changeScoringMode(it, current.summary.id, game.id, action) }
+            modeAction = null
+            scoringModeNotice = saved.modeVersion?.takeIf { saved.scoringMode == ScoringMode.Single }?.let { game.id to it }
+            refreshAfterWrite(current.summary.id, saved)
+        } finally {
+            requestCompetitionRefresh()
+        }
+    }
+
     fun canCorrect(game: CompetitionGame): Boolean {
         val current = competition ?: return false
-        return game.creatorId == session.account?.player?.id && current.summary.isOpen &&
+        val viewerId = session.account?.player?.id ?: return false
+        return (game.creatorId == viewerId || (game.scoringMode == ScoringMode.TwoWatch &&
+            game.scores.any { it.playerId == viewerId })) && current.summary.isOpen &&
             current.games.none { it.rematchOfId == game.id }
     }
 
@@ -91,7 +130,7 @@ internal class CompetitionScreenState(
     fun canTakeOver(game: CompetitionGame): Boolean {
         val viewerId = session.account?.player?.id ?: return false
         return competition?.summary?.isOpen == true && game.status == CompetitionGameStatus.InProgress &&
-            game.creatorId != viewerId && game.scores.any { it.playerId == viewerId }
+            game.scoringMode == ScoringMode.Single && game.creatorId != viewerId && game.scores.any { it.playerId == viewerId }
     }
 
     fun takeOverScoring(displayed: CompetitionGame) = requests.run {
@@ -99,7 +138,7 @@ internal class CompetitionScreenState(
         val game = competitionGame ?: return@run
         if (game.id != displayed.id || !canTakeOver(game)) return@run
         try {
-            val saved = session.authenticated { repository.takeOverScoring(it, current.summary.id, game.id) }
+            val saved = session.authenticated { repository.takeOverScoring(it, current.summary.id, game.id, game.modeVersion) }
             refreshAfterWrite(current.summary.id, saved)
         } catch (error: ApiFailure) {
             if (error.status == 403 || error.status == 409) requestCompetitionRefresh()
@@ -388,7 +427,9 @@ internal class CompetitionScreenState(
     fun awardCompetitionPoint(playerId: String) {
         val gameId = competitionGameId ?: return
         if (gameId in unconfirmedPoints) return
-        sendCompetitionPoint(gameId, PointAction(playerId, UUID.randomUUID().toString()))
+        val game = competitionGame ?: return
+        if (game.scoringMode != ScoringMode.Single) return
+        sendCompetitionPoint(gameId, PointAction(playerId, UUID.randomUUID().toString(), game.modeVersion))
     }
 
     fun retryCompetitionPoint() {
@@ -424,9 +465,9 @@ internal class CompetitionScreenState(
         val game = competitionGame ?: return
         val history = displayed.history ?: return
         val target = correctionTarget(displayed, direction) ?: return
-        if (game.id != displayed.id || game.history?.version != history.version ||
+        if (game.id != displayed.id || game.history?.version != history.version || game.modeVersion != displayed.modeVersion ||
             pendingCorrection != null || canRetryPoint) return
-        sendCorrection(game.id, CorrectionAction(direction, UUID.randomUUID().toString(), history.version, target))
+        sendCorrection(game.id, CorrectionAction(direction, UUID.randomUUID().toString(), history.version, target, game.modeVersion))
     }
 
     fun retryCompetitionCorrection() {

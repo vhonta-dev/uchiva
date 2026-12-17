@@ -69,6 +69,10 @@ struct CompetitionGame: Decodable, Identifiable {
     let dismissalRevision: Int?
     let firstServerId: String?
     let switchHands: Bool?
+    let scoringMode: ScoringMode?
+    let modeVersion: Int?
+
+    var twoWatch: Bool { scoringMode == .twoWatch }
     let players: [Score]
 
     var nextServer: String? {
@@ -103,6 +107,7 @@ struct RallyHistory: Decodable {
 struct GameCommand: Equatable {
     enum Action: String {
         case points, undo, redo, scorer, abandon, rematch, dismiss
+        case scoringMode = "scoring-mode"
 
         var label: String {
             switch self {
@@ -113,6 +118,7 @@ struct GameCommand: Equatable {
             case .abandon: "Abandon game"
             case .rematch: "Rematch"
             case .dismiss: "Finish"
+            case .scoringMode: "Change scoring mode"
             }
         }
     }
@@ -123,6 +129,8 @@ struct GameCommand: Equatable {
         var targetId: String?
         var expectedSequence: Int?
         var expectedHistoryVersion: Int?
+        var modeVersion: Int?
+        var mode: ScoringMode?
     }
 
     let game: GameReference

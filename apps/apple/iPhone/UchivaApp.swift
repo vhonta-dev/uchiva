@@ -44,6 +44,13 @@ private struct PhoneShell: View {
         .onChange(of: session.scope) { _, _ in bridge.accountChanged() }
         .onChange(of: session.hasRestored) { _, _ in bridge.publish(nil, revision: nil) }
         .preferredColorScheme(.light)
+        .task(id: [String(describing: scenePhase), session.scope?.uuidString ?? ""]) {
+            guard scenePhase == .active, session.player != nil else { return }
+            while !Task.isCancelled {
+                await bridge.reportWatchReadiness()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .task(id: scenePhase) {
             if scenePhase == .active { await session.restore() }
         }

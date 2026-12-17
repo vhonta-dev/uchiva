@@ -1,5 +1,6 @@
 package dev.vhonta.uchiva.wear.ui
 
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 
@@ -15,7 +16,10 @@ internal interface ScoreboardCues {
 
 /** The confirmed snapshot with the queued points of the same game applied in order. */
 internal fun WatchSnapshot.withQueued(points: List<WatchCommand>): WatchSnapshot {
-    val queued = points.filter { it.game == game }
+    val queued = points.filter {
+        it.game == game && (it.modeVersion ?: 0L) == (modeVersion ?: 0L) &&
+            (scoringMode != ScoringMode.TwoWatch || it.expectedSequence == historyVersion)
+    }
     if (queued.isEmpty()) return this
     return copy(players = players.map { player -> player.copy(score = player.score + queued.count { it.targetId == player.id }) })
 }

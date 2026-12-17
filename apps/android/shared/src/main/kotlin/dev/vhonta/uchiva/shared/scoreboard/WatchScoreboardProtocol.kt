@@ -8,6 +8,8 @@ internal object WatchScoreboardProtocol {
     const val capability = "ping_pong_scoreboard_phone_v1"
     const val path = "/ping-pong/scoreboard/v1"
     const val changed = "$path/changed"
+    const val twoWatchCapability = "uchiva_two_watch_scoring"
+    const val scoringVersion = 2
 }
 
 internal data class WatchGame(
@@ -25,7 +27,16 @@ internal data class WatchGame(
 }
 
 // Point and TakeOver carry no history sequence. TakeOver targets the selected game.
-internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver, Rematch }
+internal enum class ScoringMode(val wireValue: String, val label: String) {
+    Single("single", "One scorer"),
+    TwoWatch("two-watch", "Each player scores their own points");
+
+    companion object {
+        fun read(value: String) = entries.first { it.wireValue == value }
+    }
+}
+
+internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver, Rematch, ScoringMode }
 
 internal data class WatchCommand(
     val game: WatchGame,
@@ -33,21 +44,27 @@ internal data class WatchCommand(
     val kind: WatchCommandKind,
     val targetId: String,
     val expectedSequence: Long? = null,
+    val modeVersion: Long? = null,
+    val scoringMode: ScoringMode? = null,
 ) {
     fun json() = JSONObject().put("game", game.json()).put("actionId", actionId)
         .put("kind", kind.name).put("targetId", targetId).put("expectedSequence", expectedSequence)
+        .put("modeVersion", modeVersion).put("scoringMode", scoringMode?.wireValue)
 
     companion object {
         fun read(data: JSONObject): WatchCommand {
             val kind = WatchCommandKind.valueOf(data.getString("kind"))
             val sequence = when (kind) {
-                WatchCommandKind.Point, WatchCommandKind.TakeOver -> null
+                WatchCommandKind.Point -> if (data.isNull("expectedSequence")) null else data.getLong("expectedSequence")
+                WatchCommandKind.TakeOver, WatchCommandKind.ScoringMode -> null
                 else -> data.getLong("expectedSequence")
             }
             require(sequence == null || sequence in 0..9_007_199_254_740_991L)
             return WatchCommand(
                 WatchGame.read(data.getJSONObject("game")), data.uuid("actionId"), kind,
                 data.uuid("targetId"), sequence,
+                if (data.isNull("modeVersion")) null else data.getLong("modeVersion").also { require(it in 0..9_007_199_254_740_991L) },
+                if (kind == WatchCommandKind.ScoringMode) ScoringMode.read(data.getString("scoringMode")) else null,
             )
         }
     }
@@ -61,11 +78,11 @@ internal data class WatchPlayer(val id: String, val name: String, val score: Lon
     }
 }
 
-internal data class WatchCorrection(val targetId: String, val label: String) {
-    fun json() = JSONObject().put("targetId", targetId).put("label", label)
+internal data class WatchCorrection(val targetId: String, val label: String, val playerId: String? = null) {
+    fun json() = JSONObject().put("targetId", targetId).put("label", label).put("playerId", playerId)
 
     companion object {
-        fun read(data: JSONObject) = WatchCorrection(data.uuid("targetId"), data.getString("label"))
+        fun read(data: JSONObject) = WatchCorrection(data.uuid("targetId"), data.getString("label"), if (data.isNull("playerId")) null else data.uuid("playerId"))
     }
 }
 
@@ -101,6 +118,9 @@ internal data class WatchSnapshot(
     val canRematch: Boolean = false,
     val rematch: WatchRematch? = null,
     val firstServerId: String? = null,
+    val scoringMode: ScoringMode = ScoringMode.Single,
+    val modeVersion: Long? = null,
+    val canChangeScoringMode: Boolean = false,
 ) {
     fun json() = JSONObject().put("game", game.json()).put("revision", revision)
         .put("players", JSONArray(players.map { it.json() })).put("result", result)
@@ -111,6 +131,7 @@ internal data class WatchSnapshot(
         .put("target", target).put("recentActionIds", JSONArray(recentActionIds))
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
         .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
+        .put("scoringMode", scoringMode.wireValue).put("modeVersion", modeVersion).put("canChangeScoringMode", canChangeScoringMode)
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
@@ -139,6 +160,9 @@ internal data class WatchSnapshot(
                 data.optBoolean("canRematch"),
                 data.optJSONObject("rematch")?.let(WatchRematch::read),
                 if (data.isNull("firstServerId")) null else data.uuid("firstServerId"),
+                ScoringMode.read(data.optString("scoringMode", "single")),
+                if (data.isNull("modeVersion")) null else data.getLong("modeVersion"),
+                data.optBoolean("canChangeScoringMode"),
             )
         }
     }

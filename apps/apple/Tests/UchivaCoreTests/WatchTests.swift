@@ -13,8 +13,11 @@ private func point(_ id: String, player: String = "maya") -> QueuedWatchAction {
     QueuedWatchAction(game: game, command: .init(action: .point, target: player, id: id))
 }
 
-private func snapshot(_ first: Int, _ second: Int, confirmed: [String] = []) throws -> WatchSnapshot {
-    let json: [String: Any] = [
+private func snapshot(
+    _ first: Int, _ second: Int, confirmed: [String] = [], version: Int = 8,
+    mode: ScoringMode? = nil, modeVersion: Int? = nil
+) throws -> WatchSnapshot {
+    var json: [String: Any] = [
         "game": ["accountId": account.playerId, "competitionId": game.competitionId, "gameId": game.gameId],
         "revision": 7,
         "competitionOpen": true,
@@ -24,12 +27,43 @@ private func snapshot(_ first: Int, _ second: Int, confirmed: [String] = []) thr
         "canScore": true,
         "canTakeOver": false,
         "recentActionIds": confirmed,
-        "historyVersion": 8,
+        "historyVersion": version,
         "canFinish": false,
         "canRematch": false,
         "firstServerId": "eli",
     ]
+    json["scoringMode"] = mode?.rawValue
+    json["modeVersion"] = modeVersion
     return try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+}
+
+@Test func twoWatchKeepsOneClaimAndProjectsItOnlyAgainstItsOriginalScore() throws {
+    var queue = WatchOutbox(account: account, selected: game)
+    let first = QueuedWatchAction(game: game, command: .init(
+        action: .point, target: ids[1], version: 8, id: ids[0], modeVersion: 1
+    ))
+    let second = QueuedWatchAction(game: game, command: .init(
+        action: .point, target: ids[1], version: 8, id: ids[2], modeVersion: 1
+    ))
+    #expect(first.command.valid)
+    let appendedFirst = queue.append(first)
+    let appendedSecond = queue.append(second)
+    #expect(appendedFirst)
+    #expect(!appendedSecond)
+    let restored = try JSONDecoder().decode(WatchOutbox.self, from: JSONEncoder().encode(queue))
+    #expect(restored.points == [first])
+
+    var projected = WatchOutbox(account: account, selected: game)
+    let own = QueuedWatchAction(game: game, command: .init(
+        action: .point, target: "maya", version: 8, id: ids[0], modeVersion: 1
+    ))
+    let appendedOwn = projected.append(own)
+    #expect(appendedOwn)
+    #expect(try projected.projected(snapshot(4, 3, mode: .twoWatch, modeVersion: 1)).map(\.score) == [5, 3])
+    #expect(try projected.projected(snapshot(4, 4, version: 9, mode: .twoWatch, modeVersion: 1)).map(\.score) == [4, 4])
+    #expect(try projected.projected(snapshot(4, 3, mode: .single, modeVersion: 2)).map(\.score) == [4, 3])
+    let canceled = projected.removeUnsent(own)
+    #expect(canceled)
 }
 
 @Test func queuePreservesOrderAndActionIdentityAcrossRestart() throws {

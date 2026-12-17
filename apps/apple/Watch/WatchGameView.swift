@@ -93,7 +93,9 @@ struct WatchGameView: View {
             .accessibilityActions {
                 if store.canInput {
                     Button("Point for me") { store.point(wearer: true, beganAt: ContinuousClock().now) }
-                    Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                    if !snapshot.twoWatch {
+                        Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                    }
                 }
                 if store.canHold { Button("Undo last rally", action: store.hold) }
                 Button("Game actions", action: showManagement)
@@ -165,15 +167,39 @@ struct WatchGameView: View {
                     Button("Check saved score", action: store.kick)
                 }
                 if snapshot.competitionOpen {
+                    if snapshot.canChangeScoringMode == true || (snapshot.modeVersion ?? 0) > 0 {
+                        Text((snapshot.scoringMode ?? .single).title).font(.caption)
+                    }
+                    if snapshot.twoWatch {
+                        Picker("Scoring gesture", selection: Binding(
+                            get: { store.swipeForPoint }, set: { store.setPointGesture(swipe: $0); touchedActionPage = UUID() }
+                        )) {
+                            Text("Tap").tag(false)
+                            Text("Swipe").tag(true)
+                        }
+                    }
+                    if snapshot.canChangeScoringMode == true {
+                        Button(snapshot.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") { manage(.scoringMode) }
+                            .disabled(store.pendingAction != nil)
+                    }
+                    if store.pendingAction == .scoringMode { Text("Checking scoring mode…").font(.caption2) }
                     if snapshot.canTakeOver {
                         Button("Score from this watch") { manage(.takeover) }
                             .disabled(store.pendingAction != nil || store.queuedCount > 0)
                     }
-                    if snapshot.organizerId == store.outbox.account?.playerId {
-                        Button("Undo") { manage(.undo) }
-                            .disabled(snapshot.undo == nil || store.pendingAction != nil || store.queuedCount > 0)
-                        Button("Redo") { manage(.redo) }
-                            .disabled(snapshot.redo == nil || store.pendingAction != nil || store.queuedCount > 0)
+                    if snapshot.twoWatch && store.queuedCount > 0 && store.canHold {
+                        Button("Undo waiting point", action: store.hold)
+                    } else if let undo = snapshot.undo {
+                        Button { manage(.undo) } label: {
+                            VStack(alignment: .leading) { Text("Undo"); Text(undo.label).font(.caption2) }
+                        }
+                        .disabled(store.pendingAction != nil || store.queuedCount > 0)
+                    }
+                    if let redo = snapshot.redo {
+                        Button { manage(.redo) } label: {
+                            VStack(alignment: .leading) { Text("Redo"); Text(redo.label).font(.caption2) }
+                        }
+                        .disabled(store.pendingAction != nil || store.queuedCount > 0)
                     }
                 }
                 if snapshot.canFinish {
@@ -220,8 +246,8 @@ struct WatchGameView: View {
                 defer { resetGesture() }
                 guard interactive, !canceled, let start else { return }
                 switch WatchGesture.classify(samples, width: width, contacts: contacts.count, released: released) {
-                case .wearerPoint: store.point(wearer: true, beganAt: start)
-                case .opponentPoint: store.point(wearer: false, beganAt: start)
+                case .wearerPoint: store.scoreGesture(swipe: false, beganAt: start)
+                case .opponentPoint: store.scoreGesture(swipe: true, beganAt: start)
                 case .hold: store.hold()
                 case .management: showManagement()
                 case nil: break

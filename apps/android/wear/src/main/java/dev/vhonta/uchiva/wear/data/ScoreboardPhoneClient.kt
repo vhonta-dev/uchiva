@@ -34,7 +34,7 @@ internal class ScoreboardPhoneClient(context: Context) : ScoreboardPhone {
     override suspend fun request(phoneId: String, action: String, body: JSONObject): JSONObject =
         withTimeout(12_000L) {
             val reply = messages.sendRequest(
-                phoneId, "${WatchScoreboardProtocol.path}/$action", body.toString().encodeToByteArray(),
+                phoneId, "${WatchScoreboardProtocol.path}/$action", body.put("version", WatchScoreboardProtocol.scoringVersion).toString().encodeToByteArray(),
             ).awaitWearable()
             JSONObject(reply.decodeToString())
         }

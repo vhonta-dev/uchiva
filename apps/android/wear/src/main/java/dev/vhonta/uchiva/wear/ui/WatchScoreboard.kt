@@ -43,6 +43,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +70,7 @@ import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.VerticalPageIndicator
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
@@ -336,8 +339,8 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
         pagerMoved = { pagerState.isScrollInProgress || pagerState.currentPage != 0 },
     ) { outcome ->
         when (outcome) {
-            GestureOutcome.Tap -> state.record(ScoringSide.Wearer)
-            GestureOutcome.Swipe -> state.record(ScoringSide.Opponent)
+            GestureOutcome.Tap -> state.scoreGesture(swipe = false)
+            GestureOutcome.Swipe -> state.scoreGesture(swipe = true)
             GestureOutcome.Hold -> state.undoLatest(hold = true)
             GestureOutcome.Ignored -> Unit
         }
@@ -347,7 +350,12 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
         Box(
             Modifier.fillMaxSize().scoreFace(ambient)
                 .scoreboardCues(state.switchHandsVisible && !ambient)
-                .then(scoring),
+                .then(scoring)
+                .semantics {
+                    if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
+                        customActions = listOf(CustomAccessibilityAction("Score my point") { state.record(ScoringSide.Wearer) })
+                    }
+                },
         ) {
             val wideScore = players.any { it.score >= 100 }
             Column(
@@ -368,6 +376,10 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
             }
             if (state.waitingForUndo && !ambient) {
                 StatusText("Checking last point…", Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
+            } else if (snapshot.scoringMode == ScoringMode.TwoWatch && !ambient) {
+                state.feedback?.let {
+                    StatusText(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 15.dp).fillMaxWidth(0.7f))
+                }
             }
             if (state.queuedPoints > 0 && !ambient) {
                 val count = state.queuedPoints
@@ -385,7 +397,8 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
 }
 
 private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> {
-    val scorer = organizerId ?: players.firstOrNull { (it.id == game.accountId) == organizer }?.id
+    val scorer = if (scoringMode == ScoringMode.TwoWatch) game.accountId
+        else organizerId ?: players.firstOrNull { (it.id == game.accountId) == organizer }?.id
     return players.sortedBy { it.id != scorer }
 }
 
@@ -451,6 +464,20 @@ private fun ManagementPage(
             item { StatusText("${snapshot.organizerName ?: "Your opponent"} is scoring") }
             item { ScoreButton("Take over scoring", enabled = true) { state.takeOver(snapshot) } }
         }
+        if (snapshot != null && (snapshot.canChangeScoringMode || (snapshot.modeVersion ?: 0) > 0)) {
+            item { StatusText(snapshot.scoringMode.label) }
+        }
+        if (snapshot?.scoringMode == ScoringMode.TwoWatch) {
+            item { ScoreButton("Tap to score", enabled = state.swipeForPoint, detail = if (!state.swipeForPoint) "Selected" else null) { state.setPointGesture(false) } }
+            item { ScoreButton("Swipe to score", enabled = !state.swipeForPoint, detail = if (state.swipeForPoint) "Selected" else null) { state.setPointGesture(true) } }
+        }
+        if (snapshot != null && state.canChangeScoringMode) {
+            item { ScoreButton(
+                if (snapshot.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer" else "Enable two-watch scoring",
+                enabled = true,
+            ) { state.changeScoringMode(snapshot) } }
+        }
+        if (state.modeChangePending) item { StatusText("Checking scoring mode…") }
         state.queueStatus?.let { status -> item { StatusText(status) } }
         if (snapshot != null) {
             if (state.pendingGame == game) {

@@ -52,12 +52,12 @@ In two-watch mode, persist one pending claim per watch and game before displayin
 
 ### Affected workspaces
 
-| Surface | Implementation boundary |
-| --- | --- |
-| NestJS and D1 | Extend the competition controllers, service, and DAOs in `apps/backend`. Manage readiness through existing application-session identity. Add schema in `deploy/migrations` and integration coverage in `deploy/database.test.js`. |
-| Web | Extend game setup, scoreboard controls, and saved snapshot reconciliation in `apps/web`. Use the existing competition query and live-update flow. |
-| Android | Extend setup, scoring, readiness reporting, and the Wear OS bridge in `apps/android/mobile`. Update contracts in `apps/android/shared` and gesture selection, correction, and queue reconciliation in `apps/android/wear`. |
-| Apple | Extend setup, scoring, readiness reporting, and the pairing bridge in `apps/apple/iPhone`. Update the shared Swift protocol and point queue under `apps/apple/Sources/UchivaCore`, and the scoring face and controls under `apps/apple/Watch`. |
+| Surface       | Implementation boundary                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NestJS and D1 | Extend the competition controllers, service, and DAOs in `apps/backend`. Manage readiness through existing application-session identity. Add schema in `deploy/migrations` and integration coverage in `deploy/database.test.js`.              |
+| Web           | Extend game setup, scoreboard controls, and saved snapshot reconciliation in `apps/web`. Use the existing competition query and live-update flow.                                                                                              |
+| Android       | Extend setup, scoring, readiness reporting, and the Wear OS bridge in `apps/android/mobile`. Update contracts in `apps/android/shared` and gesture selection, correction, and queue reconciliation in `apps/android/wear`.                     |
+| Apple         | Extend setup, scoring, readiness reporting, and the pairing bridge in `apps/apple/iPhone`. Update the shared Swift protocol and point queue under `apps/apple/Sources/UchivaCore`, and the scoring face and controls under `apps/apple/Watch`. |
 
 ## Risks / Trade-offs
 

@@ -41,6 +41,14 @@ public struct WatchOffers: Codable, Sendable {
     }
 }
 
+public enum ScoringMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case single
+    case twoWatch = "two-watch"
+
+    public var id: String { rawValue }
+    public var title: String { self == .single ? "One scorer" : "Each player scores their own points" }
+}
+
 public struct WatchSnapshot: Codable, Sendable {
     public struct Identity: Codable, Equatable, Sendable {
         public let accountId: String
@@ -65,6 +73,7 @@ public struct WatchSnapshot: Codable, Sendable {
     public struct Correction: Codable, Sendable {
         public let targetId: String
         public let label: String
+        public let playerId: String?
     }
 
     public struct Successor: Codable, Sendable {
@@ -95,6 +104,11 @@ public struct WatchSnapshot: Codable, Sendable {
     public let canRematch: Bool
     public let rematch: Successor?
     public let firstServerId: String?
+    public let scoringMode: ScoringMode?
+    public let modeVersion: Int?
+    public let canChangeScoringMode: Bool?
+
+    public var twoWatch: Bool { scoringMode == .twoWatch }
 
     public func matches(_ reference: GameReference, account: WatchAccount) -> Bool {
         game.reference == reference && game.accountId == account.playerId && revision >= 0 &&
@@ -104,7 +118,7 @@ public struct WatchSnapshot: Codable, Sendable {
 
 public struct WatchCommand: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case point, undo, redo, takeover, finish, rematch
+        case point, undo, redo, takeover, finish, rematch, scoringMode
     }
 
     public let id: String
@@ -112,22 +126,31 @@ public struct WatchCommand: Codable, Equatable, Sendable {
     public let target: String?
     public let version: Int?
 
-    public init(action: Action, target: String? = nil, version: Int? = nil, id: String = UUID().uuidString.lowercased()) {
+    public let modeVersion: Int?
+    public let mode: ScoringMode?
+
+    public init(
+        action: Action, target: String? = nil, version: Int? = nil, id: String = UUID().uuidString.lowercased(),
+        modeVersion: Int? = nil, mode: ScoringMode? = nil
+    ) {
         self.id = id
         self.action = action
         self.target = target
         self.version = version
+        self.modeVersion = modeVersion
+        self.mode = mode
     }
 
     public var valid: Bool {
-        guard UUID(uuidString: id) != nil else { return false }
+        guard UUID(uuidString: id) != nil, modeVersion.map({ $0 >= 0 }) ?? true else { return false }
         let hasTarget = target.flatMap(UUID.init(uuidString:)) != nil
         let hasVersion = version.map { $0 >= 0 } ?? false
         switch action {
-        case .point: return hasTarget && version == nil
+        case .point: return hasTarget && (version == nil || hasVersion)
         case .undo, .redo: return hasTarget && hasVersion
         case .takeover: return target == nil && version == nil
         case .finish, .rematch: return target == nil && hasVersion
+        case .scoringMode: return target == nil && version == nil && modeVersion != nil && mode != nil
         }
     }
 }
@@ -136,6 +159,9 @@ public struct WatchRequest: Codable, Sendable {
     public enum Operation: String, Codable, Sendable { case offers, snapshot, command, openOnPhone }
 
     public static let currentVersion = 1
+    public static let scoringProtocolVersion = 2
+    public static let readinessContextKey = "uchiva-two-watch-scoring"
+    public let scoringProtocol: Int?
     public let version: Int
     public let operation: Operation
     public let account: WatchAccount?
@@ -148,6 +174,7 @@ public struct WatchRequest: Codable, Sendable {
         command: WatchCommand? = nil, invitationId: String? = nil
     ) {
         version = Self.currentVersion
+        scoringProtocol = Self.scoringProtocolVersion
         self.operation = operation
         self.account = account
         self.game = game
@@ -169,12 +196,14 @@ public struct WatchReply: Codable, Sendable {
     public var successor: WatchSnapshot.Successor?
     public var actionId: String?
     public var message: String?
+    public var code: String?
 
-    public init(status: Status, account: WatchAccount? = nil, message: String? = nil) {
+    public init(status: Status, account: WatchAccount? = nil, message: String? = nil, code: String? = nil) {
         version = WatchRequest.currentVersion
         self.status = status
         self.account = account
         self.message = message
+        self.code = code
     }
 }
 

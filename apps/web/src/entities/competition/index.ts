@@ -1,6 +1,7 @@
 export {
   abandonGame,
   awardPoint,
+  changeScoringMode,
   competitionGameHref,
   competitionHref,
   correctGame,
@@ -19,6 +20,7 @@ export {
 } from "./api/competition.queries";
 export { dismissGame } from "./api/game-dismissal.client";
 export { gameHistoryQuery } from "./api/game-history.queries";
+export { watchReadinessQuery } from "./api/watch-readiness.queries";
 export {
   type Competition,
   type CompetitionGame,
@@ -30,6 +32,8 @@ export {
   firstServeOptions,
   gameResult,
   type PointAction,
+  type ScoringMode,
+  type ScoringModeAction,
 } from "./model/competition";
 export {
   applyCompetitionWrite,

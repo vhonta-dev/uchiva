@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -11,7 +11,9 @@ import {
   displayName,
   endCompetition,
   gameResult,
+  type ScoringMode,
   scheduleCompetitionRefresh,
+  watchReadinessQuery,
 } from "@/entities/competition";
 import { Avatar } from "@/entities/player";
 import { RequestError } from "@/shared/ui/request-state";
@@ -35,6 +37,13 @@ function AddGameForm({
   const fixedPair = competition.roster.length === 2 && firstPlayer && other;
   const firstPlayerId = firstPlayer?.id ?? "";
   const secondPlayerId = fixedPair ? other.id : (secondPlayer?.id ?? "");
+  const [pickedMode, setMode] = useState<ScoringMode>();
+  const readiness = useQuery(
+    watchReadinessQuery(competition.id, firstPlayerId, secondPlayerId),
+  );
+  const scoringMode =
+    pickedMode ??
+    (readiness.data?.bothReady && !readiness.isError ? "two-watch" : "single");
   const [target, setTarget] = useState<11 | 21>(11);
   const client = useQueryClient();
   const refresh = (saved: Competition | CompetitionGame) =>
@@ -45,6 +54,7 @@ function AddGameForm({
         firstPlayerId,
         secondPlayerId,
         target,
+        scoringMode,
       }),
     onSuccess: refresh,
     onError: () => scheduleCompetitionRefresh(client, competition.id, playerId),
@@ -110,6 +120,19 @@ function AddGameForm({
           </select>
         </label>
       </fieldset>
+      <label className="field">
+        Scoring
+        <select
+          value={scoringMode}
+          disabled={add.isPending}
+          onChange={(event) =>
+            setMode(event.target.value === "two-watch" ? "two-watch" : "single")
+          }
+        >
+          <option value="single">One scorer</option>
+          <option value="two-watch">Each player scores their own points</option>
+        </select>
+      </label>
       {add.error && <RequestError error={add.error} />}
       <button
         type="submit"

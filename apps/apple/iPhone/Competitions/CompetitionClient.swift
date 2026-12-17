@@ -25,11 +25,33 @@ struct CompetitionClient {
         return try await session.authorized { try await session.api.post("/api/competitions", body: input, token: $0) }
     }
 
-    func start(_ competitionId: String, first: String, second: String, target: Int) async throws -> CompetitionGame {
-        struct Input: Encodable { let firstPlayerId: String; let secondPlayerId: String; let target: Int }
-        let input = Input(firstPlayerId: first, secondPlayerId: second, target: target)
+    func start(_ competitionId: String, first: String, second: String, target: Int, scoringMode: ScoringMode) async throws -> CompetitionGame {
+        struct Input: Encodable {
+            let firstPlayerId: String
+            let secondPlayerId: String
+            let target: Int
+            let scoringMode: ScoringMode
+        }
+        let input = Input(firstPlayerId: first, secondPlayerId: second, target: target, scoringMode: scoringMode)
         return try await session.authorized {
             try await session.api.post("/api/competitions/\(competitionId)/games", body: input, token: $0)
+        }
+    }
+
+    func watchReadiness(_ competitionId: String, first: String, second: String) async throws -> Bool {
+        struct Readiness: Decodable { let bothReady: Bool }
+        let result: Readiness = try await session.authorized {
+            try await session.api.get("/api/competitions/\(competitionId)/watch-readiness", token: $0, query: [
+                URLQueryItem(name: "firstPlayerId", value: first), URLQueryItem(name: "secondPlayerId", value: second),
+            ])
+        }
+        return result.bothReady
+    }
+
+    func reportWatchReadiness(_ ready: Bool) async throws {
+        struct Report: Codable { let ready: Bool }
+        let _: Report = try await session.authorized {
+            try await session.api.post("/api/competitions/watch-readiness", body: Report(ready: ready), token: $0)
         }
     }
 
