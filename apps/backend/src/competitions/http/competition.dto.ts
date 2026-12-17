@@ -2,6 +2,7 @@ import { Transform } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -16,6 +17,7 @@ import {
   type FirstServeStrategy,
   firstServeStrategies,
 } from "../game-rules.ts";
+import { type ScoringMode, scoringModes } from "../scoring-mode.ts";
 
 export class NewCompetition {
   @IsOptional()
@@ -33,26 +35,64 @@ export class NewCompetition {
   playerIds!: string[];
 }
 
-export class NewCompetitionGame {
+export class GamePair {
   @IsUUID("4")
   firstPlayerId!: string;
 
   @IsUUID("4")
   secondPlayerId!: string;
-
-  @IsIn([11, 21])
-  target!: number;
 }
 
-export class AwardPoint {
+export class NewCompetitionGame extends GamePair {
+  @IsIn([11, 21])
+  target!: number;
+
+  @IsOptional()
+  @IsIn(scoringModes)
+  scoringMode?: ScoringMode;
+}
+
+export class WatchReadiness {
+  @IsBoolean()
+  ready!: boolean;
+}
+
+export class ScoringVersion {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  modeVersion?: number;
+}
+
+export class UpdateScoringMode {
+  @IsUUID("4")
+  actionId!: string;
+
+  @IsIn(scoringModes)
+  mode!: ScoringMode;
+
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  modeVersion!: number;
+}
+
+export class AwardPoint extends ScoringVersion {
   @IsUUID("4")
   playerId!: string;
 
   @IsUUID("4")
   actionId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedSequence?: number;
 }
 
-export class CorrectGame {
+export class CorrectGame extends ScoringVersion {
   @IsUUID("4")
   actionId!: string;
 

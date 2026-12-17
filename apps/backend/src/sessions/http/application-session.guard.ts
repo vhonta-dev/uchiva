@@ -9,6 +9,10 @@ import { identityHeader } from "../../identity.ts";
 import { ApplicationSessionsService } from "../application-sessions.service.ts";
 
 export const applicationSessionHeader = "x-ping-pong-require-app-session";
+export const applicationSessionId = Symbol("applicationSessionId");
+export type ApplicationSessionRequest = IncomingMessage & {
+  [applicationSessionId]?: string;
+};
 export function bearerToken(authorization: string | undefined) {
   return authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
 }
@@ -21,13 +25,16 @@ export class ApplicationSessionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext) {
-    const request = context.switchToHttp().getRequest<IncomingMessage>();
+    const request = context
+      .switchToHttp()
+      .getRequest<ApplicationSessionRequest>();
     if (request.headers[applicationSessionHeader] !== "1") return true;
     delete request.headers[identityHeader];
     const session = await this.sessions.authorize(
       bearerToken(request.headers.authorization),
     );
     request.headers[identityHeader] = session.email;
+    request[applicationSessionId] = session.id;
     context
       .switchToHttp()
       .getResponse<ServerResponse>()

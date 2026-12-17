@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { publicPlayer } from "../players/player.view.ts";
 import { PushService } from "../push/push.service.ts";
+import { nowSeconds } from "../sessions/session-clock.ts";
 import {
   applyCorrection,
   correctionTargets,
@@ -21,7 +22,14 @@ import {
   CompetitionsDao,
   type RosterRow,
 } from "./persistence/competitions.dao.ts";
-import type { CorrectionOperation } from "./persistence/game-history.queries.ts";
+import {
+  type CorrectionOperation,
+  type PointOperation,
+  pointRequest,
+} from "./persistence/game-history.queries.ts";
+import type { ScoringMode, ScoringModeAction } from "./scoring-mode.ts";
+
+const watchReadinessSeconds = 15 * 60;
 
 function competitionView(row: CompetitionRow, roster: RosterRow[]) {
   return {
@@ -71,6 +79,10 @@ function gameView(game: CompetitionGameHistoryRow) {
     rematchOfId: game.rematch_of_id,
     createdRevision: game.created_revision,
     historyVersion: game.history_version,
+    ...(game.scoring_mode_version > 0 && {
+      scoringMode: game.scoring_mode,
+      modeVersion: game.scoring_mode_version,
+    }),
     ...(game.status === "finished" &&
       game.dismissed_history_version === game.history_version &&
       game.dismissal_revision !== null && {
@@ -125,6 +137,27 @@ function requireGameOrganizer(game: CompetitionGameRow, playerId: string) {
   }
 }
 
+function participates(game: CompetitionGameRow, playerId: string | null) {
+  return (
+    playerId === game.first_player_id || playerId === game.second_player_id
+  );
+}
+
+function canCorrect(game: CompetitionGameRow, playerId: string | null) {
+  return (
+    game.creator_id === playerId ||
+    (game.scoring_mode === "two-watch" && participates(game, playerId))
+  );
+}
+
+function staleMode() {
+  return apiError(
+    409,
+    "SCORING_MODE_CHANGED",
+    "Scoring mode changed. Check the saved score.",
+  );
+}
+
 function requireOrganizer(competition: CompetitionRow, playerId: string) {
   if (competition.organizer_id !== playerId) {
     throw apiError(
@@ -136,11 +169,15 @@ function requireOrganizer(competition: CompetitionRow, playerId: string) {
 }
 
 function requireMatchingCorrection(
-  action: { kind: string; request_json: string },
-  kind: CorrectionOperation["kind"],
+  action: { actor_id: string | null; kind: string; request_json: string },
+  operation: CorrectionOperation,
   request: string,
 ) {
-  if (action.kind !== kind || action.request_json !== request) {
+  if (
+    action.actor_id !== operation.actorId ||
+    action.kind !== operation.kind ||
+    action.request_json !== request
+  ) {
     throw apiError(
       409,
       "CORRECTION_ACTION_CONFLICT",
@@ -184,9 +221,14 @@ export class CompetitionsService {
       revision: saved.revision,
       games: games.map((game) => ({
         ...gameView(game),
-        ...(game.creator_id === viewerId && {
-          history: correctionView(game, commandsByGame.get(game.id) ?? []),
-        }),
+        ...(viewerId &&
+          canCorrect(game, viewerId) && {
+            history: correctionView(
+              game,
+              commandsByGame.get(game.id) ?? [],
+              viewerId,
+            ),
+          }),
       })),
     };
   }
@@ -234,8 +276,8 @@ export class CompetitionsService {
         detail.players.find((player) => player.id === id)?.display_name ?? "",
     }));
     const competitionOpen = competition.ended_at === null;
-    const history = organizer
-      ? correctionView(game, detail.commands)
+    const history = canCorrect(game, actorId)
+      ? correctionView(game, detail.commands, actorId)
       : undefined;
     const winner = players.find((player) => player.id === game.winner_id);
     const result = {
@@ -256,8 +298,11 @@ export class CompetitionsService {
       organizerName:
         detail.players.find((player) => player.id === game.creator_id)
           ?.display_name ?? "",
-      canScore: organizer && inProgress,
-      canTakeOver: !organizer && inProgress,
+      canScore: inProgress && (organizer || game.scoring_mode === "two-watch"),
+      canTakeOver: !organizer && inProgress && game.scoring_mode === "single",
+      canChangeScoringMode: organizer && inProgress,
+      scoringMode: game.scoring_mode,
+      modeVersion: game.scoring_mode_version,
       recentActionIds: detail.recentActions.map(({ command_id }) => command_id),
       historyVersion: game.history_version,
       undo: history?.undo,
@@ -328,7 +373,54 @@ export class CompetitionsService {
   async createGame(
     creatorId: string,
     id: string,
-    input: { firstPlayerId: string; secondPlayerId: string; target: number },
+    input: {
+      firstPlayerId: string;
+      secondPlayerId: string;
+      target: number;
+      scoringMode?: ScoringMode;
+    },
+  ) {
+    const { firstId, secondId } = await this.gamePair(creatorId, id, input);
+    return this.insertGame(
+      id,
+      creatorId,
+      firstId,
+      secondId,
+      input.target,
+      input.scoringMode ?? "single",
+    );
+  }
+
+  async reportWatchReadiness(sessionId: string, ready: boolean) {
+    const now = nowSeconds();
+    await this.dao.reportWatchReadiness(
+      sessionId,
+      now,
+      now + watchReadinessSeconds,
+      ready,
+    );
+    return { ready };
+  }
+
+  async watchReadiness(
+    actorId: string,
+    id: string,
+    input: { firstPlayerId: string; secondPlayerId: string },
+  ) {
+    const { firstId, secondId } = await this.gamePair(actorId, id, input);
+    return {
+      bothReady: await this.dao.pairWatchReadiness(
+        firstId,
+        secondId,
+        nowSeconds(),
+      ),
+    };
+  }
+
+  private async gamePair(
+    creatorId: string,
+    id: string,
+    input: { firstPlayerId: string; secondPlayerId: string },
   ) {
     const { competition, roster } = await this.dao.findWithRoster(id);
     requireCompetition(competition);
@@ -349,7 +441,7 @@ export class CompetitionsService {
       );
     }
 
-    return this.insertGame(id, creatorId, firstId, secondId, input.target);
+    return { firstId, secondId };
   }
 
   async rematch(
@@ -438,6 +530,7 @@ export class CompetitionsService {
       firstId: game.first_player_id,
       secondId: game.second_player_id,
       target: game.target,
+      scoringMode: game.scoring_mode,
       createdAt: new Date().toISOString(),
       rematchOfId: game.id,
       randomFirstServerId:
@@ -463,6 +556,7 @@ export class CompetitionsService {
     firstId: string,
     secondId: string,
     target: number,
+    scoringMode: ScoringMode,
   ) {
     const { game, revision } = await this.dao.createGame({
       id: randomUUID(),
@@ -471,6 +565,7 @@ export class CompetitionsService {
       firstId,
       secondId,
       target,
+      scoringMode,
       createdAt: new Date().toISOString(),
       rematchOfId: null,
       randomFirstServerId: randomInt(2) === 0 ? firstId : secondId,
@@ -513,7 +608,12 @@ export class CompetitionsService {
     callerId: string,
     id: string,
     gameId: string,
-    input: { playerId: string; actionId: string },
+    input: {
+      playerId: string;
+      actionId: string;
+      modeVersion?: number;
+      expectedSequence?: number;
+    },
   ) {
     const { competition, game: found } = await this.dao.findWithGame(
       id,
@@ -544,17 +644,36 @@ export class CompetitionsService {
 
     // A former scorer may resend a point whose first delivery committed
     // before another player took over. The saved action still counts.
-    const { action, updated, applied, revision } = await this.dao.recordPoint({
+    const point: Omit<PointOperation, "occurredAt"> = {
       competitionId: id,
       gameId,
       actorId: callerId,
       playerId,
       actionId,
-    });
-    if (action?.actor_id !== callerId) {
-      requireGameOrganizer(updated ?? game, callerId);
-    }
-    if (!action || !updated) {
+      modeVersion: input.modeVersion ?? undefined,
+      expectedSequence: input.expectedSequence ?? undefined,
+    };
+    const { action, updated, applied, revision } =
+      await this.dao.recordPoint(point);
+    const current = requireGame(updated);
+    if (!action) {
+      if (current.scoring_mode_version !== (point.modeVersion ?? 0))
+        throw staleMode();
+      if (current.scoring_mode === "single")
+        requireGameOrganizer(current, callerId);
+      else if (callerId !== playerId) {
+        throw apiError(
+          403,
+          "WATCH_OWN_POINT_ONLY",
+          "You can only score your own points in this mode.",
+        );
+      } else if (current.history_version !== point.expectedSequence) {
+        throw apiError(
+          409,
+          "RALLY_ALREADY_RECORDED",
+          "The score changed. Check whether the rally was already recorded.",
+        );
+      }
       throw apiError(
         409,
         "GAME_NOT_IN_PROGRESS",
@@ -564,7 +683,7 @@ export class CompetitionsService {
     if (
       action.kind !== "award_point" ||
       action.actor_id !== callerId ||
-      action.request_json !== JSON.stringify({ playerId })
+      action.request_json !== pointRequest(point)
     ) {
       throw apiError(
         409,
@@ -572,21 +691,48 @@ export class CompetitionsService {
         "This point action was already used for a different player.",
       );
     }
-    const saved = gameView(updated);
+    const saved = gameView(current);
     if (applied && saved.switchHands) {
       this.push.notify(
-        callerId === updated.first_player_id
-          ? updated.second_player_id
-          : updated.first_player_id,
+        callerId === current.first_player_id
+          ? current.second_player_id
+          : current.first_player_id,
         { kind: "switch_hands", competitionId: id, gameId },
       );
     }
     return { body: saved, revision };
   }
 
-  async takeOverScoring(callerId: string, id: string, gameId: string) {
+  async changeScoringMode(input: ScoringModeAction) {
+    const result = await this.dao.changeScoringMode(input);
+    requireCompetition(result.competition);
+    const game = requireGame(result.game);
+    if (!result.action) {
+      requireGameOrganizer(game, input.actorId);
+      throw staleMode();
+    }
+    if (
+      result.action.actor_id !== input.actorId ||
+      result.action.mode !== input.mode ||
+      result.action.expected_version !== input.modeVersion
+    ) {
+      throw apiError(
+        409,
+        "SCORING_MODE_ACTION_CONFLICT",
+        "This action ID was already used for a different request.",
+      );
+    }
+    return { body: gameView(game), revision: result.revision };
+  }
+
+  async takeOverScoring(
+    callerId: string,
+    id: string,
+    gameId: string,
+    modeVersion = 0,
+  ) {
     const { competition, game, players, revision } =
-      await this.dao.takeOverScoring(id, gameId, callerId);
+      await this.dao.takeOverScoring(id, gameId, callerId, modeVersion);
     const savedCompetition = requireCompetition(competition);
     const saved = requireGame(game);
     if (
@@ -602,6 +748,12 @@ export class CompetitionsService {
     if (savedCompetition.ended_at !== null) {
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
     }
+    if (
+      saved.scoring_mode !== "single" ||
+      (saved.creator_id !== callerId &&
+        saved.scoring_mode_version !== modeVersion)
+    )
+      throw staleMode();
     if (
       saved.creator_id !== callerId ||
       (revision === undefined && saved.status !== "in_progress")
@@ -633,7 +785,12 @@ export class CompetitionsService {
     competitionId: string,
     gameId: string,
     kind: CorrectionOperation["kind"],
-    input: { actionId: string; expectedSequence: number; targetId: string },
+    input: {
+      actionId: string;
+      expectedSequence: number;
+      targetId: string;
+      modeVersion?: number;
+    },
   ) {
     const operation = {
       actorId,
@@ -643,30 +800,36 @@ export class CompetitionsService {
       actionId: input.actionId.toLowerCase(),
       targetId: input.targetId.toLowerCase(),
       expectedSequence: input.expectedSequence,
+      modeVersion: input.modeVersion ?? undefined,
       occurredAt: new Date().toISOString(),
     };
     const request = JSON.stringify({
       expectedSequence: operation.expectedSequence,
       targetId: operation.targetId,
+      modeVersion: operation.modeVersion,
     });
     const saved = await this.dao.findCorrection(operation);
     requireCompetition(saved.competition);
     const game = requireGame(saved.game);
-    requireGameOrganizer(game, actorId);
     if (saved.action) {
-      requireMatchingCorrection(saved.action, kind, request);
+      requireMatchingCorrection(saved.action, operation, request);
       return {
         body: {
           ...gameView(game),
-          history: correctionView(game, saved.commands),
+          ...(canCorrect(game, actorId) && {
+            history: correctionView(game, saved.commands, actorId),
+          }),
         },
         revision: undefined,
       };
     }
+    if (game.scoring_mode_version !== (operation.modeVersion ?? 0))
+      throw staleMode();
+    if (!canCorrect(game, actorId)) requireGameOrganizer(game, actorId);
     if (game.corrections_locked) {
       throw correctionLocked();
     }
-    const target = correctionTargets(saved.commands)[kind];
+    const target = correctionTargets(game, saved.commands, actorId)[kind];
     if (
       game.history_version !== operation.expectedSequence ||
       target?.command_id !== operation.targetId
@@ -683,10 +846,12 @@ export class CompetitionsService {
     );
     const updated = requireGame(result.game);
     if (!result.action) {
+      if (updated.scoring_mode_version !== (operation.modeVersion ?? 0))
+        throw staleMode();
       if (updated.corrections_locked) throw correctionLocked();
       throw staleCorrection();
     }
-    requireMatchingCorrection(result.action, kind, request);
+    requireMatchingCorrection(result.action, operation, request);
     const view = gameView(updated);
     // A redo restores a point, so it can reach a boundary again. An undo only
     // returns to a score the players have already acted on.
@@ -699,7 +864,10 @@ export class CompetitionsService {
       );
     }
     return {
-      body: { ...view, history: correctionView(updated, result.commands) },
+      body: {
+        ...view,
+        history: correctionView(updated, result.commands, actorId),
+      },
       revision: result.revision,
     };
   }
