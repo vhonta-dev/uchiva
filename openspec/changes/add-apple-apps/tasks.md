@@ -3,7 +3,7 @@
 ## 1. Apple project and parity baseline
 
 - [ ] 1.1 Confirm the parity baseline against the main identity, deletion, Stats, first-serve, and watch scoreboard requirements. Check the planned Apple flows against installed Android and Wear OS builds and record any differences that affect parity.
-- [ ] 1.2 Create the Xcode project in `apps/apple` with iPhone, Apple Watch, and test targets and a shared Swift module. Extend Uchiva token generation to Swift. Verify both targets build, the phone and watch install as a companion pair, and `npm run check:tokens` passes from the repository root.
+- [x] 1.2 Create the Xcode project in `apps/apple` with iPhone, Apple Watch, and test targets and a shared Swift module. Extend Uchiva token generation to Swift. Verify both targets build, the phone and watch install as a companion pair, and `npm run check:tokens` passes from the repository root.
 
 ## 2. iPhone application sessions
 
