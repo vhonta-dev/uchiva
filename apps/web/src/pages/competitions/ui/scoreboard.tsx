@@ -156,7 +156,7 @@ function Scoreboard({
       : undefined;
   const canCorrect =
     gameOrganizer && competition.status === "open" && !hasRematch;
-  const competitionOrganizer = playerId === competition.organizer.id;
+  const competitionOrganizer = playerId === competition.organizer?.id;
   const canScore =
     gameOrganizer &&
     competition.status === "open" &&

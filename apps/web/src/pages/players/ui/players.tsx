@@ -148,6 +148,9 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         )}
         {avatar.isPending && <Loading>Saving photo…</Loading>}
         {avatar.error && <RequestError error={avatar.error} />}
+        <a href="/delete-account" className="underline">
+          Delete account
+        </a>
       </section>
       {friendships.isError && (
         <RequestError

@@ -15,7 +15,7 @@ internal class ApiFailure(
     message: String,
 ) : Exception(message) {
     val requiresSignIn: Boolean
-        get() = status in 300..399 || status == 401 || (status == 403 && code == null)
+        get() = status in 300..399 || status == 401 || (status == 403 && (code == null || code == "ACCOUNT_DELETION_PENDING"))
 }
 
 internal fun requestJson(

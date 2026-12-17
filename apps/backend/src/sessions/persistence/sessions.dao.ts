@@ -28,12 +28,15 @@ export class SessionsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
 
   async create(session: NewSession) {
-    await this.database.query(
-      sql`
+    const [saved] = await this.database.query(
+      sql<{ id: string }>`
         INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at)
-        VALUES (${session.id}, ${session.playerId}, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt})
+        SELECT ${session.id}, id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}
+        FROM active_players WHERE id = ${session.playerId}
+        RETURNING id
       `.compile(queries),
     );
+    return saved;
   }
 
   async createRegistrationGrant(
@@ -42,15 +45,21 @@ export class SessionsDao {
     now: number,
     expiresAt: number,
   ) {
-    await this.database.batch([
+    const [, [saved]] = await this.database.batch([
       sql`DELETE FROM application_registration_grants WHERE expires_at <= ${now}`.compile(
         queries,
       ),
-      sql`
+      sql<{ digest: string }>`
         INSERT INTO application_registration_grants (digest, email, expires_at)
-        VALUES (${digest}, ${email}, ${expiresAt})
+        SELECT ${digest}, ${email}, ${expiresAt}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM players JOIN account_deletions ON player_id = players.id
+          WHERE players.email = ${email}
+        )
+        RETURNING digest
       `.compile(queries),
     ]);
+    return saved;
   }
 
   async findRegistrationEmail(digest: string, now: number) {
@@ -69,7 +78,7 @@ export class SessionsDao {
         INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at)
         SELECT ${session.id}, player.id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}
         FROM application_registration_grants AS grant
-        JOIN players AS player ON player.email = grant.email
+        JOIN active_players AS player ON player.email = grant.email
         WHERE grant.digest = ${digest} AND grant.expires_at > ${session.issuedAt}
           AND player.id = ${session.playerId}
         RETURNING id

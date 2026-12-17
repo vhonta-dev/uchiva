@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { verifiedEmail } from "../identity.ts";
-import { PlayersService } from "../players/players.service.ts";
+import {
+  accountPendingDeletion,
+  PlayersService,
+} from "../players/players.service.ts";
 import { SessionsDao } from "./persistence/sessions.dao.ts";
 import { nowSeconds } from "./session-clock.ts";
 import { credentialDigest, newCredential } from "./session-credential.ts";
@@ -30,7 +33,7 @@ export class SessionBootstrapService {
     const { player } = await this.players.me(email);
     if (player) {
       const { record, refreshToken } = this.newSession(player.id);
-      await this.sessions.create(record);
+      if (!(await this.sessions.create(record))) throw accountPendingDeletion();
       return {
         kind: "session" as const,
         player,
@@ -43,12 +46,15 @@ export class SessionBootstrapService {
     const registrationToken = newCredential();
     const now = nowSeconds();
     const expiresAt = now + registrationLifetime;
-    await this.sessions.createRegistrationGrant(
-      credentialDigest(registrationToken),
-      email,
-      now,
-      expiresAt,
-    );
+    if (
+      !(await this.sessions.createRegistrationGrant(
+        credentialDigest(registrationToken),
+        email,
+        now,
+        expiresAt,
+      ))
+    )
+      throw accountPendingDeletion();
     return {
       kind: "registration" as const,
       email,
@@ -62,21 +68,20 @@ export class SessionBootstrapService {
   }
 
   async register(token: string | undefined, displayName: string) {
+    if (!token) throw registrationRequired();
     const email = await this.registrationEmail(token);
     const name = displayName.trim();
     if (!name) throw apiError(400, "INVALID_INPUT", "Enter a display name.");
-    const { player } = await this.players.register(email, {
+    const digest = credentialDigest(token);
+    const player = await this.players.registerWithGrant(
       email,
-      displayName: name,
-    });
+      name,
+      digest,
+      nowSeconds(),
+    );
+    if (!player) throw registrationRequired();
     const { record, refreshToken } = this.newSession(player.id);
-    if (
-      !token ||
-      !(await this.sessions.completeRegistration(
-        credentialDigest(token),
-        record,
-      ))
-    ) {
+    if (!(await this.sessions.completeRegistration(digest, record))) {
       throw registrationRequired();
     }
     return {

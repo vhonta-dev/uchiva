@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.R
+import dev.vhonta.uchiva.mobile.data.network.apiOrigin
 import dev.vhonta.uchiva.mobile.data.network.applicationSessions
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDetailScreen
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScoreboard
@@ -56,13 +57,15 @@ import dev.vhonta.uchiva.shared.theme.UchivaTokens
 internal fun UchivaScreen(model: UchivaViewModel) {
     val browser = LocalUriHandler.current
     val context = LocalContext.current
-    val openPrivacyPolicy = {
+    fun openBrowser(url: String) {
         try {
-            browser.openUri(PRIVACY_POLICY_URL)
+            browser.openUri(url)
         } catch (_: IllegalArgumentException) {
-            Toast.makeText(context, "Open $PRIVACY_POLICY_URL in a browser.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Open $url in a browser.", Toast.LENGTH_LONG).show()
         }
     }
+    val openPrivacyPolicy = { openBrowser(PRIVACY_POLICY_URL) }
+    val openDeletionPage = { openBrowser("$apiOrigin/delete-account") }
     val account = model.session.account
     val profile = account?.player
     val page = model.page
@@ -88,7 +91,7 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                         Image(painterResource(R.drawable.uchiva_mark), null, Modifier.size(32.dp))
                         Text("Uchiva", style = MaterialTheme.typography.headlineSmall)
                     }
-                    if (profile != null) PhoneNavigation(model, openPrivacyPolicy)
+                    if (profile != null) PhoneNavigation(model, openPrivacyPolicy, openDeletionPage)
                 }
             }
         },
@@ -150,7 +153,11 @@ internal fun UchivaScreen(model: UchivaViewModel) {
 }
 
 @Composable
-private fun PhoneNavigation(model: UchivaViewModel, openPrivacyPolicy: () -> Unit) {
+private fun PhoneNavigation(
+    model: UchivaViewModel,
+    openPrivacyPolicy: () -> Unit,
+    openDeletionPage: () -> Unit,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         IconButton(
@@ -189,6 +196,13 @@ private fun PhoneNavigation(model: UchivaViewModel, openPrivacyPolicy: () -> Uni
                 onClick = {
                     expanded = false
                     model.show(UchivaViewModel.Page.Players)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete account") },
+                onClick = {
+                    expanded = false
+                    openDeletionPage()
                 },
             )
             DropdownMenuItem(

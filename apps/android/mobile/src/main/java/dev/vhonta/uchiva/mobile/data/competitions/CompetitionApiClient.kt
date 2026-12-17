@@ -72,7 +72,7 @@ internal class CompetitionApiClient(private val token: String) {
 private fun JSONObject.toCompetitionSummary() = CompetitionSummary(
     id = getString("id"),
     name = getString("name"),
-    organizer = getJSONObject("organizer").toPlayer(),
+    organizer = optJSONObject("organizer")?.toPlayer(),
     roster = getJSONArray("roster").objects { it.toPlayer() },
     createdAt = getString("createdAt"),
     isOpen = getString("status") == "open",

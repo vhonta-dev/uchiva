@@ -13,6 +13,7 @@ import {
   forgetPushSubscription,
   registerServiceWorker,
 } from "@/entities/push-subscription";
+import { AccountDeletion } from "@/pages/account-deletion";
 import {
   CompetitionDetail,
   CompetitionScoreboard,
@@ -65,6 +66,8 @@ function ConfiguredApp() {
     return (
       <RequestError error={config.error} retry={() => void config.refetch()} />
     );
+  if (window.location.pathname === "/account/deletion")
+    return <AccountDeletion />;
   return <ProductApp />;
 }
 

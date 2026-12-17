@@ -5,7 +5,7 @@ import { avatarStorage } from "../infrastructure/avatars/avatar-storage.client.t
 import { normalizeAvatar } from "./normalize-avatar.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
 import { privatePlayer } from "./player.view.ts";
-import { PlayersService } from "./players.service.ts";
+import { accountPendingDeletion, PlayersService } from "./players.service.ts";
 
 @Injectable()
 export class AvatarsService {
@@ -18,10 +18,12 @@ export class AvatarsService {
     const player = await this.players.require(identity);
     const bytes = await normalizeAvatar(body);
     const key = `${player.id}/${randomUUID()}.webp`;
-    await this.dao.queueAvatar(
+    const queued = await this.dao.queueAvatar(
+      player.id,
       key,
       new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     );
+    if (!queued) throw accountPendingDeletion();
     await avatarStorage(key, "PUT", bytes);
     return this.updateAvatar(player, key);
   }
@@ -46,10 +48,7 @@ export class AvatarsService {
     }
     if (key)
       await this.dao.removeAvatarFromQueue(key).catch(() => {
-        console.error(
-          "Could not clear published photo from cleanup queue",
-          key,
-        );
+        console.error("Could not clear published photo from cleanup queue");
       });
     await this.cleanRetiredAvatars();
     return { player: privatePlayer(saved) };
@@ -59,7 +58,7 @@ export class AvatarsService {
     await avatarStorage(key, "DELETE")
       .then(() => this.dao.removeAvatarFromQueue(key))
       .catch(() => {
-        console.error("Could not remove retired avatar", key);
+        console.error("Could not remove retired avatar");
       });
   }
 
@@ -69,8 +68,8 @@ export class AvatarsService {
       await Promise.all(
         queued.map(({ object_key }) => this.discardAvatar(object_key)),
       );
-    } catch (error) {
-      console.error("Could not reconcile retired photos", error);
+    } catch {
+      console.error("Could not reconcile retired photos");
     }
   }
 

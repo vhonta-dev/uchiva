@@ -8,6 +8,7 @@
 | Price             | Free                                                                                                                             |
 | Support email     | Choose a monitored public support address before completing the listing. Use a private channel for account and privacy requests. |
 | Website           | https://uchiva.vhonta.dev/about                                                                                                  |
+| Account deletion  | `https://uchiva.vhonta.dev/delete-account` once deployed and verified without the app.                                           |
 | Privacy policy    | `https://uchiva.vhonta.dev/privacy` once the approved policy is deployed and accessible without sign-in.                         |
 
 ## Full description

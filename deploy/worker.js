@@ -1,8 +1,13 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { avatarHostname, fetchAvatar } from "./avatar-gateway.js";
+import {
+  avatarHostname,
+  fetchAvatar,
+  fetchSerializedAvatar,
+  serializedAvatarOwner,
+} from "./avatar-gateway.js";
 import { CompetitionEventRelay } from "./competition-events.js";
 import { d1Hostname, fetchD1 } from "./d1-gateway.js";
-import { fetchPrivateSite } from "./private-site.js";
+import { fetchPrivateSite, runScheduledDeletion } from "./private-site.js";
 import { fetchPush, pushHostname } from "./push-gateway.js";
 
 const PORT = 8080;
@@ -17,7 +22,27 @@ export class D1Gateway extends WorkerEntrypoint {
 
 export class AvatarGateway extends WorkerEntrypoint {
   fetch(request) {
+    const owner = serializedAvatarOwner(request);
+    if (owner)
+      return this.env.AVATAR_OPERATIONS.getByName(owner).fetch(request);
     return fetchAvatar(request, this.env.AVATARS);
+  }
+}
+
+export class AvatarOperations extends DurableObject {
+  fetch(request) {
+    // Keep an upload that already started ahead of the account-wide purge.
+    return this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        return await fetchSerializedAvatar(
+          request,
+          this.env.DB,
+          this.env.AVATARS,
+        );
+      } catch {
+        return new Response(null, { status: 503 });
+      }
+    });
   }
 }
 
@@ -126,4 +151,4 @@ export class PingPong extends DurableObject {
   }
 }
 
-export default { fetch: fetchPrivateSite };
+export default { fetch: fetchPrivateSite, scheduled: runScheduledDeletion };

@@ -6,6 +6,7 @@
     "watch_dir": [
       "apps/web/about.html",
       "apps/web/privacy.html",
+      "apps/web/delete-account.html",
       "apps/web/src"
     ]
   },
@@ -16,6 +17,7 @@
   "compatibility_date": "2026-12-03",
   "workers_dev": false,
   "preview_urls": false,
+  "triggers": { "crons": ["* * * * *"] },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -69,11 +71,19 @@
       {
         "name": "COMPETITION_EVENTS",
         "class_name": "CompetitionEvents"
+      },
+      {
+        "name": "AVATAR_OPERATIONS",
+        "class_name": "AvatarOperations"
       }
     ]
   },
   "exports": {
     "CompetitionEvents": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "AvatarOperations": {
       "type": "durable-object",
       "storage": "sqlite"
     },

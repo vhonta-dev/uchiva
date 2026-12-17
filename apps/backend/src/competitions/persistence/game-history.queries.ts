@@ -50,7 +50,7 @@ export type CorrectionCommandRow = {
 };
 
 const correctionsLocked = sql`(
-  EXISTS (SELECT 1 FROM competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id)
+  EXISTS (SELECT 1 FROM available_competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id)
   OR EXISTS (SELECT 1 FROM competitions WHERE id = g.competition_id AND ended_at IS NOT NULL)
 )`;
 
@@ -66,7 +66,7 @@ function insertCommand(
   return sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json)
     SELECT g.id, ${operation.actionId}, ${operation.kind}, ${operation.actorId}, ${request}
-    FROM competition_games AS g WHERE g.id = ${operation.gameId} AND ${predicate}
+    FROM available_competition_games AS g WHERE g.id = ${operation.gameId} AND ${predicate}
     ON CONFLICT (game_id, command_id) DO NOTHING`;
 }
 
@@ -81,7 +81,7 @@ function appendEvent(
     SELECT g.id, (
       SELECT coalesce(max(sequence), 0) + 1 FROM game_events WHERE game_id = g.id
     ), ${randomUUID()}, ${operation.actionId}, ${operation.occurredAt}, ${kind}, ${payload}
-    FROM competition_games AS g WHERE g.id = ${operation.gameId} AND ${predicate}`;
+    FROM available_competition_games AS g WHERE g.id = ${operation.gameId} AND ${predicate}`;
 }
 
 function terminalPayload(reason: "won" | "explicit" | "competition_ended") {
@@ -112,7 +112,7 @@ export const historyWrites = {
     insertCommand(
       { ...operation, kind: "rematch" },
       sql`json_object('rematchId', ${childId}, 'expectedHistoryVersion', ${version})`,
-      sql`EXISTS (SELECT 1 FROM competition_games WHERE id = ${childId})`,
+      sql`EXISTS (SELECT 1 FROM available_competition_games WHERE id = ${childId})`,
     ),
   rematchStarted: (operation: GameOperation, childId: string) =>
     appendEvent(
@@ -160,7 +160,7 @@ export const historyWrites = {
   endCompetition: (id: string, operation: Omit<GameOperation, "gameId">) => sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json)
     SELECT id, ${operation.actionId}, 'end_competition', ${operation.actorId}, json_object('competitionId', ${id})
-    FROM competition_games WHERE competition_id = ${id} AND status = 'in_progress' AND changes() = 1`,
+    FROM available_competition_games WHERE competition_id = ${id} AND status = 'in_progress' AND changes() = 1`,
   competitionEnded: (
     id: string,
     operation: Omit<GameOperation, "gameId">,
@@ -170,12 +170,12 @@ export const historyWrites = {
       SELECT coalesce(max(sequence), 0) + 1 FROM game_events WHERE game_id = g.id
     ), ${operation.actionId} || ':' || g.id, ${operation.actionId}, ${operation.occurredAt},
       'abandoned', ${terminalPayload("competition_ended")}
-    FROM competition_games AS g JOIN game_commands AS c ON c.game_id = g.id
+    FROM available_competition_games AS g JOIN game_commands AS c ON c.game_id = g.id
     WHERE g.competition_id = ${id} AND c.command_id = ${operation.actionId}`,
   correct: (operation: CorrectionOperation, request: string) => sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json, target_command_id)
     SELECT g.id, ${operation.actionId}, ${operation.kind}, ${operation.actorId}, ${request}, ${operation.targetId}
-    FROM competition_games AS g
+    FROM available_competition_games AS g
     WHERE g.id = ${operation.gameId} AND g.competition_id = ${operation.competitionId}
       AND g.creator_id = ${operation.actorId}
       AND NOT ${correctionsLocked}
@@ -201,7 +201,7 @@ const correctionCommands = sql`
       SELECT c.game_id, c.command_id, c.kind, c.target_command_id,
         recipient.id AS player_id, recipient.display_name AS player_name,
         CASE WHEN c.kind = 'abandon' THEN e.occurred_at ELSE finished.occurred_at END AS ended_at
-      FROM competition_games AS g
+      FROM available_competition_games AS g
       JOIN game_commands AS c ON c.game_id = g.id
       JOIN game_events AS e ON e.game_id = c.game_id AND e.command_id = c.command_id
         AND e.kind = CASE c.kind
@@ -215,7 +215,7 @@ const correctionCommands = sql`
 export const historyQueries = {
   command: (gameId: string, actionId: string) => sql<{
     kind: CommandKind;
-    actor_id: string;
+    actor_id: string | null;
     request_json: string;
   }>`
     SELECT kind, actor_id, request_json FROM game_commands WHERE game_id = ${gameId} AND command_id = ${actionId}`,

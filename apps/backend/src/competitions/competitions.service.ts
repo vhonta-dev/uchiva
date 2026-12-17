@@ -29,11 +29,14 @@ function competitionView(row: CompetitionRow, roster: RosterRow[]) {
     name: row.name,
     type: row.type,
     firstServeStrategy: row.first_serve_strategy,
-    organizer: publicPlayer({
-      id: row.organizer_id,
-      display_name: row.organizer_name,
-      avatar_key: row.organizer_avatar_key,
-    }),
+    organizer:
+      row.organizer_id && row.organizer_name !== null
+        ? publicPlayer({
+            id: row.organizer_id,
+            display_name: row.organizer_name,
+            avatar_key: row.organizer_avatar_key,
+          })
+        : null,
     roster: roster.map(publicPlayer),
     createdAt: row.created_at,
     endedAt: row.ended_at,

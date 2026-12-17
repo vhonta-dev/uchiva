@@ -31,6 +31,20 @@ export class FriendshipsDao {
             eb("second_player_id", "=", callerId),
           ]),
         )
+        .where(({ exists, selectFrom }) =>
+          exists(
+            selectFrom("active_players")
+              .select("id")
+              .whereRef("id", "=", "first_player_id"),
+          ),
+        )
+        .where(({ exists, selectFrom }) =>
+          exists(
+            selectFrom("active_players")
+              .select("id")
+              .whereRef("id", "=", "second_player_id"),
+          ),
+        )
         .orderBy("first_player_id")
         .orderBy("second_player_id")
         .compile(),
@@ -40,7 +54,7 @@ export class FriendshipsDao {
   async hasPlayer(otherId: string) {
     const [target] = await this.database.query(
       queries
-        .selectFrom("players")
+        .selectFrom("active_players")
         .select("id")
         .where("id", "=", otherId)
         .compile(),

@@ -1,10 +1,24 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { sql } from "kysely";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
 
 const playerQueries = {
   findPlayer: ({ email }: { email: string }) =>
-    queries.selectFrom("players").selectAll().where("email", "=", email),
+    queries
+      .selectFrom("players")
+      .selectAll()
+      .select((eb) =>
+        eb
+          .exists(
+            eb
+              .selectFrom("account_deletions")
+              .select("player_id")
+              .whereRef("player_id", "=", "players.id"),
+          )
+          .as("deletion_pending"),
+      )
+      .where("email", "=", email),
   registerPlayer: ({
     id,
     email,
@@ -28,7 +42,10 @@ const playerQueries = {
       .where("id", "=", id)
       .returningAll(),
   avatarFor: (id: string) =>
-    queries.selectFrom("players").select("avatar_key").where("id", "=", id),
+    queries
+      .selectFrom("active_players")
+      .select("avatar_key")
+      .where("id", "=", id),
   swapAvatar: (id: string, previous: string | null, next: string | null) =>
     queries
       .updateTable("players")
@@ -36,10 +53,11 @@ const playerQueries = {
       .where("id", "=", id)
       .where("avatar_key", "is", previous)
       .returningAll(),
-  queueAvatar: (key: string, eligibleAt: string) =>
-    queries
-      .insertInto("avatar_cleanup")
-      .values({ object_key: key, eligible_at: eligibleAt }),
+  queueAvatar: (id: string, key: string, eligibleAt: string) =>
+    sql<{ object_key: string }>`
+      INSERT INTO avatar_cleanup (object_key, eligible_at)
+      SELECT ${key}, ${eligibleAt} FROM active_players WHERE id = ${id}
+      RETURNING object_key`,
   removeAvatarFromQueue: (key: string) =>
     queries.deleteFrom("avatar_cleanup").where("object_key", "=", key),
   retiredAvatars: (now: string) =>
@@ -60,7 +78,7 @@ const playerQueries = {
       .limit(8),
   listPlayers: () =>
     queries
-      .selectFrom("players")
+      .selectFrom("active_players")
       .select(["id", "display_name", "avatar_key"])
       .orderBy("display_name")
       .orderBy("id"),
@@ -84,6 +102,22 @@ export class PlayersDao {
     return row;
   }
 
+  async registerWithGrant(
+    input: Parameters<typeof playerQueries.registerPlayer>[0],
+    digest: string,
+    now: number,
+  ) {
+    await this.database.query(
+      sql`
+      INSERT INTO players (id, email, display_name, created_at)
+      SELECT ${input.id}, email, ${input.displayName}, ${input.createdAt}
+      FROM application_registration_grants
+      WHERE digest = ${digest} AND email = ${input.email} AND expires_at > ${now}
+      ON CONFLICT (email) DO NOTHING
+    `.compile(queries),
+    );
+  }
+
   async updateProfile(id: string, displayName: string) {
     const [row] = await this.database.query(
       playerQueries.updateProfile(id, displayName).compile(),
@@ -105,10 +139,11 @@ export class PlayersDao {
     return row;
   }
 
-  queueAvatar(key: string, eligibleAt: string) {
-    return this.database.query(
-      playerQueries.queueAvatar(key, eligibleAt).compile(),
+  async queueAvatar(id: string, key: string, eligibleAt: string) {
+    const [queued] = await this.database.query(
+      playerQueries.queueAvatar(id, key, eligibleAt).compile(queries),
     );
+    return queued;
   }
 
   removeAvatarFromQueue(key: string) {

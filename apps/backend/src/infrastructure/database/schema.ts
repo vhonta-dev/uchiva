@@ -33,6 +33,8 @@ export interface PushSubscriptionRow {
 
 export const queries = new Kysely<{
   players: PlayerRow;
+  active_players: PlayerRow;
+  account_deletions: { player_id: string };
   push_subscriptions: PushSubscriptionRow;
   player_friendships: FriendshipRow;
   avatar_cleanup: { object_key: string; eligible_at: string };

@@ -10,13 +10,18 @@ import {
 } from "../apps/backend/src/infrastructure/database/d1.client.ts";
 import { queries } from "../apps/backend/src/infrastructure/database/schema.ts";
 
-import { avatarHostname, fetchAvatar } from "./avatar-gateway.js";
+import {
+  avatarHostname,
+  fetchAvatar,
+  fetchSerializedAvatar,
+  serializedAvatarOwner,
+} from "./avatar-gateway.js";
 import { d1Hostname, fetchD1 } from "./d1-gateway.js";
 import {
   assertGameHistory,
   checkGameHistoryApi,
 } from "./game-history.test-support.js";
-import { fetchPrivateSite } from "./private-site.js";
+import { fetchPrivateSite, runScheduledDeletion } from "./private-site.js";
 import { pushHostname } from "./push-gateway.js";
 import { createAnalyticsFixture } from "./stats.test-support.js";
 
@@ -302,13 +307,15 @@ async function migrate(database, file = "0001_players_and_games.sql") {
   );
 }
 
-async function migrateSchema(database, through) {
+async function migrateSchema(database, through, after) {
   const files = (await readdir(new URL("./migrations/", import.meta.url)))
     .filter((file) => file.endsWith(".sql"))
     .sort();
   const count = through ? files.indexOf(through) + 1 : files.length;
   assert.ok(count > 0);
-  for (const file of files.slice(0, count)) await migrate(database, file);
+  const start = after ? files.indexOf(after) + 1 : 0;
+  if (after) assert.ok(start > 0);
+  for (const file of files.slice(start, count)) await migrate(database, file);
 }
 
 test("removing aliases preserves existing player profiles", async (t) => {
@@ -485,7 +492,7 @@ async function checkMigrationAndOperations(database) {
 
 test("D1 session storage preserves profiles and rotates and revokes sessions independently", async (t) => {
   const database = await openLocalDatabase(t);
-  await migrate(database);
+  await migrateSchema(database, "0007_competition_game_invitations.sql");
   const playerId = randomUUID();
   await database
     .prepare(
@@ -499,6 +506,7 @@ test("D1 session storage preserves profiles and rotates and revokes sessions ind
     (await database.prepare("SELECT * FROM players").all()).results,
     profiles.results,
   );
+  await migrateSchema(database, undefined, "0008_application_sessions.sql");
 
   const { Database } = await import(
     "../apps/backend/dist/infrastructure/database/database.js"
@@ -568,7 +576,7 @@ test("NestJS player and competition API persists and authorizes requests through
   const local = localBindings(t);
   const database = await local.getD1Database("DB");
   const bucket = await local.getR2Bucket("AVATARS");
-  await migrateSchema(database, "0015_first_serve.sql");
+  await migrateSchema(database);
 
   const { NestFactory } = await import("@nestjs/core");
   const { AppModule } = await import("../apps/backend/dist/app.module.js");
@@ -1108,21 +1116,6 @@ test("NestJS player and competition API persists and authorizes requests through
     data: { actionId: manualPoint, playerId: samId },
   });
   const priorHistory = await request(`${gamePath}/history`, { email: alex });
-  const migrationSession = await bootstrap.bootstrap(alex);
-  const migrationAccess = issueAccessToken(
-    {
-      id: migrationSession.session,
-      playerId: alexId,
-      expiresAt: migrationSession.expiresAt,
-    },
-    now,
-  );
-  await migrate(database, "0016_remove_player_aliases.sql");
-  assert.deepEqual(
-    await request(`${gamePath}/history`, { email: alex }),
-    priorHistory,
-  );
-  assert.equal((await protectedProfile(migrationAccess.token)).status, 200);
   const savedCompetition = () =>
     request(`competitions/${competition.id}`, { email: alex });
   const beforeRename = await savedCompetition();
@@ -2389,3 +2382,572 @@ async function checkCompetitionApi(
     scores: { [patId]: 22, [samId]: 20 },
   });
 }
+
+test("account deletion completes durable, verified erasure while unrelated scoring continues", async (t) => {
+  const local = localBindings(t);
+  const database = await local.getD1Database("DB");
+  const bucket = await local.getR2Bucket("AVATARS");
+  await migrateSchema(database, "0016_remove_player_aliases.sql");
+
+  const departed = {
+    email: "former@example.test",
+    name: "Former Player",
+    id: randomUUID(),
+  };
+  const maya = { email: "maya@example.test", name: "Maya", id: randomUUID() };
+  const alex = { email: "alex@example.test", name: "Alex", id: randomUUID() };
+  const createdAt = new Date().toISOString();
+  for (const player of [departed, maya, alex]) {
+    await database
+      .prepare(
+        "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .bind(player.id, player.email, player.name, createdAt)
+      .run();
+  }
+  const oldCompetition = randomUUID();
+  await database
+    .prepare(
+      "INSERT INTO competitions (id, organizer_id, name, created_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(oldCompetition, maya.id, "Existing competition", createdAt)
+    .run();
+  await migrate(database, "0017_account_deletion.sql");
+  assert.deepEqual(
+    (await database.prepare("PRAGMA foreign_key_check").all()).results,
+    [],
+  );
+  assert.equal(
+    await database
+      .prepare("SELECT organizer_id FROM competitions WHERE id = ?")
+      .bind(oldCompetition)
+      .first("organizer_id"),
+    maya.id,
+  );
+
+  const { NestFactory } = await import("@nestjs/core");
+  const { AppModule } = await import("../apps/backend/dist/app.module.js");
+  const { apiValidation } = await import("../apps/backend/dist/api-errors.js");
+  const { SessionBootstrapService } = await import(
+    "../apps/backend/dist/sessions/session-bootstrap.service.js"
+  );
+  const { issueAccessToken } = await import(
+    "../apps/backend/dist/sessions/access-token.js"
+  );
+  const { credentialDigest } = await import(
+    "../apps/backend/dist/sessions/session-credential.js"
+  );
+  await import("reflect-metadata");
+  t.mock.method(console, "warn", () => {});
+  for (const [name, value] of Object.entries({
+    APPLICATION_SESSION_KEY_ID: "deletion-test",
+    APPLICATION_SESSION_KEYS: JSON.stringify({
+      "deletion-test": randomBytes(32).toString("base64url"),
+    }),
+    APPLICATION_SESSION_RECOVERY_KEY: randomBytes(32).toString("base64url"),
+  })) {
+    const previous = process.env[name];
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+    process.env[name] = value;
+  }
+  async function startProcessor() {
+    const processor = await NestFactory.create(AppModule, {
+      logger: false,
+      abortOnError: false,
+    });
+    processor.useGlobalPipes(apiValidation);
+    processor.setGlobalPrefix("api");
+    await processor.listen(0, "127.0.0.1");
+    return processor;
+  }
+  let app = await startProcessor();
+  t.after(() => app.close());
+  let appUrl = await app.getUrl();
+  let activeDatabase = database;
+  const http = fetch;
+
+  let failPurge = true;
+  let purges = 0;
+  let letUploadFinish;
+  let uploadStarted;
+  const started = new Promise((resolve) => {
+    uploadStarted = resolve;
+  });
+  const held = new Promise((resolve) => {
+    letUploadFinish = resolve;
+  });
+  const serialized = new Map();
+  const inFlightAvatar = `${departed.id}/${randomUUID()}.webp`;
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    const request = new Request(url, init);
+    if (url.startsWith(`http://${d1Hostname}/`))
+      return fetchD1(request, activeDatabase);
+    if (!url.startsWith(`http://${avatarHostname}/`)) return http(url, init);
+    const owner = serializedAvatarOwner(request);
+    if (!owner) return fetchAvatar(request, bucket);
+    const next = (serialized.get(owner) ?? Promise.resolve()).then(async () => {
+      if (request.method === "DELETE") {
+        purges++;
+        if (failPurge) return new Response(null, { status: 503 });
+      }
+      return fetchSerializedAvatar(request, activeDatabase, {
+        list: (options) => bucket.list(options),
+        delete: (keys) => bucket.delete(keys),
+        async put(key, value) {
+          if (key === inFlightAvatar) {
+            uploadStarted();
+            await held;
+          }
+          return bucket.put(key, value);
+        },
+      });
+    });
+    serialized.set(
+      owner,
+      next.catch(() => undefined),
+    );
+    return next;
+  });
+
+  async function send(path, player, body, status = 200, headers = {}) {
+    const response = await http(`${appUrl}/api/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        ...(player && { "X-Ping-Pong-Verified-Email": player.email }),
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, `${path}: ${JSON.stringify(data)}`);
+    return data;
+  }
+  const playerIds = [departed.id, maya.id, alex.id];
+  const transferred = await send(
+    "competitions",
+    departed,
+    { name: "Former Player cup", playerIds },
+    201,
+  );
+  const closed = await send(
+    "competitions",
+    departed,
+    { name: "Weekend cup", playerIds },
+    201,
+  );
+  const createGame = (competition, scorer, opponent) =>
+    send(
+      `competitions/${competition.id}/games`,
+      scorer,
+      {
+        firstPlayerId: scorer.id,
+        secondPlayerId: opponent.id,
+        target: 11,
+      },
+      201,
+    );
+  const gamePath = (game) =>
+    `competitions/${game.competitionId}/games/${game.id}`;
+  const point = (game, scorer, recipient = scorer, status = 200) =>
+    send(
+      `${gamePath(game)}/points`,
+      scorer,
+      { playerId: recipient.id, actionId: randomUUID() },
+      status,
+    );
+  const affected = await createGame(transferred, departed, maya);
+  let result;
+  for (let i = 0; i < 11; i++) result = await point(affected, departed);
+  assert.equal(result.status, "finished");
+  const rematch = await send(
+    `${gamePath(affected)}/rematch`,
+    departed,
+    {},
+    201,
+  );
+  const kept = await createGame(transferred, maya, alex);
+  const abandoned = await createGame(closed, maya, alex);
+  await point(abandoned, maya);
+  const finished = await createGame(closed, maya, alex);
+  for (let i = 0; i < 11; i++) await point(finished, maya);
+
+  const session = await app
+    .get(SessionBootstrapService)
+    .bootstrap(departed.email);
+  const issued = Math.floor(Date.now() / 1000);
+  const access = issueAccessToken(
+    {
+      id: session.session,
+      playerId: departed.id,
+      expiresAt: session.expiresAt,
+    },
+    issued,
+  );
+  const oldGrant = randomBytes(32).toString("base64url");
+  await database.batch([
+    database
+      .prepare("INSERT INTO application_registration_grants VALUES (?, ?, ?)")
+      .bind(credentialDigest(oldGrant), departed.email, issued + 600),
+    database
+      .prepare("INSERT INTO application_session_consumed_tokens VALUES (?, ?)")
+      .bind(session.session, "old-refresh"),
+    database
+      .prepare(
+        "INSERT INTO application_session_recoveries VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .bind(
+        session.session,
+        randomUUID(),
+        "old",
+        "new",
+        "encrypted",
+        issued + 120,
+      ),
+    database
+      .prepare("INSERT INTO player_friendships VALUES (?, ?, ?, ?)")
+      .bind(...[departed.id, maya.id].sort(), departed.id, createdAt),
+    database
+      .prepare("INSERT INTO push_subscriptions VALUES (?, ?, ?, ?, ?, ?, NULL)")
+      .bind(
+        randomUUID(),
+        departed.id,
+        "https://push.example.test/former",
+        "p256",
+        "auth",
+        createdAt,
+      ),
+  ]);
+  const photo = `${departed.id}/${randomUUID()}.webp`;
+  const retiredPhoto = `${departed.id}/${randomUUID()}.webp`;
+  const otherPhoto = `${maya.id}/${randomUUID()}.webp`;
+  for (const key of [photo, retiredPhoto, otherPhoto])
+    await bucket.put(key, "fictional photo");
+  await database.batch([
+    database
+      .prepare("UPDATE players SET avatar_key = ? WHERE id = ?")
+      .bind(photo, departed.id),
+    database
+      .prepare("INSERT INTO avatar_cleanup VALUES (?, ?)")
+      .bind(retiredPhoto, createdAt),
+  ]);
+
+  const upload = fetch(`http://${avatarHostname}/avatars/${inFlightAvatar}`, {
+    method: "PUT",
+    headers: { "Content-Type": "image/webp", "Content-Length": "1" },
+    body: new Uint8Array([0]),
+  });
+  await started;
+  const handoffs = [{ competitionId: transferred.id, playerId: maya.id }];
+  const confirmation = { playerId: departed.id, confirmed: true, handoffs };
+  await send("me/deletion", maya, confirmation, 409);
+  await send(
+    "me/deletion",
+    departed,
+    { ...confirmation, confirmed: false },
+    400,
+  );
+  const options = await send("me/deletion", departed);
+  assert.equal(options.player.id, departed.id);
+  assert.equal(options.competitions.length, 2);
+  assert.ok(
+    options.competitions.every(
+      (competition) => competition.successors.length === 2,
+    ),
+  );
+
+  const origin = "https://deletion.example.test";
+  const revisionHints = [];
+  const env = {
+    DB: database,
+    PING_PONG: {
+      getByName: () => ({
+        fetch(incoming) {
+          const url = new URL(incoming.url);
+          return http(new Request(appUrl + url.pathname, incoming));
+        },
+      }),
+    },
+    COMPETITION_EVENTS: {
+      getByName: (id) => ({
+        async publish(revision) {
+          revisionHints.push({ id, revision });
+        },
+      }),
+    },
+  };
+  const ctx = { access: { getIdentity: () => ({ email: departed.email }) } };
+  const crossOrigin = await fetchPrivateSite(
+    new Request(`${origin}/api/me/deletion`, {
+      method: "POST",
+      headers: {
+        Origin: "https://other.example.test",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(confirmation),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(crossOrigin.status, 403);
+  const spoofedJob = await fetchPrivateSite(
+    new Request(`${origin}/api/internal/account-deletion`, {
+      method: "POST",
+      headers: { "X-Ping-Pong-Account-Deletion-Job": "1" },
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(spoofedJob.status, 404);
+
+  await Promise.all([
+    send("me/deletion", departed, confirmation, 202),
+    send("me/deletion", departed, confirmation, 202),
+  ]);
+  assert.equal(
+    await database
+      .prepare("SELECT count(*) AS total FROM account_deletions")
+      .first("total"),
+    1,
+  );
+  assert.equal((await send("me/deletion", departed)).status, "queued");
+  await send("me", undefined, undefined, 401, {
+    "X-Ping-Pong-Require-App-Session": "1",
+    Authorization: `Bearer ${access.token}`,
+  });
+  await send("session/refresh", undefined, { operationId: randomUUID() }, 401, {
+    "X-Ping-Pong-Session-Route": "refresh",
+    Authorization: `Bearer ${session.session}.${session.refreshToken}`,
+  });
+  await send(
+    "session/registration",
+    undefined,
+    { displayName: "Stale grant" },
+    401,
+    {
+      "X-Ping-Pong-Session-Route": "registration",
+      Authorization: `Bearer ${oldGrant}`,
+    },
+  );
+  await send("session/bootstrap", departed, {}, 403, {
+    "X-Ping-Pong-Session-Route": "bootstrap",
+  });
+  await send(
+    "players",
+    departed,
+    { email: departed.email, displayName: "Replacement" },
+    403,
+  );
+  await send(`${gamePath(rematch)}/scoreboard`, maya, undefined, 404);
+  await point(rematch, maya, maya, 404);
+  await point(rematch, departed, departed, 403);
+  assert.ok(
+    (await send("players", maya)).players.every(
+      (player) => player.id !== departed.id,
+    ),
+  );
+  assert.deepEqual((await send("me/friendships", maya)).relationships, []);
+  assert.ok(
+    (await send("stats/opponents", maya)).opponents.every(
+      ({ id }) => id !== departed.id,
+    ),
+  );
+  const avatar = await http(
+    `${appUrl}/api/players/${photo.replace("/", "/avatar/")}`,
+    {
+      headers: { "X-Ping-Pong-Verified-Email": maya.email },
+    },
+  );
+  assert.equal(avatar.status, 404);
+
+  const run = () => runScheduledDeletion({}, env);
+  await database
+    .prepare("UPDATE account_deletions SET lease_id = 'stale', lease_until = ?")
+    .bind(Date.now() + 30_000)
+    .run();
+  await run();
+  assert.equal(purges, 0);
+  await database.prepare("UPDATE account_deletions SET lease_until = 1").run();
+  letUploadFinish();
+  assert.equal((await upload).status, 204);
+
+  const [, , concurrent] = await Promise.all([run(), run(), point(kept, maya)]);
+  assert.equal(concurrent.players.find(({ id }) => id === maya.id).score, 1);
+  const job = await database
+    .prepare("SELECT * FROM account_deletions WHERE player_id = ?")
+    .bind(departed.id)
+    .first();
+  assert.ok(
+    job,
+    "The account must stay fenced after partial failure or a bounded processing slice",
+  );
+  assert.equal(
+    (await send(`competitions/${transferred.id}`, maya)).organizer.id,
+    maya.id,
+  );
+
+  for (let attempt = 0; attempt < 8 && purges === 0; attempt++) await run();
+  assert.equal(purges, 1, "The first avatar purge fails and backs off");
+  assert.equal(
+    await database
+      .prepare("SELECT failures FROM account_deletions")
+      .first("failures"),
+    1,
+  );
+  assert.equal((await send("me/deletion", departed)).status, "queued");
+  assert.ok(await bucket.head(inFlightAvatar));
+
+  // An upload reaching the gateway after acceptance cannot recreate an object.
+  const rejectedUpload = await fetch(
+    `http://${avatarHostname}/avatars/${retiredPhoto}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "image/webp", "Content-Length": "1" },
+      body: new Uint8Array([0]),
+    },
+  );
+  assert.equal(rejectedUpload.status, 409);
+  await bucket.delete(retiredPhoto);
+  failPurge = false;
+  await app.close();
+  app = await startProcessor();
+  appUrl = await app.getUrl();
+  await database.prepare("UPDATE account_deletions SET available_at = 0").run();
+  await run();
+  assert.equal(
+    await database
+      .prepare("SELECT count(*) AS total FROM account_deletions")
+      .first("total"),
+    0,
+  );
+  assert.equal(
+    await database
+      .prepare("SELECT id FROM players WHERE id = ?")
+      .bind(departed.id)
+      .first(),
+    null,
+  );
+  assert.equal(
+    (await bucket.list({ prefix: `${departed.id}/` })).objects.length,
+    0,
+  );
+  assert.ok(await bucket.head(otherPhoto));
+
+  for (const [statement, value] of [
+    ["SELECT 1 FROM application_sessions WHERE player_id = ?", departed.id],
+    [
+      "SELECT 1 FROM application_session_consumed_tokens WHERE session_id = ?",
+      session.session,
+    ],
+    [
+      "SELECT 1 FROM application_session_recoveries WHERE session_id = ?",
+      session.session,
+    ],
+    [
+      "SELECT 1 FROM application_registration_grants WHERE email = ?",
+      departed.email,
+    ],
+    [
+      "SELECT 1 FROM player_friendships WHERE ? IN (first_player_id, second_player_id)",
+      departed.id,
+    ],
+    ["SELECT 1 FROM push_subscriptions WHERE player_id = ?", departed.id],
+    ["SELECT 1 FROM game_invitations WHERE recipient_id = ?", departed.id],
+    ["SELECT 1 FROM avatar_cleanup WHERE object_key = ?", retiredPhoto],
+    ["SELECT 1 FROM game_commands WHERE game_id = ?", affected.id],
+    ["SELECT 1 FROM game_events WHERE game_id = ?", rematch.id],
+    ["SELECT 1 FROM competition_roster WHERE player_id = ?", departed.id],
+  ])
+    assert.equal(
+      await database.prepare(statement).bind(value).first(),
+      null,
+      statement,
+    );
+  assert.deepEqual(
+    (await database.prepare("PRAGMA foreign_key_check").all()).results,
+    [],
+  );
+
+  const surviving = await send(`competitions/${transferred.id}`, maya);
+  assert.equal(surviving.status, "open");
+  assert.equal(surviving.organizer.id, maya.id);
+  assert.ok(!surviving.name.includes(departed.name));
+  assert.deepEqual(
+    surviving.games.map(({ id }) => id),
+    [kept.id],
+  );
+  assert.equal(
+    (await send(`${gamePath(kept)}/history`, maya)).rallies.length,
+    1,
+  );
+  const closedView = await send(`competitions/${closed.id}`, alex);
+  assert.equal(closedView.organizer, null);
+  assert.equal(closedView.status, "ended");
+  assert.equal(
+    closedView.games.find(({ id }) => id === finished.id).status,
+    "finished",
+  );
+  assert.equal(
+    closedView.games.find(({ id }) => id === abandoned.id).status,
+    "abandoned",
+  );
+  assert.ok(revisionHints.some(({ id }) => id === transferred.id));
+  assert.ok(revisionHints.some(({ id }) => id === closed.id));
+
+  const replacement = await send(
+    "players",
+    departed,
+    { email: departed.email, displayName: "New player" },
+    201,
+  );
+  assert.notEqual(replacement.player.id, departed.id);
+  await send("me/deletion", departed, confirmation, 409);
+  assert.equal((await send("me", departed)).player.id, replacement.player.id);
+
+  // Rehearse replaying a trusted deletion record against a private restore
+  // of a snapshot that predates the request. The active database is unaffected.
+  const snapshot = await openLocalDatabase(t);
+  await migrateSchema(snapshot);
+  for (const player of [departed, maya]) {
+    await snapshot
+      .prepare(
+        "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .bind(player.id, player.email, player.name, createdAt)
+      .run();
+  }
+  activeDatabase = snapshot;
+  const { AccountDeletionDao } = await import(
+    "../apps/backend/dist/account-deletion/persistence/account-deletion.dao.js"
+  );
+  assert.ok(
+    await app
+      .get(AccountDeletionDao)
+      .accept(departed.email, departed.id, [], Date.now()),
+  );
+  await runScheduledDeletion({}, { ...env, DB: snapshot });
+  assert.equal(
+    await snapshot
+      .prepare("SELECT id FROM players WHERE id = ?")
+      .bind(departed.id)
+      .first(),
+    null,
+  );
+  assert.equal(
+    await snapshot
+      .prepare("SELECT id FROM players WHERE id = ?")
+      .bind(maya.id)
+      .first("id"),
+    maya.id,
+  );
+  assert.equal(
+    await database
+      .prepare("SELECT id FROM players WHERE email = ?")
+      .bind(departed.email)
+      .first("id"),
+    replacement.player.id,
+  );
+});

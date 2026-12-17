@@ -46,7 +46,7 @@ export type CompetitionSummary = {
   name: string;
   type: "free-form";
   firstServeStrategy?: FirstServeStrategy;
-  organizer: Player;
+  organizer: Player | null;
   roster: Player[];
   createdAt: string;
 } & ({ status: "open"; endedAt: null } | { status: "ended"; endedAt: string });

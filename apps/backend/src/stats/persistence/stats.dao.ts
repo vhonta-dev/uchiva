@@ -37,15 +37,15 @@ export class StatsDao {
       sql<OpponentRow>`
       WITH opponents AS (
         SELECT g.second_player_id AS id
-        FROM competition_games AS g
+        FROM available_competition_games AS g
         WHERE g.first_player_id = ${viewerId} AND g.status = 'finished'
         UNION
         SELECT g.first_player_id AS id
-        FROM competition_games AS g
+        FROM available_competition_games AS g
         WHERE g.second_player_id = ${viewerId} AND g.status = 'finished'
       )
       SELECT p.id, p.display_name
-      FROM opponents AS o JOIN players AS p ON p.id = o.id
+      FROM opponents AS o JOIN active_players AS p ON p.id = o.id
       ORDER BY p.display_name COLLATE NOCASE, p.id
     `.compile(queries),
     );
@@ -85,7 +85,7 @@ export class StatsDao {
       sql<PairHistoryRow>`
       WITH pair_games AS (
         SELECT id, competition_id, target, status, winner_id, created_at
-        FROM competition_games
+        FROM available_competition_games
         WHERE (first_player_id = ${viewerId} AND second_player_id = ${opponentId})
           OR (second_player_id = ${viewerId} AND first_player_id = ${opponentId})
       ), selected_games AS (${selection})
