@@ -29,6 +29,7 @@ jobs:
     environment: android-release
     outputs:
       publish-internal: ${{ steps.play-publishing.outputs.enabled }}
+      release-sequence: ${{ steps.version.outputs.sequence }}
     steps:
       - name: Read the Play publishing setting
         id: play-publishing
@@ -37,6 +38,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Assign the release sequence
+        id: version
+        shell: bash
+        run: |
+          # Sequences 1 and 2 were used before automated numbering.
+          sequence=$((GITHUB_RUN_NUMBER + 2))
+          printf 'Release sequence %s (phone %s, Wear OS %s)\n' \
+            "$sequence" "$((2 * sequence - 1))" "$((2 * sequence))"
+          printf 'sequence=%s\n' "$sequence" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -55,12 +65,17 @@ jobs:
           printf 'BUNDLETOOL_JAR=%s\n' "$bundletool" >> "$GITHUB_ENV"
       - name: Test and lint the Play variants
         working-directory: apps/android
-        run: ./gradlew --no-daemon :mobile:testPlayUnitTest :wear:testPlayUnitTest :mobile:lintPlay :wear:lintPlay
+        env:
+          RELEASE_SEQUENCE: ${{ steps.version.outputs.sequence }}
+        run: |
+          ./gradlew --no-daemon -PuchivaReleaseSequence="$RELEASE_SEQUENCE" \
+            :mobile:testPlayUnitTest :wear:testPlayUnitTest :mobile:lintPlay :wear:lintPlay
       - name: Sign APKs and bundles with the release key
         working-directory: apps/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_SIGNING_PROPERTIES: ${{ secrets.ANDROID_SIGNING_PROPERTIES }}
+          RELEASE_SEQUENCE: ${{ steps.version.outputs.sequence }}
         shell: bash
         run: |
           : "${ANDROID_KEYSTORE_BASE64:?Set the release keystore secret in GitHub}"
@@ -71,9 +86,10 @@ jobs:
           printf '%s\nstoreFile=ci-release.keystore\n' "$ANDROID_SIGNING_PROPERTIES" > keystore.properties
           unset ANDROID_KEYSTORE_BASE64 ANDROID_SIGNING_PROPERTIES
 
-          ./gradlew --no-daemon -PuchivaPlayUseReleaseKeystore=true \
+          ./gradlew --no-daemon -PuchivaPlayUseReleaseKeystore=true -PuchivaReleaseSequence="$RELEASE_SEQUENCE" \
             :mobile:assembleRelease :wear:assembleRelease :mobile:bundlePlay :wear:bundlePlay
-          python3 validate-play-bundles.py --apk-build-tools "$ANDROID_HOME/build-tools/35.0.0"
+          python3 validate-play-bundles.py --sequence "$RELEASE_SEQUENCE" \
+            --apk-build-tools "$ANDROID_HOME/build-tools/35.0.0"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uchiva-android-release
@@ -142,6 +158,7 @@ jobs:
         shell: bash
         env:
           UCHIVA_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.UCHIVA_PLAY_SERVICE_ACCOUNT_JSON }}
+          RELEASE_SEQUENCE: ${{ needs.build.outputs.release-sequence }}
         run: |
           : "${UCHIVA_PLAY_SERVICE_ACCOUNT_JSON:?Set the Google Play publishing service account secret}"
           umask 077
@@ -154,6 +171,5 @@ jobs:
             --scopes=https://www.googleapis.com/auth/androidpublisher)
           printf '::add-mask::%s\n' "$UCHIVA_PLAY_ACCESS_TOKEN"
           export UCHIVA_PLAY_ACCESS_TOKEN
-          sequence=$(awk -F= '$1 == "uchivaReleaseSequence" {print $2}' apps/android/gradle.properties)
           node apps/android/publish-play-bundles.mjs \
-            "$RUNNER_TEMP/uchiva-android-release/apps/android" "$sequence"
+            "$RUNNER_TEMP/uchiva-android-release/apps/android" "$RELEASE_SEQUENCE"
