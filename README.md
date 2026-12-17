@@ -132,13 +132,15 @@ To roll back the client rollout, restore the previous Access configuration, orig
 
 ### Publish the public showcase
 
-Wrangler builds `/about` and its images and stylesheet as Worker Static Assets.
+Wrangler builds `/about`, `/privacy`, `/delete-account` and their assets as
+Worker Static Assets. See the [privacy publication instructions](docs/release/privacy-policy.md)
+for the contact and effective date.
 The **Open Uchiva** button opens the app at `/`.
 
-If a Cloudflare Access application covers the whole hostname, make only
-`/about` and `/about-assets/*` public. Use public path overrides or
-path-specific Access applications with a Bypass policy for those two paths.
-Keep the existing Allow policy for sign-in.
+If a Cloudflare Access application covers the whole hostname, make `/about`,
+`/about-assets/*`, `/privacy` and `/delete-account` public. Use public path
+overrides or path-specific Access applications with a Bypass policy for those
+paths. Keep sign-in and account deletion requests authenticated.
 [Cloudflare Access application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
 
 After deployment, open `/about` in a signed-out browser and confirm the page

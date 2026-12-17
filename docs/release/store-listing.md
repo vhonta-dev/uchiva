@@ -1,15 +1,17 @@
-# Google Play listing draft
+# Google Play listing
 
-| Field             | Draft                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Name              | Uchiva - Play. Score. Achieve.                                                                                                   |
-| Short description | Keep table tennis scores, track matches, and play with friends.                                                                  |
-| Type and category | App → Sports                                                                                                                     |
-| Price             | Free                                                                                                                             |
-| Support email     | Choose a monitored public support address before completing the listing. Use a private channel for account and privacy requests. |
-| Website           | https://uchiva.vhonta.dev/about                                                                                                  |
-| Account deletion  | `https://uchiva.vhonta.dev/delete-account` once deployed and verified without the app.                                           |
-| Privacy policy    | `https://uchiva.vhonta.dev/privacy` once the approved policy is deployed and accessible without sign-in.                         |
+| Field             | Value                                                           |
+| ----------------- | --------------------------------------------------------------- |
+| Name              | Uchiva - Play. Score. Achieve.                                  |
+| Short description | Keep table tennis scores, track matches, and play with friends. |
+| Type and category | App → Sports                                                    |
+| Price             | Free                                                            |
+| Support email     | `<monitored public support email>`                              |
+| Website           | https://uchiva.vhonta.dev/about                                 |
+| Account deletion  | https://uchiva.vhonta.dev/delete-account                        |
+| Privacy policy    | https://uchiva.vhonta.dev/privacy                               |
+
+Use the same support address on the two public pages and verify both URLs before entering them in Play Console. [Privacy publication instructions](privacy-policy.md)
 
 ## Full description
 
@@ -17,7 +19,7 @@ Uchiva keeps score and saves match history for table tennis. Create a competitio
 
 Follow live scores on your Android phone or the web. Look up head-to-head results and review past games and rallies.
 
-With the Wear OS companion, you can score from your wrist while your phone is paired and signed in. Tap for your point, swipe for your opponent’s, or hold to undo.
+With the Wear OS companion, you can score from your wrist while your phone is paired and signed in. Tap for your point, swipe left for your opponent’s, or hold to undo.
 
 Uchiva is free and open source. The hosted service currently requires an invitation.
 

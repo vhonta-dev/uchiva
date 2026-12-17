@@ -7,7 +7,7 @@
     <link rel="canonical" href="https://uchiva.vhonta.dev/privacy" />
     <link rel="icon" href="/public/uchiva.png" type="image/png" />
     <link rel="stylesheet" href="/src/pages/about/about.css" />
-    <title>Privacy Policy Draft | Uchiva</title>
+    <title>Privacy Policy{{privacy-status}} | Uchiva</title>
   </head>
   <body>
     <header class="uchiva-header about-header">
@@ -19,24 +19,25 @@
       </div>
     </header>
     <main class="about-wrap privacy-policy">
-      <h1>Uchiva Privacy Policy (Draft)</h1>
-      <p><strong>Draft for review.</strong> This page describes the planned Google Play test release. The privacy policy for the Google Play test release is still being prepared.</p>
+      <h1>Uchiva Privacy Policy{{privacy-status}}</h1>
+      <!-- privacy-effective-date -->
+      <p>Vitalii Honta operates Uchiva, an invitation-only table tennis scoring service. This policy covers the hosted website, Android phone app and Wear OS companion.</p>
 
-      <h2>Accounts and play</h2>
-      <p>Uchiva is operated by Vitalii Honta. Uchiva uses Cloudflare Access and the configured sign-in provider to check whether you are invited. Uchiva receives your verified email address and uses it to link you to your player account. You choose a display name and may add a profile photo.</p>
-      <p>Uchiva stores player profiles, friendships, invitations, competitions, rosters, scores and game history to provide multiplayer scoring and statistics. Other authorized players can see your player name and photo and the results they have access to. The paired watch uses your phone’s session to view games and send scoring actions.</p>
+      <h2>What we collect and why</h2>
+      <p><strong>Account and profile.</strong> Cloudflare Access and your sign-in provider verify your identity and invitation. Uchiva stores your verified email address, player ID, display name, account and session information, and any profile photo you choose to upload. We use these to sign you in, protect your account and show your profile to other signed-in players.</p>
+      <p><strong>Play and activity.</strong> We store friendships, invitations, competition names and rosters, match dates, scores, serving information and point corrections to run multiplayer games and calculate match history and statistics. Authorized players can see your display name and photo, and the competitions and results they have access to. Your watch exchanges game information and scoring actions with your paired, signed-in phone through Google Play services.</p>
+      <p><strong>Notifications.</strong> Your watch can show an ongoing game notification. When you enable website notifications, Uchiva stores your browser’s subscription address and keys. Your browser’s push service delivers encrypted alerts to switch hands or let you know another player took over scoring.</p>
+      <p><strong>Service operation.</strong> Cloudflare hosts the service, database and private photo storage. It processes information such as IP addresses, request metadata, errors and sign-in events for security and troubleshooting. We use HTTPS for traffic to Uchiva. The phone encrypts its stored sign-in credentials with Android Keystore and excludes them from Android backup. Uchiva uses no advertising or analytics SDK.</p>
+      <p><strong>Earlier watch builds.</strong> When you used voice scoring, Uchiva sent short recordings to Cloudflare Workers AI for transcription. It could also send the transcript and the two players’ names, scoring aliases and IDs to interpret a scoring command. The current build uses touch scoring.</p>
 
-      <h2>Notifications</h2>
-      <p>Wear OS can display an ongoing game notification on the watch. If you also use the website and enable browser notifications, Uchiva stores a browser push subscription and sends game-invitation notifications through your browser’s push service.</p>
+      <h2>Retention and account deletion</h2>
+      <p>We keep your profile and associated play history while your account exists so you can keep playing and review your results. You can edit your profile, remove or replace your photo and disable notifications in your browser or device settings. Signing out or uninstalling leaves your account and online history in place.</p>
+      <p>Open <a href="/delete-account">Delete your Uchiva account</a> from the Android account menu or any browser. Once you verify ownership and confirm, Uchiva revokes your sessions and starts background deletion. The job removes your account, profile photos, friendships, roster entries, associated invitations, stored browser push subscriptions and games you played, created or recorded actions in. Games unrelated to your account can remain. Open competitions you organize can pass to a player on the roster or close.</p>
+      <p>Deleted database records can remain in Cloudflare’s recovery history for up to 30 days. Before making restored data available, we reapply accepted deletions. Cloudflare’s built-in Workers logs and traces are kept for up to seven days. Access sign-in logs follow <a href="https://developers.cloudflare.com/cloudflare-one/insights/logs/#log-retention">Cloudflare’s retention by plan</a> so we can investigate access issues. Account deletion leaves separate provider accounts intact. Sign-in and push providers may retain their own records under their privacy policies.</p>
 
-      <h2>Service providers and security</h2>
-      <p>Cloudflare hosts Uchiva and provides sign-in, storage, and request diagnostics. Uchiva uses a database for profiles and games and private object storage for avatar photos. The Android apps use Google Play services to communicate between your paired phone and watch. Network traffic to the hosted service uses HTTPS. Phone sign-in credentials are encrypted using Android Keystore and stored outside Android backup.</p>
-      <p>Uchiva’s application code contains no advertising or analytics SDK. Operational services may process IP addresses, request information and sign-in events. Uchiva uses these services to deliver and operate the app.</p>
-
-      <h2>Retention and your choices</h2>
-      <p>You can edit your profile and remove your photo from the player screen, sign out, or turn off notification permissions in device settings. Signing out ends the app session. Removing the app does not remove server-side profiles or game records.</p>
-      <p>Request account deletion from the Android account menu or the <a href="/delete-account">Uchiva account deletion page</a>. After you verify ownership and confirm, Uchiva revokes your sessions and queues removal of your account, profile, photos, friendships, matches, and associated history. Unrelated results can remain. A competition you organize can pass to a remaining player or close.</p>
-      <p>The final policy will provide the privacy contact, effective date, and verified terms for retained backups, logs, and provider-held data.</p>
+      <h2>Privacy requests</h2>
+      <p>You can ask about your data or request access, correction or deletion. We may verify your identity before acting on a request.</p>
+      <!-- privacy-contact -->
     </main>
   </body>
 </html>
