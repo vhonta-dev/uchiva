@@ -97,6 +97,7 @@ export function useGameCorrection(
           actionId: crypto.randomUUID(),
           expectedSequence: history.version,
           targetId: target.targetId,
+          modeVersion: game.modeVersion,
         },
       });
     },

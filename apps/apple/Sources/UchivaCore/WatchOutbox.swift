@@ -33,6 +33,7 @@ public struct WatchOutbox: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func append(_ action: QueuedWatchAction) -> Bool {
         guard account != nil, action.command.action == .point, points.count < Self.pointLimit else { return false }
+        if action.command.version != nil && points.contains(where: { $0.game == action.game }) { return false }
         points.append(action)
         return true
     }
@@ -61,7 +62,12 @@ public struct WatchOutbox: Codable, Equatable, Sendable {
     }
 
     public func projected(_ snapshot: WatchSnapshot) -> [WatchSnapshot.Score] {
-        let pending = points.filter { $0.game == snapshot.game.reference && !snapshot.recentActionIds.contains($0.command.id) }
+        let pending = points.filter {
+            $0.game == snapshot.game.reference &&
+                ($0.command.modeVersion ?? 0) == (snapshot.modeVersion ?? 0) &&
+                (!snapshot.twoWatch || $0.command.version == snapshot.historyVersion) &&
+                !snapshot.recentActionIds.contains($0.command.id)
+        }
         guard snapshot.canScore, snapshot.result == nil else { return snapshot.players }
         var players = snapshot.players
         for point in pending {

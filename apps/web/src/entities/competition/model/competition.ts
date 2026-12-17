@@ -17,6 +17,12 @@ export const firstServeOptions = {
 } as const;
 
 export type FirstServeStrategy = keyof typeof firstServeOptions;
+export type ScoringMode = "single" | "two-watch";
+export type ScoringModeAction = {
+  actionId: string;
+  mode: ScoringMode;
+  modeVersion: number;
+};
 
 export type CompetitionGame = {
   id: string;
@@ -28,6 +34,8 @@ export type CompetitionGame = {
   rematchOfId?: string | null;
   createdRevision?: number | null;
   historyVersion?: number;
+  scoringMode?: ScoringMode;
+  modeVersion?: number;
   firstServerId?: string;
   nextServerId?: string;
   dismissalRevision?: number;
@@ -56,7 +64,11 @@ export type Competition = CompetitionSummary & {
   revision?: number;
 };
 
-export type PointAction = { playerId: string; actionId: string };
+export type PointAction = {
+  playerId: string;
+  actionId: string;
+  modeVersion?: number | undefined;
+};
 
 export type CorrectionDirection = "undo" | "redo";
 export type CorrectionTarget = { targetId: string; label: string };
@@ -69,12 +81,14 @@ export type CorrectionAction = {
   actionId: string;
   expectedSequence: number;
   targetId: string;
+  modeVersion?: number | undefined;
 };
 
 export function coversGame(
   incoming: CompetitionGame,
   previous: CompetitionGame,
 ) {
+  if ((incoming.modeVersion ?? 0) < (previous.modeVersion ?? 0)) return false;
   if (
     incoming.historyVersion !== undefined ||
     previous.historyVersion !== undefined

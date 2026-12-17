@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +77,13 @@ internal fun UchivaScreen(model: UchivaViewModel) {
     val scroll = rememberScrollState()
     val statsGameId = model.stats.game?.id.takeIf { page == UchivaViewModel.Page.Stats }
     LaunchedEffect(page, statsGameId) { scroll.scrollTo(0) }
+    LaunchedEffect(profile?.id, competitions.foreground) {
+        if (profile == null || !competitions.foreground) return@LaunchedEffect
+        while (true) {
+            model.reportWatchReadiness()
+            delay(60_000L)
+        }
+    }
     BackHandler(enabled = page == UchivaViewModel.Page.CompetitionDetail) { model.show(UchivaViewModel.Page.Competitions) }
     BackHandler(enabled = page == UchivaViewModel.Page.Scoreboard) { model.backFromScoreboard() }
     BackHandler(enabled = page == UchivaViewModel.Page.Stats && model.stats.game != null) { model.stats.closeGame() }

@@ -17,6 +17,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     private let link: WCSession?
     private var observing: Task<Void, Never>?
     private var observedGame: GameReference?
+    private var compatibleWatchSeen: Date?
+    private var lastReadinessReport: (account: WatchAccount, ready: Bool, when: Date)?
+    private var reportingReadiness = false
     private(set) var handoff: GameInvitation?
 
     init(session: SessionStore, activateConnectivity: Bool = true) {
@@ -45,6 +48,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         observing = nil
         observedGame = nil
         handoff = nil
+        lastReadinessReport = nil
         if let created, created.account != account, session.hasRestored {
             try? FileManager.default.removeItem(at: createdFile)
         }
@@ -59,6 +63,25 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         try? link.updateApplicationContext([WatchHint.contextKey: data])
     }
 
+    func reportWatchReadiness() async {
+        guard let link, link.activationState == .activated, let account, !reportingReadiness else { return }
+        let now = Date()
+        let announcement = link.receivedApplicationContext[WatchRequest.readinessContextKey] as? Double
+        let announcedAt = announcement.map { Date(timeIntervalSince1970: $0) }
+        let evidence = [compatibleWatchSeen, announcedAt].compactMap { $0 }.max()
+        let ready = link.isPaired && link.isWatchAppInstalled && (evidence.map {
+            (-30.0..<600.0).contains(now.timeIntervalSince($0))
+        } ?? false)
+        if let last = lastReadinessReport, last.account == account, last.ready == ready,
+           now.timeIntervalSince(last.when) < 60 { return }
+        reportingReadiness = true
+        defer { reportingReadiness = false }
+        do {
+            try await client.reportWatchReadiness(ready)
+            if self.account == account { lastReadinessReport = (account, ready, now) }
+        } catch { }
+    }
+
     private var account: WatchAccount? {
         guard let scope = session.scope, let player = session.player else { return nil }
         return WatchAccount(scope: scope, playerId: player.id)
@@ -70,10 +93,26 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in publish(nil, revision: nil) }
+        Task { @MainActor in
+            publish(nil, revision: nil)
+            await reportWatchReadiness()
+        }
     }
 
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) { }
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
+        Task { @MainActor in compatibleWatchSeen = nil }
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            if !session.isPaired || !session.isWatchAppInstalled { compatibleWatchSeen = nil }
+            await reportWatchReadiness()
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        Task { @MainActor in await reportWatchReadiness() }
+    }
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
@@ -99,6 +138,11 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             }
             return WatchReply(status: .unavailable, message: "Open Uchiva on iPhone to restore your session.")
         }
+        let modeAware = (request.scoringProtocol ?? 0) >= WatchRequest.scoringProtocolVersion
+        if modeAware && (request.operation == .offers || request.account == account) {
+            compatibleWatchSeen = .now
+            Task { await reportWatchReadiness() }
+        }
         do {
             if request.operation == .offers {
                 let invitations = try await client.invitations()
@@ -120,6 +164,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             case .snapshot:
                 let saved = try await snapshot(game, for: account)
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
+                if !modeAware, (saved.modeVersion ?? 0) > 0 {
+                    return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to score this game.")
+                }
                 if saved.competitionOpen { observe(game, for: account) }
                 var response = WatchReply(status: .ok, account: account)
                 response.snapshot = saved
@@ -149,7 +196,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             case 400, 403, 409, 422: status = .rejected
             default: status = .unavailable
             }
-            return WatchReply(status: status, account: account, message: error.message)
+            return WatchReply(status: status, account: account, message: error.message, code: error.code)
         } catch {
             return WatchReply(status: .unavailable, account: self.account, message: "The iPhone could not reach Uchiva.")
         }
@@ -166,14 +213,17 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         let action: GameCommand.Action
         switch command.action {
         case .point:
-            body = .init(playerId: command.target, actionId: command.id)
+            body = .init(playerId: command.target, actionId: command.id, expectedSequence: command.version, modeVersion: command.modeVersion)
             action = .points
         case .undo, .redo:
-            body = .init(actionId: command.id, targetId: command.target, expectedSequence: command.version)
+            body = .init(actionId: command.id, targetId: command.target, expectedSequence: command.version, modeVersion: command.modeVersion)
             action = command.action == .undo ? .undo : .redo
         case .takeover:
-            body = .init()
+            body = .init(modeVersion: command.modeVersion)
             action = .scorer
+        case .scoringMode:
+            body = .init(actionId: command.id, modeVersion: command.modeVersion, mode: command.mode)
+            action = .scoringMode
         case .finish:
             body = .init(expectedHistoryVersion: command.version)
             action = .dismiss

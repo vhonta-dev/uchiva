@@ -1,6 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { competitionQuery } from "../api/competition.queries";
-import type { Competition, CompetitionGame } from "./competition";
+import {
+  type Competition,
+  type CompetitionGame,
+  coversGame,
+} from "./competition";
 
 export function refreshCompetition(
   client: QueryClient,
@@ -40,10 +44,12 @@ export async function applyCompetitionWrite(
       ...current,
       games: current.games.map((game) => {
         if (game.id !== saved.id) return game;
+        if (!coversGame(saved, game)) return game;
         if (
           !saved.history &&
           game.history &&
-          saved.historyVersion === game.history.version
+          saved.historyVersion === game.history.version &&
+          saved.modeVersion === game.modeVersion
         )
           return game;
         return saved;

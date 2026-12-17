@@ -17,6 +17,7 @@ struct GameScoreboard: View {
     @State private var history: RallyHistory?
     @State private var historyError: String?
     @State private var confirmAbandon = false
+    @State private var takeoverNoticeVersion: Int?
 
     private var competition: Competition? { store.saved[reference.competitionId] }
     private var game: CompetitionGame? { competition?.games?.first { $0.id == reference.gameId } }
@@ -107,9 +108,9 @@ struct GameScoreboard: View {
                                 .opacity(next == score.id ? 1 : 0)
                                 .accessibilityHidden(next != score.id)
                         }
-                        if !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live {
+                        if !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live && !game.twoWatch {
                             Button("+1 point") {
-                                submit(.points, body: .init(playerId: score.id, actionId: GameCommand.id()))
+                                submit(.points, body: .init(playerId: score.id, actionId: GameCommand.id(), modeVersion: game.modeVersion))
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(store.working || awaiting != nil)
@@ -139,14 +140,28 @@ struct GameScoreboard: View {
                 .disabled(store.working)
         }
         VStack(alignment: .leading, spacing: 12) {
-            if competition.isOpen, scorer, successor == nil, let history = game.history {
+            if competition.isOpen, scorer || (game.twoWatch && participates), successor == nil, let history = game.history {
                 HStack {
-                    correction(.undo, history.undo, version: history.version)
-                    correction(.redo, history.redo, version: history.version)
+                    correction(.undo, history.undo, version: history.version, modeVersion: game.modeVersion)
+                    correction(.redo, history.redo, version: history.version, modeVersion: game.modeVersion)
                 }
             }
-            if competition.isOpen, participates, !scorer, game.status == .live {
-                Button("Take over scoring") { submit(.scorer) }
+            if competition.isOpen, game.status == .live, scorer || game.modeVersion != nil {
+                Text((game.scoringMode ?? .single).title).font(.footnote)
+                if scorer {
+                    Button(game.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") {
+                        submit(.scoringMode, body: .init(
+                            actionId: GameCommand.id(), modeVersion: game.modeVersion ?? 0,
+                            mode: game.twoWatch ? .single : .twoWatch
+                        ))
+                    }
+                    if let takeoverNoticeVersion, takeoverNoticeVersion == game.modeVersion {
+                        Text("Check any pending rally with the other player before scoring.").font(.footnote)
+                    }
+                }
+            }
+            if competition.isOpen, participates, !scorer, game.status == .live, !game.twoWatch {
+                Button("Take over scoring") { submit(.scorer, body: .init(modeVersion: game.modeVersion)) }
             }
             if competition.isOpen, competition.organizer?.id == viewer.id, game.status == .live {
                 Button("Abandon game", role: .destructive) { confirmAbandon = true }
@@ -169,11 +184,11 @@ struct GameScoreboard: View {
     }
 
     private func correction(
-        _ action: GameCommand.Action, _ target: CompetitionGame.Correction?, version: Int
+        _ action: GameCommand.Action, _ target: CompetitionGame.Correction?, version: Int, modeVersion: Int?
     ) -> some View {
         Button {
             guard let target else { return }
-            submit(action, body: .init(actionId: GameCommand.id(), targetId: target.targetId, expectedSequence: version))
+            submit(action, body: .init(actionId: GameCommand.id(), targetId: target.targetId, expectedSequence: version, modeVersion: modeVersion))
         } label: {
             VStack {
                 Text(action.label).font(.headline)
@@ -213,6 +228,8 @@ struct GameScoreboard: View {
             if action == .rematch, saved.rematchOfId == reference.gameId {
                 let target = GameReference(competitionId: reference.competitionId, gameId: saved.id)
                 openRematch(target)
+            } else if action == .scoringMode, saved.scoringMode == .single {
+                takeoverNoticeVersion = saved.modeVersion
             } else if action == .dismiss {
                 close()
             }

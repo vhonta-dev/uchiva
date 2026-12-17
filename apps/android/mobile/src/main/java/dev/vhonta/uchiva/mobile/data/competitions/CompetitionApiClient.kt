@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.vhonta.uchiva.mobile.data.network.apiRequest
 import dev.vhonta.uchiva.mobile.data.network.objects
 import dev.vhonta.uchiva.mobile.data.players.toPlayer
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,11 +32,13 @@ internal class CompetitionApiClient(private val token: String) {
     fun addCompetitionGame(id: String, setup: CompetitionGameSetup): CompetitionGame {
         val body = JSONObject().put("firstPlayerId", setup.firstPlayerId)
             .put("secondPlayerId", setup.secondPlayerId).put("target", setup.target)
+            .put("scoringMode", setup.scoringMode.wireValue)
         return request("competitions/${Uri.encode(id)}/games", body).toCompetitionGame()
     }
 
     fun awardPoint(id: String, gameId: String, action: PointAction): CompetitionGame {
         val body = JSONObject().put("playerId", action.playerId).put("actionId", action.actionId)
+            .put("modeVersion", action.modeVersion).put("expectedSequence", action.expectedSequence)
         return request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/points", body)
             .toCompetitionGame()
     }
@@ -43,13 +46,27 @@ internal class CompetitionApiClient(private val token: String) {
     fun correctGame(id: String, gameId: String, action: CorrectionAction): CompetitionGame {
         val body = JSONObject().put("actionId", action.actionId)
             .put("expectedSequence", action.expectedSequence).put("targetId", action.target.targetId)
+            .put("modeVersion", action.modeVersion)
         return request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/${action.direction.endpoint}", body)
             .toCompetitionGame()
     }
 
-    fun takeOverScoring(id: String, gameId: String): CompetitionGame =
-        request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/scorer", JSONObject())
+    fun takeOverScoring(id: String, gameId: String, modeVersion: Long?): CompetitionGame =
+        request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/scorer", JSONObject().put("modeVersion", modeVersion))
             .toCompetitionGame()
+
+    fun changeScoringMode(id: String, gameId: String, action: ScoringModeAction) =
+        request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/scoring-mode", JSONObject()
+            .put("mode", action.mode.wireValue).put("modeVersion", action.modeVersion).put("actionId", action.actionId))
+            .toCompetitionGame()
+
+    fun reportWatchReadiness(ready: Boolean) {
+        request("competitions/watch-readiness", JSONObject().put("ready", ready))
+    }
+
+    fun watchReadiness(id: String, first: String, second: String) = request(
+        "competitions/${Uri.encode(id)}/watch-readiness?firstPlayerId=${Uri.encode(first)}&secondPlayerId=${Uri.encode(second)}",
+    ).getBoolean("bothReady")
 
     fun rematch(id: String, gameId: String, action: RematchAction?) =
         request("competitions/${Uri.encode(id)}/games/${Uri.encode(gameId)}/rematch", JSONObject()
@@ -104,6 +121,8 @@ private fun JSONObject.toCompetitionGame(): CompetitionGame {
         dismissalRevision = if (isNull("dismissalRevision")) null else getLong("dismissalRevision"),
         savedSwitchHands = if (isNull("switchHands")) null else getBoolean("switchHands"),
         firstServerId = if (isNull("firstServerId")) null else getString("firstServerId"),
+        scoringMode = ScoringMode.read(optString("scoringMode", "single")),
+        modeVersion = if (isNull("modeVersion")) null else getLong("modeVersion"),
         scores = getJSONArray("players").objects { CompetitionScore(it.getString("id"), it.getLong("score")) },
     )
 }

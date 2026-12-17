@@ -2,6 +2,7 @@ package dev.vhonta.uchiva.mobile.data.competitions
 
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 
 internal data class CompetitionSummary(
     val id: String,
@@ -50,6 +51,8 @@ internal data class CompetitionGame(
     val dismissalRevision: Long? = null,
     val savedSwitchHands: Boolean? = null,
     val firstServerId: String? = null,
+    val scoringMode: ScoringMode = ScoringMode.Single,
+    val modeVersion: Long? = null,
 ) {
     val nextServerId: String?
         get() {
@@ -74,13 +77,19 @@ internal fun Competition.canFinish(game: CompetitionGame, viewerId: String?) =
         game.winnerId != null && game.historyVersion != null && game.dismissalRevision == null &&
         games.none { it.rematchOfId == game.id }
 
-internal data class CompetitionGameSetup(val firstPlayerId: String, val secondPlayerId: String, val target: Int)
+internal data class CompetitionGameSetup(
+    val firstPlayerId: String, val secondPlayerId: String, val target: Int, val scoringMode: ScoringMode = ScoringMode.Single,
+)
+
+internal data class ScoringModeAction(val mode: ScoringMode, val modeVersion: Long, val actionId: String)
 
 internal data class RallyHistory(val gameId: String, val version: Long, val rallies: List<Rally>)
 
 internal data class Rally(val playerId: String, val scores: Map<String, Long>)
 
-internal data class PointAction(val playerId: String, val actionId: String)
+internal data class PointAction(
+    val playerId: String, val actionId: String, val modeVersion: Long? = null, val expectedSequence: Long? = null,
+)
 
 internal enum class CorrectionDirection(val endpoint: String, val label: String) {
     Undo("undo", "Undo"),
@@ -105,6 +114,7 @@ internal data class CorrectionAction(
     val actionId: String,
     val expectedSequence: Long,
     val target: CorrectionTarget,
+    val modeVersion: Long? = null,
 )
 
 internal data class RematchAction(val id: String, val version: Long)

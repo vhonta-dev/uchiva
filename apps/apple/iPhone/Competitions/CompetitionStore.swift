@@ -88,9 +88,9 @@ final class CompetitionStore {
         }
     }
 
-    func start(_ competitionId: String, first: String, second: String, target: Int) async -> GameReference? {
+    func start(_ competitionId: String, first: String, second: String, target: Int, scoringMode: ScoringMode) async -> GameReference? {
         await perform {
-            let game = try await client.start(competitionId, first: first, second: second, target: target)
+            let game = try await client.start(competitionId, first: first, second: second, target: target, scoringMode: scoringMode)
             let reference = GameReference(competitionId: competitionId, gameId: game.id)
             bridge.rememberCreated(reference)
             await refreshForDisplay(competitionId)

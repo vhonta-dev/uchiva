@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
 import type { FirstServeStrategy } from "../game-rules.ts";
+import type { ScoringMode, ScoringModeAction } from "../scoring-mode.ts";
 import {
   type CorrectionOperation,
   gameHistoryColumns,
@@ -11,6 +12,7 @@ import {
   historyWrites,
   type PointOperation,
 } from "./game-history.queries.ts";
+import { scoringModeQueries } from "./scoring-mode.queries.ts";
 
 type CompetitionRow = {
   id: string;
@@ -51,6 +53,8 @@ export type CompetitionGameRow = {
   ended_at: string | null;
   dismissal_revision: number | null;
   dismissed_history_version: number | null;
+  scoring_mode: ScoringMode;
+  scoring_mode_version: number;
 };
 
 export type CompetitionGameHistoryRow = CompetitionGameRow & {
@@ -159,12 +163,13 @@ const competitionQueries = {
     createdAt: string;
     rematchOfId: string | null;
     randomFirstServerId: string;
+    scoringMode: ScoringMode;
     rematchActionId?: string | undefined;
     expectedHistoryVersion?: number | undefined;
   }) => sql<CompetitionGameRow>`
     INSERT INTO competition_games (
       id, competition_id, creator_id, first_player_id, second_player_id, target, created_at,
-      rematch_of_id, created_revision, first_server_id, serve_revision
+      rematch_of_id, created_revision, first_server_id, serve_revision, scoring_mode, scoring_mode_version
     )
     SELECT ${game.id}, c.id, ${game.creatorId}, ${game.firstId}, ${game.secondId},
            ${game.target}, ${game.createdAt}, ${game.rematchOfId},
@@ -183,7 +188,8 @@ const competitionQueries = {
                ORDER BY previous.ended_at DESC, previous.id DESC LIMIT 1
              )
            END, ${game.randomFirstServerId}),
-           c.revision + 1
+           c.revision + 1, ${game.scoringMode},
+           CASE WHEN ${game.scoringMode} = 'two-watch' THEN 1 ELSE 0 END
     FROM competitions AS c
     WHERE c.id = ${game.competitionId} AND c.ended_at IS NULL
       AND EXISTS (
@@ -211,6 +217,7 @@ const competitionQueries = {
             AND source.first_player_id = ${game.firstId}
             AND source.second_player_id = ${game.secondId}
             AND source.target = ${game.target}
+            AND source.scoring_mode = ${game.scoringMode}
         )
       )
     RETURNING *`,
@@ -250,11 +257,18 @@ const orderedWrites = {
     RETURNING dismissal_revision`,
   // Not a game-history command, so undo targets and game_commands kinds stay
   // as they are. Corrections, finish and rematch follow the new scorer.
-  takeOverScoring: (competitionId: string, gameId: string, playerId: string) =>
+  takeOverScoring: (
+    competitionId: string,
+    gameId: string,
+    playerId: string,
+    modeVersion: number,
+  ) =>
     sql<{ id: string }>`
-    UPDATE competition_games SET creator_id = ${playerId}
+    UPDATE competition_games SET creator_id = ${playerId},
+      scoring_mode_version = scoring_mode_version + (scoring_mode_version > 0)
     WHERE id = ${gameId} AND competition_id = ${competitionId}
       AND status = 'in_progress' AND creator_id <> ${playerId}
+      AND scoring_mode = 'single' AND scoring_mode_version = ${modeVersion}
       AND ${playerId} IN (first_player_id, second_player_id)
       AND EXISTS (SELECT 1 FROM competitions WHERE id = ${competitionId} AND ended_at IS NULL)
     RETURNING id`,
@@ -412,6 +426,48 @@ export class CompetitionsDao {
     return { competition, roster };
   }
 
+  async reportWatchReadiness(
+    sessionId: string,
+    now: number,
+    expiresAt: number,
+    ready: boolean,
+  ) {
+    await this.database.batch([
+      scoringModeQueries.clearExpiredReadiness(now).compile(queries),
+      (ready
+        ? scoringModeQueries.reportReadiness(sessionId, now, expiresAt)
+        : scoringModeQueries.clearReadiness(sessionId)
+      ).compile(queries),
+    ]);
+  }
+
+  async pairWatchReadiness(first: string, second: string, now: number) {
+    const [row] = await this.database.query(
+      scoringModeQueries.readyPlayers(first, second, now).compile(queries),
+    );
+    return row?.count === 2;
+  }
+
+  async changeScoringMode(input: ScoringModeAction) {
+    const [, [applied], , [action], [competition], [game]] =
+      await this.database.batch([
+        scoringModeQueries.recordChange(input).compile(queries),
+        scoringModeQueries.applyChange(input).compile(queries),
+        orderedWrites.advanceRevision(input.competitionId).compile(queries),
+        scoringModeQueries.action(input).compile(queries),
+        competitionQueries.find(input.competitionId).compile(queries),
+        competitionQueries
+          .gameWithHistory(input.competitionId, input.gameId)
+          .compile(queries),
+      ]);
+    return {
+      action,
+      competition,
+      game,
+      revision: applied ? competition?.revision : undefined,
+    };
+  }
+
   async findWithGame(id: string, gameId: string) {
     const [[competition], [game]] = await this.database.batch([
       competitionQueries.find(id).compile(queries),
@@ -524,11 +580,12 @@ export class CompetitionsDao {
     competitionId: string,
     gameId: string,
     playerId: string,
+    modeVersion: number,
   ) {
     const [[applied], , [competition], [game], players] =
       await this.database.batch([
         orderedWrites
-          .takeOverScoring(competitionId, gameId, playerId)
+          .takeOverScoring(competitionId, gameId, playerId, modeVersion)
           .compile(queries),
         orderedWrites.advanceRevision(competitionId).compile(queries),
         competitionQueries.find(competitionId).compile(queries),

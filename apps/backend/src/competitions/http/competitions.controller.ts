@@ -8,10 +8,17 @@ import {
   Inject,
   Param,
   Post,
+  Query,
+  Req,
   Res,
 } from "@nestjs/common";
 import { identityHeader } from "../../identity.ts";
 import { PlayersService } from "../../players/players.service.ts";
+import { appSessionRequired } from "../../sessions/access-token.ts";
+import {
+  type ApplicationSessionRequest,
+  applicationSessionId,
+} from "../../sessions/http/application-session.guard.ts";
 import { CompetitionsService } from "../competitions.service.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
@@ -19,9 +26,13 @@ import {
   AwardPoint,
   CorrectGame,
   DismissGame,
+  GamePair,
   NewCompetition,
   NewCompetitionGame,
+  ScoringVersion,
   StartRematch,
+  UpdateScoringMode,
+  WatchReadiness,
 } from "./competition.dto.ts";
 
 export function replyWithRevision<T>(
@@ -91,6 +102,27 @@ export class CompetitionsController {
     return this.competitions.scoreboard(actor.id, id, gameId);
   }
 
+  @Post("watch-readiness")
+  @HttpCode(200)
+  async reportWatchReadiness(
+    @Req() request: ApplicationSessionRequest,
+    @Body() input: WatchReadiness,
+  ) {
+    const sessionId = request[applicationSessionId];
+    if (!sessionId) throw appSessionRequired();
+    return this.competitions.reportWatchReadiness(sessionId, input.ready);
+  }
+
+  @Get(":id/watch-readiness")
+  async watchReadiness(
+    @Headers(identityHeader) identity: string | undefined,
+    @Param("id") id: string,
+    @Query() input: GamePair,
+  ) {
+    const actor = await this.players.require(identity);
+    return this.competitions.watchReadiness(actor.id, id, input);
+  }
+
   @Post(":id/games")
   async createGame(
     @Headers(identityHeader) identity: string | undefined,
@@ -145,13 +177,42 @@ export class CompetitionsController {
     @Headers(identityHeader) identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
+    @Body() input: ScoringVersion,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
     return replyWithRevision(
       response,
       id,
-      await this.competitions.takeOverScoring(actor.id, id, gameId),
+      await this.competitions.takeOverScoring(
+        actor.id,
+        id,
+        gameId,
+        input?.modeVersion,
+      ),
+    );
+  }
+
+  @Post(":id/games/:gameId/scoring-mode")
+  @HttpCode(200)
+  async changeScoringMode(
+    @Headers(identityHeader) identity: string | undefined,
+    @Param("id") id: string,
+    @Param("gameId") gameId: string,
+    @Body() input: UpdateScoringMode,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const actor = await this.players.require(identity);
+    return replyWithRevision(
+      response,
+      id,
+      await this.competitions.changeScoringMode({
+        ...input,
+        competitionId: id,
+        gameId,
+        actorId: actor.id,
+        actionId: input.actionId.toLowerCase(),
+      }),
     );
   }
 

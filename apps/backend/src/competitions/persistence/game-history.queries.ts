@@ -30,6 +30,8 @@ type GameOperation = {
 export type PointOperation = GameOperation & {
   competitionId: string;
   playerId: string;
+  modeVersion?: number | undefined;
+  expectedSequence?: number | undefined;
 };
 
 export type CorrectionOperation = GameOperation & {
@@ -37,17 +39,27 @@ export type CorrectionOperation = GameOperation & {
   kind: "undo" | "redo";
   expectedSequence: number;
   targetId: string;
+  modeVersion?: number | undefined;
 };
 
 export type CorrectionCommandRow = {
   game_id: string;
   command_id: string;
   kind: "award_point" | "abandon" | "undo" | "redo";
+  actor_id: string | null;
   target_command_id: string | null;
   player_id: string | null;
   player_name: string | null;
   ended_at: string | null;
 };
+
+export function pointRequest({
+  playerId,
+  modeVersion,
+  expectedSequence,
+}: PointOperation | Omit<PointOperation, "occurredAt">) {
+  return JSON.stringify({ playerId, modeVersion, expectedSequence });
+}
 
 const correctionsLocked = sql`(
   EXISTS (SELECT 1 FROM available_competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id)
@@ -124,9 +136,18 @@ export const historyWrites = {
   award: (operation: PointOperation) =>
     insertCommand(
       { ...operation, kind: "award_point" },
-      sql`json_object('playerId', ${operation.playerId})`,
+      sql`${pointRequest(operation)}`,
       sql`g.competition_id = ${operation.competitionId}
-        AND g.creator_id = ${operation.actorId} AND g.status = 'in_progress'
+        AND g.status = 'in_progress'
+        AND g.scoring_mode_version = ${operation.modeVersion ?? 0}
+        AND (
+          (g.scoring_mode = 'single' AND g.creator_id = ${operation.actorId})
+          OR (
+            g.scoring_mode = 'two-watch'
+            AND ${operation.actorId} = ${operation.playerId}
+            AND (SELECT max(sequence) FROM game_events WHERE game_id = g.id) = ${operation.expectedSequence ?? null}
+          )
+        )
         AND ${operation.playerId} IN (g.first_player_id, g.second_player_id)
         AND EXISTS (SELECT 1 FROM competitions WHERE id = g.competition_id AND ended_at IS NULL)`,
     ),
@@ -177,7 +198,11 @@ export const historyWrites = {
     SELECT g.id, ${operation.actionId}, ${operation.kind}, ${operation.actorId}, ${request}, ${operation.targetId}
     FROM available_competition_games AS g
     WHERE g.id = ${operation.gameId} AND g.competition_id = ${operation.competitionId}
-      AND g.creator_id = ${operation.actorId}
+      AND g.scoring_mode_version = ${operation.modeVersion ?? 0}
+      AND (
+        g.creator_id = ${operation.actorId}
+        OR (g.scoring_mode = 'two-watch' AND ${operation.actorId} IN (g.first_player_id, g.second_player_id))
+      )
       AND NOT ${correctionsLocked}
       AND (SELECT max(sequence) FROM game_events WHERE game_id = g.id) = ${operation.expectedSequence}
     ON CONFLICT (game_id, command_id) DO NOTHING`,
@@ -198,7 +223,7 @@ export const historyWrites = {
 };
 
 const correctionCommands = sql`
-      SELECT c.game_id, c.command_id, c.kind, c.target_command_id,
+      SELECT c.game_id, c.command_id, c.kind, c.target_command_id, c.actor_id,
         recipient.id AS player_id, recipient.display_name AS player_name,
         CASE WHEN c.kind = 'abandon' THEN e.occurred_at ELSE finished.occurred_at END AS ended_at
       FROM available_competition_games AS g
@@ -232,7 +257,9 @@ export const historyQueries = {
     gameId: string | null = null,
   ) => sql<CorrectionCommandRow>`
       ${correctionCommands}
-      WHERE g.competition_id = ${competitionId} AND g.creator_id = ${viewerId}
+      WHERE g.competition_id = ${competitionId}
+        AND (g.creator_id = ${viewerId}
+          OR (g.scoring_mode = 'two-watch' AND ${viewerId} IN (g.first_player_id, g.second_player_id)))
         AND (${gameId} IS NULL OR g.id = ${gameId}) AND NOT ${correctionsLocked}
       ORDER BY g.id, e.sequence`,
   rallyCommands: (

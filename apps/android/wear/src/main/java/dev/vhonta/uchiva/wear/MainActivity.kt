@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope, ScoreboardPhoneClient(applicationContext), InvitationPhoneClient(applicationContext),
             PendingWatchCommandStore(applicationContext), cues,
             clock = SystemClock::uptimeMillis,
+            gesturePreferences = getSharedPreferences("scoring-gesture", MODE_PRIVATE),
         )
     }
     // Ambient only happens through a palm cover or the power button while the screen is kept on.

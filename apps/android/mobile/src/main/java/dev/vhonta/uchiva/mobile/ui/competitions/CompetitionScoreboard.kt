@@ -71,6 +71,7 @@ import dev.vhonta.uchiva.mobile.ui.theme.StatusBadge
 import dev.vhonta.uchiva.mobile.ui.theme.badge
 import dev.vhonta.uchiva.mobile.ui.theme.playerTint
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.util.Locale
@@ -95,7 +96,8 @@ internal fun CompetitionScoreboard(
     }
     val gameOrganizer = game.creatorId == profile.id
     val competitionOrganizer = summary.organizer?.id == profile.id
-    val canScore = gameOrganizer && summary.isOpen && game.status == CompetitionGameStatus.InProgress
+    val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
+    val canScore = gameOrganizer && live && game.scoringMode == ScoringMode.Single
     val canAbandon = competitionOrganizer && summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }
     var confirmAbandon by rememberSaveable(game.id) { mutableStateOf(false) }
@@ -158,7 +160,7 @@ internal fun CompetitionScoreboard(
             }
         }
     }
-    if (gameOrganizer && (game.historyVersion != null || game.history != null)) {
+    if ((gameOrganizer || game.history != null) && (game.historyVersion != null || game.history != null)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (direction in CorrectionDirection.entries) {
                 val target = state.correctionTarget(game, direction)
@@ -198,6 +200,17 @@ internal fun CompetitionScoreboard(
     if (game.tied) Text("Tied")
     if (state.savingCorrection) Text("Saving correction…")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (live && (gameOrganizer || game.modeVersion != null)) {
+            Text(game.scoringMode.label)
+            if (gameOrganizer) {
+                OutlinedButton(onClick = { state.changeScoringMode(game) }, enabled = !state.busy) {
+                    Text(if (game.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer" else "Enable two-watch scoring")
+                }
+                if (state.scoringModeNotice == (game.id to game.modeVersion)) {
+                    Text("Check any pending rally with the other player before scoring.")
+                }
+            }
+        }
         if (state.canTakeOver(game)) {
             Text("${summary.scoringPlayer(game.creatorId).displayName} is scoring this game.")
             OutlinedButton(onClick = { state.takeOverScoring(game) }, enabled = !state.busy) { Text("Take over scoring") }

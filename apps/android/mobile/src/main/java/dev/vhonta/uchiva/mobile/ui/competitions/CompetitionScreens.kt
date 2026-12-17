@@ -29,6 +29,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -216,7 +219,7 @@ internal fun CompetitionDetailScreen(
     }
     if (summary.isOpen) {
         if (summary.roster.any { it.id == profile.id }) {
-            CompetitionGameForm(summary, profile.id, state.busy, state::addCompetitionGame)
+            CompetitionGameForm(summary, profile.id, state.busy, state.foreground, state::watchReadiness, state::addCompetitionGame)
         }
     }
     Text("Roster", style = MaterialTheme.typography.titleMedium)
@@ -274,6 +277,8 @@ private fun CompetitionGameForm(
     summary: CompetitionSummary,
     playerId: String,
     busy: Boolean,
+    foreground: Boolean,
+    watchReadiness: suspend (String, String) -> Boolean,
     addGame: (CompetitionGameSetup) -> Unit,
 ) {
     var secondId by rememberSaveable(summary.id) { mutableStateOf("") }
@@ -282,6 +287,16 @@ private fun CompetitionGameForm(
     val other = summary.roster.filterNot { it.id == playerId }.firstOrNull()
     val fixedPair = summary.roster.size == 2 && first != null && other != null
     val second = if (fixedPair) other else summary.roster.find { it.id == secondId }
+    var modeOverride by rememberSaveable(summary.id) { mutableStateOf<ScoringMode?>(null) }
+    var ready by remember(summary.id, first?.id, second?.id) { mutableStateOf(false) }
+    LaunchedEffect(summary.id, first?.id, second?.id, foreground) {
+        if (!foreground || first == null || second == null) return@LaunchedEffect
+        while (true) {
+            ready = watchReadiness(first.id, second.id)
+            delay(30_000)
+        }
+    }
+    val mode = modeOverride ?: if (ready) ScoringMode.TwoWatch else ScoringMode.Single
     Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier.padding(UchivaTokens.spaceLarge.dp),
@@ -312,10 +327,17 @@ private fun CompetitionGameForm(
                     ) { Text("$points points") }
                 }
             }
+            Text("Scoring", style = MaterialTheme.typography.labelLarge)
+            ScoringMode.entries.forEach { option ->
+                OutlinedButton(
+                    onClick = { modeOverride = option }, modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
+            }
             Button(
                 onClick = {
                     if (first != null && second != null && first.id != second.id) {
-                        addGame(CompetitionGameSetup(first.id, second.id, target))
+                        addGame(CompetitionGameSetup(first.id, second.id, target, mode))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

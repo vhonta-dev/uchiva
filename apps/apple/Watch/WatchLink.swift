@@ -37,6 +37,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
+            if session.activationState == .activated, session.isCompanionAppInstalled {
+                try? session.updateApplicationContext([WatchRequest.readinessContextKey: Date().timeIntervalSince1970])
+            }
             received(session.receivedApplicationContext[WatchHint.contextKey] as? Data)
             onReachability?()
         }

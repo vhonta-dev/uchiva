@@ -643,9 +643,16 @@ test("NestJS player and competition API persists and authorizes requests through
     return fetchD1(new Request(url, options), database);
   });
 
-  async function request(path, { email, data, status, code, method } = {}) {
+  async function request(
+    path,
+    { email, data, status, code, method, token, revision } = {},
+  ) {
     const headers = {};
     if (email) headers["X-Ping-Pong-Verified-Email"] = email;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers["X-Ping-Pong-Require-App-Session"] = "1";
+    }
     if (data !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetchHttp(`${await app.getUrl()}/api/${path}`, {
       headers,
@@ -662,6 +669,12 @@ test("NestJS player and competition API persists and authorizes requests through
     if (code) {
       assert.equal(body.code, code);
       assert.equal(typeof body.message, "string");
+    }
+    if (revision !== undefined) {
+      assert.equal(
+        response.headers.get("X-Ping-Pong-Competition-Revision") !== null,
+        revision,
+      );
     }
     return body;
   }
@@ -1601,6 +1614,215 @@ test("NestJS player and competition API persists and authorizes requests through
       );
     },
   );
+  await t.test(
+    "two-watch readiness, competing claims, corrections, and mode changes",
+    async () => {
+      const competition = await request("competitions", {
+        email: alex,
+        data: { name: "Two-watch match", playerIds: [alexId, samId] },
+        status: 201,
+      });
+      const root = `competitions/${competition.id}`;
+      const pair = { firstPlayerId: alexId, secondPlayerId: samId };
+      const readiness = (email = alex, selected = pair, status = 200) =>
+        request(`${root}/watch-readiness?${new URLSearchParams(selected)}`, {
+          email,
+          status,
+        });
+      assert.deepEqual(await readiness(), { bothReady: false });
+      await readiness(pat, pair, 400);
+      await readiness(alex, { ...pair, secondPlayerId: patId }, 400);
+      await request("competitions/watch-readiness", {
+        email: alex,
+        data: { ready: true },
+        status: 401,
+      });
+      const alexWatch = await bootstrap.bootstrap(alex);
+      const samWatch = await bootstrap.bootstrap(sam);
+      const samOtherWatch = await bootstrap.bootstrap(sam);
+      const report = (session) =>
+        request("competitions/watch-readiness", {
+          token: issueAccessToken(
+            {
+              id: session.session,
+              playerId: session.player.id,
+              expiresAt: session.expiresAt,
+            },
+            Math.floor(Date.now() / 1000),
+          ).token,
+          data: { ready: true },
+        });
+      await report(alexWatch);
+      await report(samWatch);
+      assert.deepEqual(await readiness(), { bothReady: true });
+      await report(samOtherWatch);
+      await database
+        .prepare(
+          "UPDATE watch_readiness SET expires_at = 0 WHERE session_id = ?",
+        )
+        .bind(samWatch.session)
+        .run();
+      assert.deepEqual(await readiness(), { bothReady: true });
+      await database
+        .prepare(
+          "UPDATE application_sessions SET revoked_at = issued_at WHERE id = ?",
+        )
+        .bind(samOtherWatch.session)
+        .run();
+      assert.deepEqual(await readiness(), { bothReady: false });
+      await database
+        .prepare("DELETE FROM application_sessions WHERE id = ?")
+        .bind(alexWatch.session)
+        .run();
+      assert.equal(
+        await database
+          .prepare(
+            "SELECT session_id FROM watch_readiness WHERE session_id = ?",
+          )
+          .bind(alexWatch.session)
+          .first(),
+        null,
+      );
+
+      const game = await request(`${root}/games`, {
+        email: alex,
+        data: { ...pair, target: 11, scoringMode: "two-watch" },
+        status: 201,
+      });
+      const path = `${root}/games/${game.id}`;
+      const score = (email) => request(`${path}/scoreboard`, { email });
+      const point = (email, data, status = 200, code) =>
+        request(`${path}/points`, { email, data, status, code });
+      const change = (email, data, status = 200, revision) =>
+        request(`${path}/scoring-mode`, { email, data, status, revision });
+      const correction = (email, type, data, status = 200, code) =>
+        request(`${path}/${type}`, { email, data, status, code });
+      const action = (playerId, saved) => ({
+        playerId,
+        actionId: randomUUID(),
+        modeVersion: saved.modeVersion,
+        expectedSequence: saved.historyVersion,
+      });
+      const correct = (saved, target) => ({
+        actionId: randomUUID(),
+        expectedSequence: saved.historyVersion,
+        modeVersion: saved.modeVersion,
+        targetId: target,
+      });
+      assert.equal((await score(sam)).canScore, true);
+      assert.equal((await score(sam)).canTakeOver, false);
+      await point(sam, action(alexId, game), 403, "WATCH_OWN_POINT_ONLY");
+      const first = action(alexId, game);
+      const other = action(samId, game);
+      const results = await Promise.all([
+        point(alex, first, [200, 409]),
+        point(sam, other, [200, 409]),
+      ]);
+      assert.equal(
+        results.filter(({ code }) => code === "RALLY_ALREADY_RECORDED").length,
+        1,
+      );
+      let saved = await score(sam);
+      assert.equal(
+        saved.players.reduce((sum, p) => sum + p.score, 0),
+        1,
+      );
+      const own = action(samId, saved);
+      await point(sam, own);
+      saved = await score(sam);
+      await correction(sam, "undo", correct(saved, own.actionId));
+      saved = await score(sam);
+      await correction(sam, "redo", correct(saved, own.actionId));
+      saved = await score(alex);
+      await correction(alex, "undo", correct(saved, own.actionId));
+      saved = await score(sam);
+      assert.equal(saved.redo, null);
+      await correction(
+        sam,
+        "redo",
+        correct(saved, own.actionId),
+        409,
+        "STALE_GAME_HISTORY",
+      );
+      const organizerRedo = correct(await score(alex), own.actionId);
+      await correction(alex, "redo", organizerRedo);
+      await correction(sam, "undo", correct(await score(sam), own.actionId));
+      assert.equal((await score(sam)).redo.targetId, own.actionId);
+      await point(alex, action(alexId, await score(alex)));
+      assert.equal((await score(sam)).redo, null);
+      const before = await score(alex);
+      const down = {
+        mode: "single",
+        actionId: randomUUID(),
+        modeVersion: before.modeVersion,
+      };
+      await change(sam, down, 403, false);
+      const single = await change(alex, down, 200, true);
+      assert.deepEqual(await change(alex, down, 200, false), single);
+      assert.equal(single.scoringMode, "single");
+      assert.deepEqual(
+        single.players,
+        before.players.map(({ id, score }) => ({ id, score })),
+      );
+      const replay = results[0].code
+        ? await point(sam, other)
+        : await point(alex, first);
+      assert.deepEqual(replay, single);
+      const dual = await change(
+        alex,
+        {
+          mode: "two-watch",
+          actionId: randomUUID(),
+          modeVersion: single.modeVersion,
+        },
+        200,
+        true,
+      );
+      await point(sam, action(samId, before), 409, "SCORING_MODE_CHANGED");
+      await correction(alex, "redo", organizerRedo);
+      const newer = action(alexId, dual);
+      await point(alex, newer);
+      await correction(
+        sam,
+        "undo",
+        correct(dual, own.actionId),
+        409,
+        "STALE_GAME_HISTORY",
+      );
+      let current = await score(alex);
+      while (current.result === null) {
+        await point(alex, action(alexId, current));
+        current = await score(alex);
+      }
+      await change(
+        alex,
+        {
+          mode: "single",
+          actionId: randomUUID(),
+          modeVersion: current.modeVersion,
+        },
+        409,
+        false,
+      );
+      const winning = current.undo.targetId;
+      assert.equal(
+        (await correction(alex, "undo", correct(current, winning))).status,
+        "in_progress",
+      );
+      current = await score(alex);
+      assert.equal(
+        (await correction(alex, "redo", correct(current, winning))).status,
+        "finished",
+      );
+      const rematch = await request(`${path}/rematch`, {
+        email: alex,
+        data: {},
+        status: 201,
+      });
+      assert.equal(rematch.scoringMode, "two-watch");
+      assert.ok(rematch.players.every(({ score }) => score === 0));
+    },
+  );
 });
 
 test("the private D1 batch validates requests and rolls back a failed batch", async (t) => {
@@ -2413,6 +2635,36 @@ test("account deletion completes durable, verified erasure while unrelated scori
     .bind(oldCompetition, maya.id, "Existing competition", createdAt)
     .run();
   await migrate(database, "0017_account_deletion.sql");
+  const legacyGameId = randomUUID();
+  await database.batch([
+    ...[maya.id, alex.id].map((playerId) =>
+      database
+        .prepare("INSERT INTO competition_roster VALUES (?, ?)")
+        .bind(oldCompetition, playerId),
+    ),
+    database
+      .prepare(`
+      INSERT INTO competition_games (
+        id, competition_id, creator_id, first_player_id, second_player_id, target, created_at, first_score, second_score
+      ) VALUES (?, ?, ?, ?, ?, 11, ?, 4, 3)
+    `)
+      .bind(legacyGameId, oldCompetition, maya.id, maya.id, alex.id, createdAt),
+  ]);
+  await migrate(database, "0018_two_watch_scoring.sql");
+  assert.deepEqual(
+    await database
+      .prepare(
+        "SELECT first_score, second_score, scoring_mode, scoring_mode_version FROM competition_games WHERE id = ?",
+      )
+      .bind(legacyGameId)
+      .first(),
+    {
+      first_score: 4,
+      second_score: 3,
+      scoring_mode: "single",
+      scoring_mode_version: 0,
+    },
+  );
   assert.deepEqual(
     (await database.prepare("PRAGMA foreign_key_check").all()).results,
     [],
@@ -2589,6 +2841,11 @@ test("account deletion completes durable, verified erasure while unrelated scori
   );
   const oldGrant = randomBytes(32).toString("base64url");
   await database.batch([
+    database
+      .prepare(
+        "INSERT INTO watch_readiness(session_id, expires_at) VALUES (?, ?)",
+      )
+      .bind(session.session, issued + 600),
     database
       .prepare("INSERT INTO application_registration_grants VALUES (?, ?, ?)")
       .bind(credentialDigest(oldGrant), departed.email, issued + 600),
@@ -2838,6 +3095,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
 
   for (const [statement, value] of [
     ["SELECT 1 FROM application_sessions WHERE player_id = ?", departed.id],
+    ["SELECT 1 FROM watch_readiness WHERE session_id = ?", session.session],
     [
       "SELECT 1 FROM application_session_consumed_tokens WHERE session_id = ?",
       session.session,

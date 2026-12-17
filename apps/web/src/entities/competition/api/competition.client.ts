@@ -7,6 +7,8 @@ import type {
   CorrectionDirection,
   FirstServeStrategy,
   PointAction,
+  ScoringMode,
+  ScoringModeAction,
 } from "../model/competition";
 
 export function fetchCompetitions(signal: AbortSignal) {
@@ -37,7 +39,12 @@ export function createCompetition(body: {
 
 export function createCompetitionGame(
   id: string,
-  body: { firstPlayerId: string; secondPlayerId: string; target: 11 | 21 },
+  body: {
+    firstPlayerId: string;
+    secondPlayerId: string;
+    target: 11 | 21;
+    scoringMode: ScoringMode;
+  },
 ) {
   return request<CompetitionGame>(`${competitionPath(id)}/games`, { body });
 }
@@ -83,9 +90,24 @@ export function abandonGame(id: string, gameId: string) {
   );
 }
 
-export function takeOverScoring(id: string, gameId: string) {
+export function takeOverScoring(
+  id: string,
+  gameId: string,
+  modeVersion?: number,
+) {
   return request<CompetitionGame>(
     `${competitionGameHref(id, gameId).slice(1)}/scorer`,
-    { body: {} },
+    { body: { modeVersion } },
+  );
+}
+
+export function changeScoringMode(
+  id: string,
+  gameId: string,
+  body: ScoringModeAction,
+) {
+  return request<CompetitionGame>(
+    `${competitionGameHref(id, gameId).slice(1)}/scoring-mode`,
+    { body },
   );
 }

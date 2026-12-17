@@ -2,6 +2,7 @@ package dev.vhonta.uchiva.mobile.data.watch
 
 import android.content.Context
 import android.os.SystemClock
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Wearable
 import dev.vhonta.uchiva.mobile.data.competitions.Competition
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionEvent
@@ -12,6 +13,8 @@ import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
 import dev.vhonta.uchiva.mobile.data.competitions.PointAction
+import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
+import dev.vhonta.uchiva.mobile.data.network.applicationSessions
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
@@ -32,6 +35,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.resume
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -45,6 +52,9 @@ internal class WatchScoreboardBridge(
 ) {
     private val references = context.getSharedPreferences("watch-scoreboard", Context.MODE_PRIVATE)
     private val messages = Wearable.getMessageClient(context)
+    private val capabilities = Wearable.getCapabilityClient(context)
+    private val readinessLock = Mutex()
+    private var lastReadyReport: Pair<Int, Long>? = null
     private data class Subscription(val game: WatchGame, val job: Job)
     private val subscriptions = mutableMapOf<String, Subscription>()
     private var warmedAt: Long? = null
@@ -77,16 +87,44 @@ internal class WatchScoreboardBridge(
         }
     }
 
+    suspend fun reportReadiness() = readinessLock.withLock {
+        if (!applicationSessions || session.account?.player == null) return@withLock
+        val version = session.version
+        val now = SystemClock.elapsedRealtime()
+        if (lastReadyReport?.let { it.first == version && now - it.second < 60_000L } == true) return@withLock
+        val ready = withTimeoutOrNull(4_000L) {
+            suspendCancellableCoroutine<Boolean?> { continuation ->
+                capabilities.getCapability(WatchScoreboardProtocol.twoWatchCapability, CapabilityClient.FILTER_REACHABLE)
+                    .addOnCompleteListener { result ->
+                        continuation.resume(if (result.isSuccessful) result.result.nodes.isNotEmpty() else null)
+                    }
+            }
+        } ?: return@withLock
+        if (version != session.version) return@withLock
+        try {
+            session.authenticated { token -> competitions.reportWatchReadiness(token, ready) }
+            lastReadyReport = version to now
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Game setup can use the manual choice if the report is unavailable.
+        }
+    }
+
     private suspend fun dispatch(nodeId: String, path: String, payload: ByteArray): JSONObject {
         session.loadProfile(onlyIfMissing = true)
         val accountId = session.account?.player?.id ?: return reply("signed_out")
         val prefix = WatchScoreboardProtocol.path
-        if (path == "$prefix/offers" || path == "$prefix/snapshot") warmUp()
+        if (path == "$prefix/offers" || path == "$prefix/snapshot") {
+            warmUp()
+            scope.launch { reportReadiness() }
+        }
         return when (path) {
             "$prefix/offers" -> offers(accountId)
             "$prefix/snapshot" -> {
-                val game = decode(payload, WatchGame::read) ?: return reply("invalid")
-                if (game.accountId != accountId) reply("account_changed") else snapshot(nodeId, game)
+                val (game, version) = decode(payload) { WatchGame.read(it) to it.optInt("version", 1) }
+                    ?: return reply("invalid")
+                if (game.accountId != accountId) reply("account_changed") else snapshot(nodeId, game, version)
             }
             "$prefix/command" -> {
                 val command = decode(payload, WatchCommand::read) ?: return reply("invalid")
@@ -144,7 +182,7 @@ internal class WatchScoreboardBridge(
             })
     }
 
-    private suspend fun snapshot(nodeId: String, reference: WatchGame): JSONObject {
+    private suspend fun snapshot(nodeId: String, reference: WatchGame, version: Int): JSONObject {
         val compact = try {
             session.authenticated { token -> WatchScoreboardApiClient(token).load(reference) }
         } catch (error: ApiFailure) {
@@ -155,7 +193,11 @@ internal class WatchScoreboardBridge(
         }
         if (compact != null) {
             if (compact.competitionOpen) subscribe(nodeId, reference, compact.snapshot.revision)
-            return reply("ok").put("snapshot", compact.snapshot.json())
+            val saved = compact.snapshot
+            if ((saved.modeVersion ?: 0L) > 0 && version < WatchScoreboardProtocol.scoringVersion) {
+                return reply("rejected").put("message", "Update Uchiva on your watch to score this game.")
+            }
+            return reply("ok").put("snapshot", saved.json())
         }
         val competition = loadCompetition(reference)
         val game = competition.viewableGame(reference) ?: return reply("missing")
@@ -219,20 +261,26 @@ internal class WatchScoreboardBridge(
                     token, reference.competitionId, reference.gameId, requireNotNull(command.expectedSequence),
                 )
                 WatchCommandKind.Point -> competitions.awardPoint(
-                    token, reference.competitionId, reference.gameId, PointAction(command.targetId, command.actionId),
+                    token, reference.competitionId, reference.gameId, PointAction(command.targetId, command.actionId, command.modeVersion, command.expectedSequence),
                 )
                 WatchCommandKind.TakeOver -> competitions.takeOverScoring(
-                    token, reference.competitionId, reference.gameId,
+                    token, reference.competitionId, reference.gameId, command.modeVersion,
                 )
+                WatchCommandKind.ScoringMode -> {
+                    require(command.targetId == reference.gameId)
+                    competitions.changeScoringMode(token, reference.competitionId, reference.gameId,
+                        ScoringModeAction(requireNotNull(command.scoringMode), requireNotNull(command.modeVersion), command.actionId))
+                }
                 WatchCommandKind.Undo, WatchCommandKind.Redo -> {
                     val direction = if (command.kind == WatchCommandKind.Undo) CorrectionDirection.Undo else CorrectionDirection.Redo
                     val action = CorrectionAction(
                         direction, command.actionId, requireNotNull(command.expectedSequence),
-                        CorrectionTarget(command.targetId, ""),
+                        CorrectionTarget(command.targetId, ""), command.modeVersion,
                     )
                     competitions.correctGame(token, reference.competitionId, reference.gameId, action)
                 }
             }
+            if (session.account?.player?.id != reference.accountId) return@authenticated reply("account_changed")
             WatchScoreboardApiClient(token).saved(reference, command.actionId)
         }
     }

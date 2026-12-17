@@ -206,6 +206,11 @@ private struct GameSetup: View {
     @State private var first = ""
     @State private var second = ""
     @State private var target = 11
+    @State private var selectedMode: ScoringMode?
+    @State private var readyPair: [String]?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var scoringMode: ScoringMode { selectedMode ?? (readyPair == [first, second] ? .twoWatch : .single) }
 
     var body: some View {
         NavigationStack {
@@ -226,15 +231,28 @@ private struct GameSetup: View {
                     Text("11").tag(11)
                     Text("21").tag(21)
                 }
+                Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
+                    ForEach(ScoringMode.allCases) { Text($0.title).tag($0) }
+                }
                 if let problem = store.problem { Text(problem).foregroundStyle(.secondary) }
             }
             .navigationTitle("Set up game")
+            .task(id: [first, second, String(describing: scenePhase)]) {
+                guard scenePhase == .active, !first.isEmpty, !second.isEmpty, first != second else { return }
+                let pair = [first, second]
+                while !Task.isCancelled {
+                    let ready = try? await store.client.watchReadiness(competition.id, first: pair[0], second: pair[1])
+                    guard !Task.isCancelled, pair == [first, second] else { return }
+                    readyPair = ready == true ? pair : nil
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") {
                         Task {
-                            if let game = await store.start(competition.id, first: first, second: second, target: target) {
+                            if let game = await store.start(competition.id, first: first, second: second, target: target, scoringMode: scoringMode) {
                                 started(game)
                             }
                         }

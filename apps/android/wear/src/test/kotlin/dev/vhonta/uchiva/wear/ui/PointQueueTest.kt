@@ -1,6 +1,7 @@
 package dev.vhonta.uchiva.wear.ui
 
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
@@ -84,6 +85,17 @@ class PointQueueTest {
 
     private fun TestScope.queue(paused: () -> Boolean = { false }) =
         PointQueue(backgroundScope, phone, PendingWatchCommandStore(preferences), paused) { events += it }
+
+    @Test
+    fun twoWatchClaimRoundTripsAndStopsProjectingAfterTheScoreOrModeChanges() {
+        val saved = snapshot().copy(scoringMode = ScoringMode.TwoWatch, modeVersion = 1)
+        val claim = point().command.copy(expectedSequence = 2, modeVersion = 1)
+        assertEquals(claim, WatchCommand.read(claim.json()))
+        assertEquals(2L, saved.withQueued(listOf(claim)).players.first().score)
+        assertEquals(saved.players, saved.copy(historyVersion = 3).withQueued(listOf(claim)).players)
+        assertEquals(saved.players, saved.copy(scoringMode = ScoringMode.Single, modeVersion = 2)
+            .withQueued(listOf(claim)).players)
+    }
 
     @Test
     fun sendsPointsInOrderWithTheirOriginalIds() = runTest {

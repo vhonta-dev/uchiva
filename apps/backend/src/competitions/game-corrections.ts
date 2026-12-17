@@ -11,7 +11,7 @@ export function replayCorrections<
   >,
 >(commands: readonly Command[]) {
   const applied: Command[] = [];
-  const undone: Command[] = [];
+  const undone: { point: Command; undo: Command }[] = [];
   // Commands arrive in the order of their first recorded effect.
   for (const command of commands) {
     switch (command.kind) {
@@ -25,15 +25,15 @@ export function replayCorrections<
         if (!target || target.command_id !== command.target_command_id) {
           throw new Error("Invalid undo in game history");
         }
-        undone.push(target);
+        undone.push({ point: target, undo: command });
         break;
       }
       case "redo": {
         const target = undone.pop();
-        if (!target || target.command_id !== command.target_command_id) {
+        if (!target || target.point.command_id !== command.target_command_id) {
           throw new Error("Invalid redo in game history");
         }
-        applied.push(target);
+        applied.push(target.point);
         break;
       }
     }
@@ -41,9 +41,27 @@ export function replayCorrections<
   return { applied, undone };
 }
 
-export function correctionTargets(commands: readonly CorrectionCommandRow[]) {
+export function correctionTargets(
+  game: CompetitionGameHistoryRow,
+  commands: readonly CorrectionCommandRow[],
+  viewerId: string,
+) {
   const { applied, undone } = replayCorrections(commands);
-  return { undo: applied.at(-1), redo: undone.at(-1) };
+  const undo = applied.at(-1);
+  const redo = undone.at(-1);
+  if (game.creator_id === viewerId) return { undo, redo: redo?.point };
+  return {
+    undo:
+      undo?.actor_id === viewerId && undo.player_id === viewerId
+        ? undo
+        : undefined,
+    redo:
+      redo?.undo.actor_id === viewerId &&
+      redo.point.actor_id === viewerId &&
+      redo.point.player_id === viewerId
+        ? redo.point
+        : undefined,
+  };
 }
 
 export function rallyHistory(
@@ -71,10 +89,14 @@ export function rallyHistory(
   return { gameId: game.id, historyVersion: game.history_version, rallies };
 }
 
-function targetView(target: CorrectionCommandRow | undefined) {
+function targetView(
+  target: CorrectionCommandRow | undefined,
+  includePlayer: boolean,
+) {
   if (!target) return null;
   return {
     targetId: target.command_id,
+    ...(includePlayer && target.player_id && { playerId: target.player_id }),
     label:
       target.kind === "abandon"
         ? "Abandon game"
@@ -85,14 +107,16 @@ function targetView(target: CorrectionCommandRow | undefined) {
 export function correctionView(
   game: CompetitionGameHistoryRow,
   commands: readonly CorrectionCommandRow[],
+  viewerId: string,
 ) {
   const targets = game.corrections_locked
     ? { undo: undefined, redo: undefined }
-    : correctionTargets(commands);
+    : correctionTargets(game, commands, viewerId);
+  const includePlayer = game.scoring_mode === "two-watch";
   return {
     version: game.history_version,
-    undo: targetView(targets.undo),
-    redo: targetView(targets.redo),
+    undo: targetView(targets.undo, includePlayer),
+    redo: targetView(targets.redo, includePlayer),
   };
 }
 
