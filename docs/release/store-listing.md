@@ -29,17 +29,20 @@ First Uchiva test release for Android and Wear OS. Keep table tennis scores, man
 
 ## Assets
 
-| Asset                      | File and status                                                                                                                                                                                                                                                                         |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 512 × 512 icon             | [Uchiva icon](../../apps/web/public/icons/icon-512.png). Existing full-square branded PNG with the original paddle.                                                                                                                                                                     |
-| 1024 × 500 feature graphic | [Feature graphic](assets/feature-graphic.jpg). Uses the existing Uchiva icon and colors.                                                                                                                                                                                                |
-| Phone screenshots          | [Scoreboard](../../apps/web/src/pages/about/assets/android-scoreboard.png) and [Head-to-head stats](../../apps/web/src/pages/about/assets/android-stats.png). Genuine 1080 × 2400 emulator captures with fictional players. Export as JPEG or RGB PNG for upload.                       |
-| Wear OS screenshots        | [Scoreboard](../../apps/web/src/pages/about/assets/wear-scoreboard.png) and [Rematch](../../apps/web/src/pages/about/assets/wear-rematch.png). Genuine 384 × 384 captures with fictional players. Export as JPEG or RGB PNG, with square bounds, opaque background and no device frame. |
-| Other form factors         | No separate tablet/foldable promotion assets prepared. Capture them on their corresponding emulator profiles if you choose to optimize the listing for those surfaces.                                                                                                                  |
+- [Uchiva icon](../../apps/web/public/icons/icon-512.png), 512 × 512
+- [Feature graphic](../../apps/web/src/pages/about/public/google-play/feature-graphic.png), 1024 × 500
+- Phone screenshots in upload order
+  1. [Live scoreboard](../../apps/web/src/pages/about/public/google-play/phone-scoreboard.png)
+  2. [Competition](../../apps/web/src/pages/about/public/google-play/phone-competition.png)
+  3. [Head-to-head stats](../../apps/web/src/pages/about/public/google-play/phone-stats.png)
+  4. [Game progression](../../apps/web/src/pages/about/public/google-play/phone-game-progression.png)
+- Wear OS screenshots
+  1. [Live scoreboard](../../apps/web/src/pages/about/public/google-play/wear-scoreboard.png)
+  2. [Rematch](../../apps/web/src/pages/about/public/google-play/wear-rematch.png)
 
-Two actual screenshots are available per form factor. Phone captures meet the listing’s basic dimensions. For optional enhanced Play presentation, recapture 1080 × 1920 portrait on a 16:9 phone profile and add further distinct in-app screens. Wear OS requires at least one current square screenshot of at least 384 × 384 with neither a surrounding device frame nor masking. [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
+The feature graphic and screenshots are ready to upload as 24-bit RGB PNGs without transparency. The four phone screenshots are 1080 × 1920, and the Wear OS screenshots are 384 × 384. All screenshots show the app with fictional players. After the public site is deployed, the files are available under `/google-play/`. [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
 
-To reproduce screenshots, pair a Google Play-enabled phone AVD with a round Wear AVD using Android Studio’s Wear OS pairing assistant. Install matching app builds, sign in through an invited staging account and seed a competition with sample names, for example Maya and Alex. Capture the phone scoreboard and head-to-head screen after recording a test game, then capture the watch live scoreboard and final rematch screen. Use Android Studio’s **Play Store Compatible** screenshot mode on Wear, or capture raw emulator output and convert it to an opaque JPEG. Verify the images at full size and inspect for private emails or test infrastructure names before upload. For production-config bundles, use the test track and purpose-built fictional accounts and competition.
+To reproduce screenshots, pair a Google Play-enabled phone AVD set to 1080 × 1920 with a round Wear AVD using Android Studio’s Wear OS pairing assistant. Install matching app builds, sign in through an invited staging account and seed a competition with fictional players. Capture the four phone screens, then capture the watch live scoreboard and final rematch screen. Use Android Studio’s **Play Store Compatible** screenshot mode on Wear, or capture raw emulator output and convert it to an opaque JPEG. Verify the images at full size and inspect for private emails or test infrastructure names before upload. For production-config bundles, use the test track and purpose-built fictional accounts and competition.
 
 ```sh
 adb -s PHONE_SERIAL exec-out screencap -p > phone-scoreboard.png
