@@ -1,0 +1,6 @@
+UCHIVA_API_ORIGIN = https:/$()/uchiva.vhonta.dev
+UCHIVA_BUNDLE_ID = dev.vhonta.uchiva.ios
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+CODE_SIGN_STYLE = Automatic
+SWIFT_VERSION = 5.0
