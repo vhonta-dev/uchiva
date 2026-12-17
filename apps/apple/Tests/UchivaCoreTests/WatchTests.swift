@@ -1,0 +1,98 @@
+import Foundation
+import Testing
+import UchivaCore
+
+private let game = GameReference(
+    competitionId: "10000000-0000-0000-0000-000000000001",
+    gameId: "10000000-0000-0000-0000-000000000002"
+)
+private let account = WatchAccount(scope: UUID(), playerId: "maya")
+private let ids = (1...3).map { "20000000-0000-0000-0000-\(String(format: "%012d", $0))" }
+
+private func point(_ id: String, player: String = "maya") -> QueuedWatchAction {
+    QueuedWatchAction(game: game, command: .init(action: .point, target: player, id: id))
+}
+
+private func snapshot(_ first: Int, _ second: Int, confirmed: [String] = []) throws -> WatchSnapshot {
+    let json: [String: Any] = [
+        "game": ["accountId": account.playerId, "competitionId": game.competitionId, "gameId": game.gameId],
+        "revision": 7,
+        "competitionOpen": true,
+        "target": 11,
+        "players": [["id": "maya", "name": "Maya", "score": first], ["id": "eli", "name": "Eli", "score": second]],
+        "organizerId": "maya",
+        "canScore": true,
+        "canTakeOver": false,
+        "recentActionIds": confirmed,
+        "historyVersion": 8,
+        "canFinish": false,
+        "canRematch": false,
+        "firstServerId": "eli",
+    ]
+    return try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+}
+
+@Test func queuePreservesOrderAndActionIdentityAcrossRestart() throws {
+    var queue = WatchOutbox(account: account, selected: game)
+    queue.append(point(ids[0]))
+    queue.append(point(ids[1], player: "eli"))
+    #expect(queue.markFirstAttempted()?.command.id == ids[0])
+    let data = try JSONEncoder().encode(queue)
+    var restored = try JSONDecoder().decode(WatchOutbox.self, from: data)
+    #expect(restored.points.map(\.command.id) == [ids[0], ids[1]])
+    #expect(restored.points.first?.attempted == true)
+    let removedAttempted = restored.removeUnsent(point(ids[0]))
+    let replayed = restored.markFirstAttempted()
+    #expect(!removedAttempted)
+    #expect(replayed?.command.id == ids[0])
+
+    let saved = try snapshot(5, 4, confirmed: [ids[0]])
+    #expect(restored.projected(saved).map(\.score) == [5, 5])
+    restored.confirm(game: game, ids: [ids[0]])
+    #expect(restored.points.map(\.command.id) == [ids[1]])
+    #expect(restored.projected(saved).map(\.score) == [5, 5])
+    let removedUnsent = restored.removeUnsent(point(ids[1], player: "eli"))
+    #expect(removedUnsent)
+    #expect(restored.projected(saved).map(\.score) == [5, 4])
+}
+
+@Test func queueEnforcesLimitAndClearsOtherSessions() {
+    var queue = WatchOutbox(account: account, selected: game)
+    for _ in 0..<40 {
+        let appended = queue.append(point(UUID().uuidString))
+        #expect(appended)
+    }
+    let overLimit = queue.append(point(ids[0]))
+    #expect(!overLimit)
+    queue.management = .init(game: game, command: .init(action: .rematch, version: 8))
+    queue.deferredUndo = point(ids[1])
+    queue.scope(to: WatchAccount(scope: UUID(), playerId: account.playerId))
+    #expect(queue.points.isEmpty)
+    #expect(queue.selected == nil)
+    #expect(queue.management == nil)
+    #expect(queue.deferredUndo == nil)
+}
+
+@Test func projectionStopsAtTheFirstWinningPoint() throws {
+    var queue = WatchOutbox(account: account, selected: game)
+    queue.append(point(ids[0]))
+    queue.append(point(ids[1]))
+    queue.append(point(ids[2], player: "eli"))
+    let saved = try snapshot(10, 9)
+    #expect(queue.projected(saved).map(\.score) == [11, 9])
+}
+
+@Test func gestureDistinguishesAReleasedHoldFromScoringAndPageNavigation() {
+    let down = WatchTouch(time: 1, x: 110, y: 120)
+    func release(_ dt: Double, _ x: Double, _ y: Double, contacts: Int = 1, ended: Bool = true) -> WatchGesture? {
+        .classify([down, .init(time: 1 + dt, x: x, y: y)], width: 140, contacts: contacts, released: ended)
+    }
+    #expect(release(0.10, 111, 121) == .wearerPoint)
+    #expect(release(0.77, 111, 121) == .hold)
+    #expect(release(0.18, 30, 122) == .opponentPoint)
+    #expect(release(0.22, 111, 55) == .management)
+    #expect(release(0.18, 139, 120) == nil)
+    #expect(release(0.18, 48, 57) == nil)
+    #expect(release(0.11, 111, 121, contacts: 2) == nil)
+    #expect(release(0.77, 111, 121, ended: false) == nil)
+}

@@ -1,10 +1,12 @@
 import Foundation
+import UchivaCore
 import Observation
 
 @MainActor
 @Observable
 final class CompetitionStore {
     let client: CompetitionClient
+    private let bridge: PhoneWatchBridge
     private(set) var summaries: [Competition]?
     private(set) var saved: [String: Competition] = [:]
     private(set) var invitations: [GameInvitation] = []
@@ -15,8 +17,9 @@ final class CompetitionStore {
 
     private var reads: [String: Task<Competition, Error>] = [:]
 
-    init(session: SessionStore) {
+    init(session: SessionStore, bridge: PhoneWatchBridge) {
         client = CompetitionClient(session: session)
+        self.bridge = bridge
     }
 
     func list() async {
@@ -88,8 +91,10 @@ final class CompetitionStore {
     func start(_ competitionId: String, first: String, second: String, target: Int) async -> GameReference? {
         await perform {
             let game = try await client.start(competitionId, first: first, second: second, target: target)
+            let reference = GameReference(competitionId: competitionId, gameId: game.id)
+            bridge.rememberCreated(reference)
             await refreshForDisplay(competitionId)
-            return GameReference(competitionId: competitionId, gameId: game.id)
+            return reference
         }
     }
 
@@ -113,6 +118,10 @@ final class CompetitionStore {
                 await refreshForDisplay(command.game.competitionId)
                 throw error
             }
+            if command.action == .rematch, committed.rematchOfId == command.game.gameId {
+                bridge.rememberCreated(GameReference(competitionId: command.game.competitionId, gameId: committed.id))
+            }
+            bridge.publish(command.game, revision: nil)
             await refreshForDisplay(command.game.competitionId)
             return committed
         }

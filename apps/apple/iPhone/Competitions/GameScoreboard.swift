@@ -52,12 +52,19 @@ struct GameScoreboard: View {
         }
         .refreshable { await store.refreshForDisplay(reference.competitionId) }
         .task(id: scenePhase) {
-            if scenePhase == .active { await store.watch(reference.competitionId) }
+            guard scenePhase == .active else { return }
+            if enteredAtRevision == nil, let fresh = try? await store.refresh(reference.competitionId) {
+                enteredAtRevision = fresh.revision ?? 0
+            }
+            await store.watch(reference.competitionId)
         }
         .task(id: game.map { $0.historyVersion ?? -1 }) { await loadHistory() }
-        .onChange(of: competition?.revision, initial: true) { _, revision in
+        .onChange(of: competition?.revision) { _, revision in
             guard let revision, let game, let competition else { return }
-            if enteredAtRevision == nil { enteredAtRevision = revision }
+            if enteredAtRevision == nil {
+                enteredAtRevision = revision
+                return
+            }
             guard !historyOnly, let baseline = enteredAtRevision,
                   game.players.contains(where: { $0.id == viewer.id }) else { return }
             if let successor = competition.successor(of: game), (successor.createdRevision ?? 0) > baseline {
@@ -74,7 +81,9 @@ struct GameScoreboard: View {
     }
 
     private func score(_ game: CompetitionGame, competition: Competition) -> some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 StatusPill(label: game.result(in: competition), live: game.status == .live)
@@ -91,10 +100,12 @@ struct GameScoreboard: View {
                             .multilineTextAlignment(.center)
                         Text(score.score, format: .number)
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
-                        if competition.isOpen && game.nextServer == score.id {
+                        if competition.isOpen, let next = game.nextServer {
                             Label("Serves", systemImage: "circle.fill")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(Color(uchiva: UchivaTokens.action))
+                                .opacity(next == score.id ? 1 : 0)
+                                .accessibilityHidden(next != score.id)
                         }
                         if !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live {
                             Button("+1 point") {
@@ -141,14 +152,16 @@ struct GameScoreboard: View {
                 Button("Abandon game", role: .destructive) { confirmAbandon = true }
             }
             if scorer, successor == nil, game.status == .finished, game.winnerId != nil,
-               let version = game.historyVersion, game.dismissalRevision == nil {
+               let version = game.historyVersion {
                 if competition.isOpen {
                     Button("Rematch") {
                         submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
                     }
                     .buttonStyle(.borderedProminent)
                 }
-                Button("Finish") { submit(.dismiss, body: .init(expectedHistoryVersion: version)) }
+                if game.dismissalRevision == nil {
+                    Button("Finish") { submit(.dismiss, body: .init(expectedHistoryVersion: version)) }
+                }
             }
         }
         .buttonStyle(.bordered)
@@ -234,7 +247,7 @@ struct RallyPanel: View {
                     }
                 }
             } else if rows != nil {
-                Text("No rallies yet").foregroundStyle(.secondary)
+            Text("No rallies yet").foregroundStyle(.secondary)
             } else if problem == nil {
                 ProgressView("Loading rally history")
             }

@@ -85,20 +85,8 @@ struct CompetitionGame: Decodable, Identifiable {
     }
 }
 
-struct GameReference: Codable, Hashable {
-    let competitionId: String
-    let gameId: String
-
+extension GameReference {
     var path: String { "/api/competitions/\(competitionId)/games/\(gameId)" }
-}
-
-struct GameInvitation: Codable, Identifiable, Equatable {
-    let id: String
-    let competitionId: String
-    let competitionName: String
-    let gameId: String
-
-    var game: GameReference { GameReference(competitionId: competitionId, gameId: gameId) }
 }
 
 struct RallyHistory: Decodable {
