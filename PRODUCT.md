@@ -38,4 +38,4 @@ Uchiva is an open-source platform for sports scoring, match tracking, and compet
 
 ## Accessibility & Inclusion
 
-At the table, players may have a hand occupied and only a moment to glance at a screen. Wear OS supports touch scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Wear scoreboard requirements](openspec/specs/wear-game-scoreboard/spec.md) · [Voice scoring requirements](openspec/specs/wear-voice-scoring/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)
+At the table, players may have a hand occupied and only a moment to glance at a screen. Wear OS supports touch scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Watch scoreboard requirements](openspec/specs/watch-game-scoreboard/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)

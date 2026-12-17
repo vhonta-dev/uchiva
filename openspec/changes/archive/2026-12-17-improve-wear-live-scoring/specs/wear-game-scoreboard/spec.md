@@ -26,6 +26,46 @@ Wear OS SHALL record a point only for a clear gesture. After each recorded point
 - **WHEN** a recorded point makes the displayed score win the game before the server confirms it
 - **THEN** the watch accepts no further points for that game until the saved result arrives or the point is rolled back
 
+### Requirement: Operate the manual watch scoreboard
+
+Wear OS SHALL make the whole first page of a live game one scoring surface for the player who scores it. A single tap anywhere SHALL award one point to the watch wearer, and a right-to-left horizontal swipe SHALL award one point to the opponent. Both names and scores SHALL stay visible, and the page SHALL show no aiming targets. Undo, Redo and Finish SHALL stay on the second page. The watch SHALL reconcile saved changes from every client and give other viewers read-only scores.
+
+#### Scenario: Swipe between points and game actions
+
+- **WHEN** either player opens a game on a round watch
+- **THEN** the first page shows the scorer's name and score in the top row and their opponent's in the bottom row
+- **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
+
+#### Scenario: Score without looking
+
+- **WHEN** the scorer taps anywhere on the first page, then swipes right to left anywhere on it
+- **THEN** the wearer's score increases by one, then the opponent's increases by one, each as soon as the gesture ends
+
+#### Scenario: Swipe in the wrong direction
+
+- **WHEN** the scorer swipes left to right on the first page of a live game
+- **THEN** no point is recorded, no confirmation plays, and the watch stays on the game
+
+#### Scenario: Award and correct
+
+- **WHEN** the scorer records a point, the point is saved, and the scorer swipes up and taps Undo
+- **THEN** the latest saved point is removed once on watch, phone and web, and Finish remains on the management page
+
+#### Scenario: Phone unreachable or result uncertain
+
+- **WHEN** the paired phone disconnects while a point is unconfirmed
+- **THEN** the watch shows how many points are waiting, keeps accepting scoring gestures while the queue has room and the game is live, and reconciles the queued points in order when the phone reconnects
+
+#### Scenario: Return from the management page
+
+- **WHEN** the management page stays open without input for 8 seconds during a live game
+- **THEN** the watch returns to the first page so the next tap scores instead of pressing a management action
+
+#### Scenario: Read-only viewer
+
+- **WHEN** a participant who does not score the game opens it
+- **THEN** the score refreshes, gestures on the first page do nothing, and the management page offers Score from this watch for a game in progress
+
 ## ADDED Requirements
 
 ### Requirement: Use one continuous scoring surface on Wear OS
