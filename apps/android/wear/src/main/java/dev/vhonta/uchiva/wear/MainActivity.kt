@@ -1,6 +1,5 @@
 package dev.vhonta.uchiva.wear
 
-import android.app.KeyguardManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -21,36 +20,21 @@ import androidx.wear.ambient.AmbientLifecycleObserver
 import dev.vhonta.uchiva.wear.data.InvitationPhoneClient
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhoneClient
-import dev.vhonta.uchiva.wear.data.WatchAudioCapture
 import dev.vhonta.uchiva.wear.data.WatchCueOutput
-import dev.vhonta.uchiva.wear.data.WatchVoicePhoneClient
-import dev.vhonta.uchiva.wear.data.WatchVoicePreferences
 import dev.vhonta.uchiva.wear.ui.WatchScoreboard
 import dev.vhonta.uchiva.wear.ui.WatchScoreboardState
-import dev.vhonta.uchiva.wear.ui.WatchVoiceState
 import dev.vhonta.uchiva.wear.ui.theme.UchivaTheme
 
 private const val REQUEST_POST_NOTIFICATIONS = 1
 
 class MainActivity : ComponentActivity() {
     private val cues by lazy { WatchCueOutput(applicationContext) }
-    private val voicePreferences by lazy { WatchVoicePreferences(applicationContext) }
     private val scoreboard by lazy {
         WatchScoreboardState(
             lifecycleScope, ScoreboardPhoneClient(applicationContext), InvitationPhoneClient(applicationContext),
             PendingWatchCommandStore(applicationContext), cues,
-            pendingVoiceActionId = voicePreferences::pendingSave,
             clock = SystemClock::uptimeMillis,
         )
-    }
-    private val voice by lazy {
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        WatchVoiceState(lifecycleScope, scoreboard, WatchAudioCapture(), WatchVoicePhoneClient(applicationContext),
-            preferences = voicePreferences,
-            isWatchLocked = { keyguard?.isDeviceLocked == true },
-            hasMicrophonePermission = { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
-            suppressCapture = { cues.speech.suppressCapture }, onSaved = cues::confirm,
-            onTryAgain = cues.speech::tryAgain)
     }
     // Ambient only happens through a palm cover or the power button while the screen is kept on.
     // A touch in ambient mode only wakes the screen and never scores.
@@ -83,12 +67,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             // Keep the screen on for the whole live game, so a tap is never spent waking the screen.
-            val keepScreenOn = voice.active || scoreboard.liveGame != null
+            val keepScreenOn = scoreboard.liveGame != null
             DisposableEffect(keepScreenOn) {
                 if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
-            UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard, voice) }
+            UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard) }
         }
     }
 
@@ -96,12 +80,10 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         activityStarted = true
         scoreboard.start()
-        voice.enterForeground()
     }
 
     override fun onStop() {
         activityStarted = false
-        voice.leaveForeground()
         // The live-game service keeps the process in the foreground, so queued points keep sending.
         scoreboard.stop(keepSending = scoreboard.sendingInBackground)
         super.onStop()
@@ -109,7 +91,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (!scoreboard.sendingInBackground) LiveGameService.hide(this)
-        cues.close()
         super.onDestroy()
     }
 

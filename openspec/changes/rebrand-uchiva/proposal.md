@@ -24,7 +24,6 @@ The Ping Pong name describes the first supported sport but does not fit the broa
 - `application-sessions` defines sign-in and session behavior at the new origin and from the newly installed Android phone app.
 - `player-registration` preserves private sign-in and returns existing players to their original profiles and records at cutover.
 - `wear-game-scoreboard` defines the paired installation requirements for discovery and scoring after the application ID changes.
-- `wear-voice-scoring` updates the design system identified by the voice feedback requirement.
 
 ## Impact
 

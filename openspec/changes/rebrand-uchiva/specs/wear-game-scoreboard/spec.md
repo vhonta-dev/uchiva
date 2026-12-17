@@ -10,7 +10,7 @@ The Android phone and Wear OS apps SHALL use the same `dev.vhonta.uchiva` applic
 
 - **WHEN** the player installs the matching Uchiva APKs on the paired phone and watch and signs in on the phone
 - **THEN** the watch discovers the phone and opens the authorized saved game
-- **AND** touch and voice scoring still reach the same saved game and the watch retains its notification and Ongoing Activity behavior
+- **AND** touch scoring still reaches the same saved game and the watch retains its notification and Ongoing Activity behavior
 
 #### Scenario: Only one device has installed Uchiva
 

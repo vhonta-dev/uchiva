@@ -85,21 +85,6 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         <h2 className="flex items-center gap-2 font-semibold wrap-anywhere">
           <Avatar player={profile} /> {profile.displayName}
         </h2>
-        {editingPlayer !== profile.id && profile.aliases.length > 0 && (
-          <div className="space-y-1 text-sm">
-            <p className="font-medium">Spoken aliases</p>
-            <ul className="flex flex-wrap gap-2" aria-label="Spoken aliases">
-              {profile.aliases.map((alias) => (
-                <li
-                  key={alias}
-                  className="min-w-0 rounded-md bg-secondary px-2 py-1 wrap-anywhere"
-                >
-                  {alias}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
         {editingPlayer === profile.id ? (
           <ProfileEditor
             key={profile.id}

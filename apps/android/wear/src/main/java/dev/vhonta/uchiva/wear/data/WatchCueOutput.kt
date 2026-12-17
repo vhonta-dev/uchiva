@@ -3,8 +3,6 @@ package dev.vhonta.uchiva.wear.data
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -15,10 +13,8 @@ import dev.vhonta.uchiva.wear.ui.HapticUsage
 import dev.vhonta.uchiva.wear.ui.ScoreboardCues
 import dev.vhonta.uchiva.wear.ui.ScoringSide
 
-/** Plays scoreboard cues as vibrations the player can count without looking, with speech after switch hands. */
+/** Plays scoreboard cues as vibrations the player can count without looking. */
 internal class WatchCueOutput(context: Context) : ScoreboardCues {
-    val speech = WatchSpeechCue(context)
-    private val main = Handler(Looper.getMainLooper())
     @Suppress("DEPRECATION")
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         context.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -32,34 +28,14 @@ internal class WatchCueOutput(context: Context) : ScoreboardCues {
             play(HapticPatterns.point(side, amplitudeControl))
             return
         }
-        val pattern = HapticPatterns.pointThenSwitchHands(side, amplitudeControl)
-        play(pattern)
-        // Speak once the switch-hands pulses have started, so speech never delays the vibration.
-        val point = HapticPatterns.point(side, amplitudeControl)
-        main.postDelayed(speech::switchHands, point.durationMillis + HapticPatterns.SWITCH_HANDS_DELAY_MILLIS)
+        play(HapticPatterns.pointThenSwitchHands(side, amplitudeControl))
     }
 
-    override fun switchHands() {
-        play(HapticPatterns.switchHands(amplitudeControl))
-        speech.switchHands()
-    }
+    override fun switchHands() = play(HapticPatterns.switchHands(amplitudeControl))
 
     override fun undo() = play(HapticPatterns.undo(amplitudeControl))
 
     override fun rollback() = play(HapticPatterns.rollback(amplitudeControl))
-
-    override fun stop() {
-        main.removeCallbacksAndMessages(null)
-        speech.stop()
-    }
-
-    /** Confirms a voice action that is not a single point, such as an undo. */
-    fun confirm() = vibrate(VibrationEffect.createOneShot(85L, VibrationEffect.DEFAULT_AMPLITUDE), HapticUsage.Touch)
-
-    fun close() {
-        stop()
-        speech.close()
-    }
 
     // Without amplitude control, the patterns use the default amplitude, which still turns each pulse on.
     private fun play(pattern: HapticPattern) =

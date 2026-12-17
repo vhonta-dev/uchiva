@@ -13,11 +13,10 @@ export function publicPlayer(row: {
 }
 
 export function privatePlayer(
-  row: Parameters<typeof publicPlayer>[0] & { email: string; aliases: string },
+  row: Parameters<typeof publicPlayer>[0] & { email: string },
 ) {
   return {
     ...publicPlayer(row),
     email: row.email,
-    aliases: JSON.parse(row.aliases) as string[],
   };
 }

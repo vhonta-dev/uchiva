@@ -83,7 +83,6 @@
     }
   },
   "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "ping-pong-avatars" }],
-  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",

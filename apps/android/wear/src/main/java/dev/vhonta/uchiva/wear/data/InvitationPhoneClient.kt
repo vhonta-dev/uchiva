@@ -3,7 +3,6 @@ package dev.vhonta.uchiva.wear.data
 import android.content.Context
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Wearable
-import dev.vhonta.uchiva.shared.scoreboard.awaitWearable
 import kotlinx.coroutines.withTimeout
 
 internal data class LegacyInvitation(val phoneId: String?, val invitationId: String?)

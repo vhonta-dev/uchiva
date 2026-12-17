@@ -100,9 +100,9 @@ const competitionQueries = {
   ) => sql<CompetitionGameHistoryRow>`
     SELECT g.*, ${gameHistoryColumns} FROM competition_games AS g
     WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
-  voicePlayers: (competitionId: string, gameId: string) =>
-    sql<{ id: string; display_name: string; aliases: string }>`
-      SELECT p.id, p.display_name, p.aliases
+  gamePlayers: (competitionId: string, gameId: string) =>
+    sql<{ id: string; display_name: string }>`
+      SELECT p.id, p.display_name
       FROM competition_games AS g
       JOIN players AS p ON p.id IN (g.first_player_id, g.second_player_id)
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
@@ -124,17 +124,10 @@ const competitionQueries = {
     request_json: string;
   }>`
     SELECT kind, actor_id, request_json FROM game_commands WHERE game_id = ${gameId} AND command_id = ${actionId}`,
-  scoreboardFlags: (
-    competitionId: string,
-    gameId: string,
-    actorId: string,
-    actionId: string | null,
-  ) =>
-    sql<{ rematched: 0 | 1; confirmed: 0 | 1 }>`
+  scoreboardFlags: (competitionId: string, gameId: string) =>
+    sql<{ rematched: 0 | 1 }>`
       SELECT
-        EXISTS (SELECT 1 FROM competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id) AS rematched,
-        EXISTS (SELECT 1 FROM game_commands WHERE game_id = g.id AND command_id = ${actionId}
-          AND actor_id = ${actorId} AND kind IN ('award_point', 'undo')) AS confirmed
+        EXISTS (SELECT 1 FROM competition_games WHERE competition_id = g.competition_id AND rematch_of_id = g.id) AS rematched
       FROM competition_games AS g WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   create: (
     id: string,
@@ -338,27 +331,7 @@ export class CompetitionsDao {
     return { competition, roster, games, commands };
   }
 
-  async voiceDetail(competitionId: string, gameId: string, actorId: string) {
-    const [[competition], [game], players, commands] =
-      await this.database.batch([
-        competitionQueries.find(competitionId).compile(queries),
-        competitionQueries
-          .gameWithHistory(competitionId, gameId)
-          .compile(queries),
-        competitionQueries.voicePlayers(competitionId, gameId).compile(queries),
-        historyQueries
-          .corrections(competitionId, actorId, gameId)
-          .compile(queries),
-      ]);
-    return { competition, game, players, commands };
-  }
-
-  async scoreboard(
-    competitionId: string,
-    gameId: string,
-    actorId: string,
-    actionId: string | null,
-  ) {
+  async scoreboard(competitionId: string, gameId: string, actorId: string) {
     const [
       [competition],
       [game],
@@ -372,12 +345,12 @@ export class CompetitionsDao {
       competitionQueries
         .gameWithHistory(competitionId, gameId)
         .compile(queries),
-      competitionQueries.voicePlayers(competitionId, gameId).compile(queries),
+      competitionQueries.gamePlayers(competitionId, gameId).compile(queries),
       historyQueries
         .corrections(competitionId, actorId, gameId)
         .compile(queries),
       competitionQueries
-        .scoreboardFlags(competitionId, gameId, actorId, actionId)
+        .scoreboardFlags(competitionId, gameId)
         .compile(queries),
       historyQueries.recentPoints(gameId).compile(queries),
       competitionQueries.successor(competitionId, gameId).compile(queries),
@@ -560,7 +533,7 @@ export class CompetitionsDao {
         competitionQueries
           .gameWithHistory(competitionId, gameId)
           .compile(queries),
-        competitionQueries.voicePlayers(competitionId, gameId).compile(queries),
+        competitionQueries.gamePlayers(competitionId, gameId).compile(queries),
       ]);
     return {
       competition,

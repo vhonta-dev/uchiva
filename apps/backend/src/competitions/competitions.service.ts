@@ -21,10 +21,7 @@ import {
   CompetitionsDao,
   type RosterRow,
 } from "./persistence/competitions.dao.ts";
-import type {
-  CorrectionCommandRow,
-  CorrectionOperation,
-} from "./persistence/game-history.queries.ts";
+import type { CorrectionOperation } from "./persistence/game-history.queries.ts";
 
 function competitionView(row: CompetitionRow, roster: RosterRow[]) {
   return {
@@ -209,18 +206,8 @@ export class CompetitionsService {
     return rallyHistory(requireGame(game), commands);
   }
 
-  async scoreboard(
-    actorId: string,
-    competitionId: string,
-    gameId: string,
-    actionId?: string,
-  ) {
-    const detail = await this.dao.scoreboard(
-      competitionId,
-      gameId,
-      actorId,
-      actionId?.toLowerCase() ?? null,
-    );
+  async scoreboard(actorId: string, competitionId: string, gameId: string) {
+    const detail = await this.dao.scoreboard(competitionId, gameId, actorId);
     const competition = requireCompetition(detail.competition);
     const game = requireGame(detail.game);
     const organizer = game.creator_id === actorId;
@@ -295,40 +282,6 @@ export class CompetitionsService {
         : undefined,
       switchHands: saved.switchHands,
       firstServerId: saved.firstServerId,
-      ...(organizer &&
-        detail.flags?.confirmed && {
-          confirmedActionId: actionId?.toLowerCase(),
-        }),
-    };
-  }
-
-  async voiceGame(actorId: string, competitionId: string, gameId: string) {
-    const detail = await this.dao.voiceDetail(competitionId, gameId, actorId);
-    const active = requireCompetition(detail.competition);
-    const game = requireGame(detail.game);
-    requireGameOrganizer(game, actorId);
-    const targets = game.corrections_locked
-      ? undefined
-      : correctionTargets(detail.commands);
-    const pointTarget = (target: CorrectionCommandRow | undefined) =>
-      target?.kind === "award_point" ? target.command_id : null;
-    const undo = pointTarget(targets?.undo);
-    const canScore = active.ended_at === null && game.status === "in_progress";
-    if (active.ended_at !== null || (!canScore && !undo))
-      throw apiError(
-        409,
-        "VOICE_GAME_UNAVAILABLE",
-        "Voice scoring is unavailable for this game.",
-      );
-    return {
-      canScore,
-      historyVersion: game.history_version,
-      players: detail.players.map(({ id, display_name, aliases }) => ({
-        id,
-        name: display_name,
-        aliases: JSON.parse(aliases) as string[],
-      })),
-      undo,
     };
   }
 

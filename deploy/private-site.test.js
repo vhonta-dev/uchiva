@@ -259,7 +259,7 @@ test("only successful private mutation responses can publish revisions", async (
   const idHeader = "X-Ping-Pong-Competition-Id";
   let metadata = "3";
   let status = 200;
-  let savedCompetitionId = id;
+  const savedCompetitionId = id;
   let scope;
   const published = [];
   const background = [];
@@ -338,24 +338,10 @@ test("only successful private mutation responses can publish revisions", async (
   await Promise.all(background);
   assert.deepEqual(published, [3, 4, 5]);
 
-  const voice = `/api/competitions/${id}/games/${gameId}/voice`;
   metadata = "6";
-  await send(`${voice}/prepare`);
-  status = 409;
-  await send(`${voice}/save`);
-  status = 200;
-  savedCompetitionId = gameId;
-  await send(`${voice}/save`);
-  savedCompetitionId = id;
-  metadata = null;
-  await send(`${voice}/save`);
-  await Promise.all(background);
-  assert.deepEqual(published, [3, 4, 5]);
-
-  metadata = "6";
-  const voiceSave = await send(`${voice}/save`);
-  assert.equal(voiceSave.headers.has(header), false);
-  assert.equal(voiceSave.headers.has(idHeader), false);
+  const point = await send(`/api/competitions/${id}/games/${gameId}/points`);
+  assert.equal(point.headers.has(header), false);
+  assert.equal(point.headers.has(idHeader), false);
   await Promise.all(background);
   assert.deepEqual(published, [3, 4, 5, 6]);
 

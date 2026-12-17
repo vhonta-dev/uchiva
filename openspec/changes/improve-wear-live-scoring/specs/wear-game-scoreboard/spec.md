@@ -2,51 +2,6 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Operate the watch scoreboard
-
-Wear OS SHALL make the whole first page of a live game one scoring surface for the player who scores it. A single tap anywhere SHALL award one point to the watch wearer, and a right-to-left horizontal swipe SHALL award one point to the opponent. Both names and scores SHALL stay visible, and the page SHALL show no aiming targets. Labeled Undo, Redo and Finish actions SHALL remain on the second page. The watch SHALL reconcile saved changes from every client and give other viewers read-only scores.
-
-#### Scenario: Swipe between points and game actions
-
-- **WHEN** either player opens a game on a round watch
-- **THEN** the first page shows the organizer's name and score in the top row and their opponent's in the bottom row on one continuous Uchiva navy face
-- **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
-
-#### Scenario: Score without looking
-
-- **WHEN** the scorer taps either player's row or the visible space around the rows on the first page, then swipes right to left anywhere on it after the point lockout
-- **THEN** the wearer's score increases by one, then the opponent's increases by one, each as soon as the gesture ends
-
-#### Scenario: Swipe in the wrong direction
-
-- **WHEN** the scorer swipes left to right on the first page of a live game
-- **THEN** no point is recorded, no confirmation plays, and the watch stays on the game
-
-#### Scenario: Award and correct
-
-- **WHEN** the scorer records a point, the point is saved, and the scorer swipes up and taps Undo
-- **THEN** the latest saved point is removed once on watch, phone and web, and only the management page offers Finish
-
-#### Scenario: Phone unreachable or result uncertain
-
-- **WHEN** the paired phone disconnects while a point is unconfirmed
-- **THEN** the watch shows how many points are waiting, keeps accepting scoring gestures while the queue has room and the game is live, and reconciles the queued points in order when the phone reconnects
-
-#### Scenario: Return from the management page
-
-- **WHEN** the management page stays open without input for 8 seconds during a live game
-- **THEN** the watch returns to the first page so the next tap scores instead of pressing a management action
-
-#### Scenario: Read-only viewer
-
-- **WHEN** a participant who does not score the game opens it
-- **THEN** the score refreshes, gestures on the first page do nothing, and the management page offers Score from this watch for a game in progress
-
-#### Scenario: Voice uses the same path
-
-- **WHEN** voice scoring is enabled and a spoken command is accepted
-- **THEN** the point enters the same scoring path as a gesture, with the same haptic confirmation and switch-hands handling
-
 ### Requirement: Ignore accidental watch input
 
 Wear OS SHALL record a point only for a clear gesture. After each recorded point, it SHALL ignore point-awarding gestures for one second. It SHALL ignore touches that move too far to be a tap but do not form a swipe, vertical and diagonal drags, multi-finger touches and palm-sized contacts for point scoring. A hold SHALL never record a point. It SHALL stop accepting points once the displayed score finishes the game.
@@ -72,6 +27,21 @@ Wear OS SHALL record a point only for a clear gesture. After each recorded point
 - **THEN** the watch accepts no further points for that game until the saved result arrives or the point is rolled back
 
 ## ADDED Requirements
+
+### Requirement: Use one continuous scoring surface on Wear OS
+
+Wear OS SHALL present the two players on one continuous Uchiva navy scoreboard. The whole face SHALL accept eligible scoring gestures. The management page SHALL label the available game actions and show the result and connection status.
+
+#### Scenario: Open a game on a round watch
+
+- **WHEN** a player opens a game on Wear OS
+- **THEN** the scoreboard shows the scorer in the top row and the opponent in the bottom row
+- **AND** swiping up opens the management page and swiping down returns to the points
+
+#### Scenario: Touch either row or the surrounding face
+
+- **WHEN** the scorer taps either row or the space around it, then swipes right to left after the point lockout
+- **THEN** the tap adds a point for the wearer and the swipe adds a point for the opponent
 
 ### Requirement: Undo the last rally with a hold
 

@@ -122,7 +122,7 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                 }
                 profile == null -> Registration(account.email, model.busy, model::register)
                 page == UchivaViewModel.Page.Players -> Directory(
-                    model.directory, profile, account.aliases, model.busy, model.message,
+                    model.directory, profile, model.busy, model.message,
                     refresh = { model.show(UchivaViewModel.Page.Players) },
                     saveProfile = { update, onSaved -> model.saveProfile(profile.id, update, onSaved) },
                     saveAvatar = model::saveAvatar,

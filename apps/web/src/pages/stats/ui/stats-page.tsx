@@ -200,8 +200,9 @@ function Tempo({ tempo }: { tempo: HeadToHead["tempo"] }) {
         </p>
       </div>
       <p className="text-sm text-muted-foreground">
-        Intervals use server receipt times, which can include watch and voice
-        delays. Gaps over three minutes are left out of interval averages.
+        Intervals use server receipt times, which can include delays when a
+        watch reconnects. Gaps over three minutes are left out of interval
+        averages.
       </p>
       <h3 className="font-semibold">Games within a session</h3>
       <p className="text-sm text-muted-foreground">

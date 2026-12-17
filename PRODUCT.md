@@ -20,7 +20,7 @@ Uchiva is an open-source platform for sports scoring, match tracking, and compet
 
 - Uchiva spans the responsive web dashboard, the Android phone app, and the Wear OS app paired with Android.
 - Before play, registered players organize a competition and add players to its roster. Games draw their players from that roster and can be played to 11 or 21.
-- During play, the scorer can use touch or voice on Wear OS with a paired Android phone. The phone and web scoreboards support live scoring and display the next server, score, and rally history for the selected game.
+- During play, the scorer can use touch on Wear OS with a paired Android phone. The phone and web scoreboards support live scoring and display the next server, score, and rally history for the selected game.
 - After play, players can review the result, start a rematch, and compare head-to-head results on Android or the web.
 
 ## Capabilities and Constraints
@@ -38,4 +38,4 @@ Uchiva is an open-source platform for sports scoring, match tracking, and compet
 
 ## Accessibility & Inclusion
 
-At the table, players may have a hand occupied and only a moment to glance at a screen. Wear OS supports touch and voice scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Wear scoreboard requirements](openspec/specs/wear-game-scoreboard/spec.md) · [Voice scoring requirements](openspec/specs/wear-voice-scoring/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)
+At the table, players may have a hand occupied and only a moment to glance at a screen. Wear OS supports touch scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Wear scoreboard requirements](openspec/specs/wear-game-scoreboard/spec.md) · [Voice scoring requirements](openspec/specs/wear-voice-scoring/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)

@@ -21,13 +21,10 @@ const playerQueries = {
       .values({ id, email, display_name: displayName, created_at: createdAt })
       .onConflict((conflict) => conflict.column("email").doNothing())
       .returningAll(),
-  updateProfile: (
-    id: string,
-    updates: { display_name?: string; aliases?: string },
-  ) =>
+  updateProfile: (id: string, displayName: string) =>
     queries
       .updateTable("players")
-      .set(updates)
+      .set({ display_name: displayName })
       .where("id", "=", id)
       .returningAll(),
   avatarFor: (id: string) =>
@@ -87,12 +84,9 @@ export class PlayersDao {
     return row;
   }
 
-  async updateProfile(
-    id: string,
-    updates: { display_name?: string; aliases?: string },
-  ) {
+  async updateProfile(id: string, displayName: string) {
     const [row] = await this.database.query(
-      playerQueries.updateProfile(id, updates).compile(),
+      playerQueries.updateProfile(id, displayName).compile(),
     );
     return row;
   }

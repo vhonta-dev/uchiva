@@ -16,13 +16,13 @@ Uchiva keeps score and saves match history for table tennis. Create a competitio
 
 Follow live scores on your Android phone or the web. Look up head-to-head results and review past games and rallies.
 
-With the Wear OS companion, you can score from your wrist while your phone is paired and signed in. Tap for your point, swipe for your opponent’s, or hold to undo. Organizers can enable optional voice scoring, which sends short clips for cloud transcription.
+With the Wear OS companion, you can score from your wrist while your phone is paired and signed in. Tap for your point, swipe for your opponent’s, or hold to undo.
 
 Uchiva is free and open source. The hosted service currently requires an invitation.
 
 ## Initial release notes
 
-First Uchiva test release for Android and Wear OS. Keep table tennis scores, manage competitions, and review match history. See who serves next, correct points, and use your paired watch for touch scoring or optional voice commands. Sign in with an invited account on your phone before using the watch.
+First Uchiva test release for Android and Wear OS. Keep table tennis scores, manage competitions, and review match history. See who serves next, correct points, and use your paired watch for touch scoring. Sign in with an invited account on your phone before using the watch.
 
 ## Assets
 

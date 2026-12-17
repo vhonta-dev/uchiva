@@ -6,7 +6,6 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import dev.vhonta.uchiva.shared.scoreboard.WatchScoreboardProtocol
-import dev.vhonta.uchiva.shared.scoreboard.awaitWearable
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 

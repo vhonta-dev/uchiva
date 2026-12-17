@@ -7,7 +7,6 @@ import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.data.session.SessionRepository
 import dev.vhonta.uchiva.mobile.data.watch.WatchScoreboardBridge
-import dev.vhonta.uchiva.mobile.data.watch.WatchVoiceRelay
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +20,6 @@ class UchivaApplication : Application() {
         SessionState(SessionRepository(this, "$packageName:/oauth/callback"), players)
     }
     internal val watchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    internal val watchVoice by lazy { WatchVoiceRelay(session) }
     internal var openWatchInvitation: (suspend (GameInvitation) -> String)? = null
     internal var queuedWatchInvitation: Pair<String, String>? = null
     internal val watchScoreboard by lazy {
