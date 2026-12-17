@@ -6,7 +6,7 @@
 | Short description | Keep table tennis scores, track matches, and play with friends. |
 | Type and category | App → Sports                                                    |
 | Price             | Free                                                            |
-| Support email     | `<monitored public support email>`                              |
+| Support email     | info@vhonta.dev                                                 |
 | Website           | https://uchiva.vhonta.dev/about                                 |
 | Account deletion  | https://uchiva.vhonta.dev/delete-account                        |
 | Privacy policy    | https://uchiva.vhonta.dev/privacy                               |
