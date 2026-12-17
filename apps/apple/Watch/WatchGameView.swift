@@ -1,0 +1,254 @@
+import SwiftUI
+import UchivaCore
+
+struct WatchGameView: View {
+    let store: WatchStore
+    let snapshot: WatchSnapshot
+    let interactive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.isLuminanceReduced) private var dimmed
+    @State private var management = false
+    @State private var touchedActionPage = UUID()
+    @State private var actionPageAtTop = true
+    @State private var contacts = Set<SpatialEventCollection.Event.ID>()
+    @State private var samples: [WatchTouch] = []
+    @State private var start: ContinuousClock.Instant?
+    @State private var released = false
+    @State private var canceled = false
+
+    private var ordered: [WatchSnapshot.Score] {
+        let players = store.score
+        if let wearer = players.first(where: { $0.id == store.outbox.account?.playerId }),
+           let opponent = players.first(where: { $0.id != wearer.id }) {
+            return [wearer, opponent]
+        }
+        return players
+    }
+
+    private var nextServer: String? {
+        let scores = store.score
+        guard snapshot.competitionOpen, snapshot.result == nil else { return nil }
+        return ScoringRules.nextServer(
+            first: snapshot.firstServerId, players: scores.map(\.id), scores: scores.map(\.score), target: snapshot.target
+        )
+    }
+
+    var body: some View {
+        Group {
+            if management {
+                actions
+            } else if let result = snapshot.result {
+                final(result)
+            } else {
+                live
+            }
+        }
+        .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
+        .background(Color(uchiva: UchivaTokens.header).ignoresSafeArea())
+        .onChange(of: interactive) { _, value in
+            if !value { resetGesture() }
+        }
+        .task(id: touchedActionPage) {
+            guard management, snapshot.result == nil, !voiceOver, interactive else { return }
+            do {
+                try await Task.sleep(for: .seconds(8))
+                if !voiceOver, store.snapshot?.result == nil { management = false }
+            } catch { }
+        }
+    }
+
+    private var live: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                ForEach(ordered) { player in
+                    if player.id != ordered.first?.id {
+                        Divider().overlay(Color(uchiva: UchivaTokens.headerText).opacity(0.23))
+                    }
+                    scoreRow(player)
+                }
+                if interactive, let text = statusLine {
+                    Text(text)
+                        .font(.caption2.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Color(uchiva: UchivaTokens.headerText).opacity(0.82))
+                        .padding(.top, 4)
+                }
+            }
+            .padding(.horizontal, 7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .overlay {
+                if store.switchCue && !dimmed {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(Color(uchiva: UchivaTokens.rose), lineWidth: 3)
+                        .allowsHitTesting(false)
+                        .transition(reduceMotion ? .identity : .opacity)
+                        .accessibilityLabel("Switch hands")
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: store.switchCue)
+            .gesture(scoringGesture(width: geometry.size.width))
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if store.canInput {
+                    Button("Point for me") { store.point(wearer: true, beganAt: ContinuousClock().now) }
+                    Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                }
+                if store.canHold { Button("Undo last rally", action: store.hold) }
+                Button("Game actions", action: showManagement)
+            }
+        }
+    }
+
+    private func scoreRow(_ player: WatchSnapshot.Score) -> some View {
+        HStack(spacing: 6) {
+            if nextServer == player.id {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 7))
+                    .foregroundStyle(Color(uchiva: UchivaTokens.rose))
+                    .shadow(color: dimmed || reduceMotion ? .clear : Color(uchiva: UchivaTokens.rose).opacity(0.7), radius: 3)
+                    .accessibilityLabel("Serves")
+            }
+            Text(player.name)
+                .font(.headline)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 3)
+            Text(player.score, format: .number)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
+                .accessibilityLabel("Score \(player.score)")
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var statusLine: String? {
+        if store.switchCue { return "Switch hands" }
+        if let feedback = store.feedback { return feedback }
+        if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }
+        return store.status
+    }
+
+    private func final(_ result: String) -> some View {
+        VStack(spacing: 5) {
+            Text(result).font(.headline).multilineTextAlignment(.center)
+            Text(ordered.map { String($0.score) }.joined(separator: " – "))
+                .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
+            Text(ordered.map(\.name).joined(separator: " · ")).font(.caption2).lineLimit(2)
+            if snapshot.canRematch || store.pendingAction == .rematch {
+                Button(store.pendingAction == .rematch ? "Checking rematch…" : "Rematch") { store.manage(.rematch) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(uchiva: UchivaTokens.action))
+                    .disabled(store.pendingAction != nil || !interactive)
+            }
+            Button("Game actions", systemImage: "chevron.up", action: showManagement)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Game actions")
+        }
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            if value.translation.height < -24 && abs(value.translation.width) < -value.translation.height {
+                showManagement()
+            }
+        })
+    }
+
+    private var actions: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Game actions").font(.headline).accessibilityAddTraits(.isHeader)
+                if let result = snapshot.result { Text(result).font(.caption) }
+                if let text = statusLine { Text(text).font(.caption2) }
+                if store.queuedCount > 0 || store.pendingAction != nil {
+                    Button("Check saved score", action: store.kick)
+                }
+                if snapshot.competitionOpen {
+                    if snapshot.canTakeOver {
+                        Button("Score from this watch") { manage(.takeover) }
+                            .disabled(store.pendingAction != nil || store.queuedCount > 0)
+                    }
+                    if snapshot.organizerId == store.outbox.account?.playerId {
+                        Button("Undo") { manage(.undo) }
+                            .disabled(snapshot.undo == nil || store.pendingAction != nil || store.queuedCount > 0)
+                        Button("Redo") { manage(.redo) }
+                            .disabled(snapshot.redo == nil || store.pendingAction != nil || store.queuedCount > 0)
+                    }
+                }
+                if snapshot.canFinish {
+                    Button("Finish") { manage(.finish) }
+                        .disabled(store.pendingAction != nil || store.queuedCount > 0)
+                }
+                Button("Back to score") { management = false }
+                Button("Games", action: store.leave)
+            }
+            .padding(.horizontal, 8)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y <= 2 - geometry.contentInsets.top
+        } action: { _, atTop in
+            actionPageAtTop = atTop
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 18)
+            .onChanged { _ in touchedActionPage = UUID() }
+            .onEnded { value in
+                if actionPageAtTop, value.translation.height >= 28,
+                   value.translation.height > abs(value.translation.width) * 1.7 {
+                    management = false
+                }
+            })
+    }
+
+    private func showManagement() {
+        guard interactive else { return }
+        management = true
+        touchedActionPage = UUID()
+        resetGesture()
+    }
+
+    private func manage(_ action: WatchCommand.Action) {
+        touchedActionPage = UUID()
+        store.manage(action)
+    }
+
+    private func scoringGesture(width: Double) -> some Gesture {
+        SpatialEventGesture()
+            .onChanged { events in sample(events) }
+            .onEnded { events in
+                sample(events)
+                defer { resetGesture() }
+                guard interactive, !canceled, let start else { return }
+                switch WatchGesture.classify(samples, width: width, contacts: contacts.count, released: released) {
+                case .wearerPoint: store.point(wearer: true, beganAt: start)
+                case .opponentPoint: store.point(wearer: false, beganAt: start)
+                case .hold: store.hold()
+                case .management: showManagement()
+                case nil: break
+                }
+            }
+    }
+
+    private func sample(_ events: SpatialEventCollection) {
+        guard interactive else { resetGesture(); return }
+        if start == nil, !events.isEmpty { start = ContinuousClock().now }
+        for event in events {
+            contacts.insert(event.id)
+            if event.phase == .cancelled || event.kind != .touch { canceled = true }
+            if event.phase == .ended { released = true }
+            guard contacts.count == 1 else { continue }
+            if let last = samples.last, last.time == event.timestamp, last.x == event.location.x, last.y == event.location.y {
+                continue
+            }
+            samples.append(WatchTouch(time: event.timestamp, x: event.location.x, y: event.location.y))
+        }
+    }
+
+    private func resetGesture() {
+        contacts.removeAll()
+        samples.removeAll()
+        start = nil
+        released = false
+        canceled = false
+    }
+}

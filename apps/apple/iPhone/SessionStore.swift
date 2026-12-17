@@ -49,6 +49,7 @@ final class SessionStore {
 
     var player: Player? { stored?.player }
     var scope: UUID? { stored?.scope }
+    var hasRestored: Bool { loaded }
 
     init(api: APIClient, credentials: any CredentialStore, bundleIdentifier: String) {
         self.api = api

@@ -3,12 +3,19 @@ import UchivaCore
 
 @main
 struct UchivaApp: App {
-    @State private var session = SessionStore.configured()
+    @State private var session: SessionStore?
+    @State private var bridge: PhoneWatchBridge?
+
+    init() {
+        let session = SessionStore.configured()
+        _session = State(initialValue: session)
+        _bridge = State(initialValue: session.map { PhoneWatchBridge(session: $0) })
+    }
 
     var body: some Scene {
         WindowGroup {
-            if let session {
-                PhoneShell(session: session)
+            if let session, let bridge {
+                PhoneShell(session: session, bridge: bridge)
                     .tint(Color(uchiva: UchivaTokens.action))
             } else {
                 ContentUnavailableView(
@@ -22,17 +29,20 @@ struct UchivaApp: App {
 
 private struct PhoneShell: View {
     let session: SessionStore
+    let bridge: PhoneWatchBridge
     @Environment(\.scenePhase) private var scenePhase
     @State private var displayName = ""
 
     var body: some View {
         Group {
             if let player = session.player {
-                Dashboard(session: session, player: player).id(session.scope)
+                Dashboard(session: session, player: player, bridge: bridge).id(session.scope)
             } else {
                 signIn
             }
         }
+        .onChange(of: session.scope) { _, _ in bridge.accountChanged() }
+        .onChange(of: session.hasRestored) { _, _ in bridge.publish(nil, revision: nil) }
         .preferredColorScheme(.light)
         .task(id: scenePhase) {
             if scenePhase == .active { await session.restore() }

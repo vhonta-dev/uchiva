@@ -11,6 +11,7 @@ struct Dashboard: View {
 
     let session: SessionStore
     let player: Player
+    let bridge: PhoneWatchBridge
     @State private var competitions: CompetitionStore
     @State private var directory: Directory
     @State private var path: [Route] = []
@@ -19,10 +20,11 @@ struct Dashboard: View {
     @State private var actingOnInvitation = false
     @Environment(\.scenePhase) private var scenePhase
 
-    init(session: SessionStore, player: Player) {
+    init(session: SessionStore, player: Player, bridge: PhoneWatchBridge) {
         self.session = session
         self.player = player
-        _competitions = State(initialValue: CompetitionStore(session: session))
+        self.bridge = bridge
+        _competitions = State(initialValue: CompetitionStore(session: session, bridge: bridge))
         _directory = State(initialValue: Directory(session: session))
     }
 
@@ -109,9 +111,9 @@ struct Dashboard: View {
     }
 
     @ViewBuilder private var invitationNotice: some View {
-        if let invitation = competitions.invitations.first {
+        if let invitation = bridge.handoff ?? competitions.invitations.first {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Invitation to \(invitation.competitionName)").font(.headline)
+                Text(bridge.handoff?.id == invitation.id ? "Open \(invitation.competitionName) from Apple Watch" : "Invitation to \(invitation.competitionName)").font(.headline)
                 if let problem = competitions.invitationProblem {
                     Text(problem).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -134,7 +136,10 @@ struct Dashboard: View {
     private func acknowledge(_ invitation: GameInvitation, open: Bool) {
         Task {
             actingOnInvitation = true
-            defer { actingOnInvitation = false }
+            defer {
+                actingOnInvitation = false
+                if bridge.handoff?.id == invitation.id { _ = bridge.consumeHandoff() }
+            }
             if let game = await competitions.acknowledge(invitation, open: open) {
                 path.append(.game(game, history: false))
             }

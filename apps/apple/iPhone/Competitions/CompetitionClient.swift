@@ -1,4 +1,5 @@
 import Foundation
+import UchivaCore
 
 @MainActor
 struct CompetitionClient {
