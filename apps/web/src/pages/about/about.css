@@ -43,6 +43,10 @@
   margin-top: 0.8rem;
 }
 
+.privacy-policy a:not(.action) {
+  text-decoration: underline;
+}
+
 .about-hero {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
