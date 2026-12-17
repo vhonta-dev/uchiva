@@ -17,6 +17,9 @@ dist-about/
 # macOS
 .DS_Store
 
+# Local Xcode Cloud metadata
+/apps/apple/Uchiva.xcodeproj/xcshareddata/xcodecloud/manifest.json
+
 # Android and Gradle
 .gradle/
 .idea/
