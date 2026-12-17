@@ -27,16 +27,16 @@ Wear uses Uchiva header navy (`#15243E`) on interactive screens and black in amb
 
 ## Signing
 
-| Key                           | Holder and use                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Debug signing key             | Android tooling. Both local debug installs need the same debug signer.                                                      |
-| Existing sideload signing key | The legacy `release` APK build and GitHub release workflow. Preserves updates for installations already signed by that key. |
-| Dedicated upload key          | You keep it. Use it for both Play bundles and the `google-play-upload` GitHub environment. Play verifies it at upload.      |
-| Play app signing key          | Google Play signs the delivered phone and watch APKs with one enrolled key for the app.                                     |
+| Key                           | Holder and use                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Debug signing key             | Android tooling. Both local debug installs need the same debug signer.                                                        |
+| Existing sideload signing key | The `release` APK build and tagged Android release workflow. Preserves sideload updates and can serve as the Play upload key. |
+| Play upload key               | You keep it. Play verifies this certificate at upload. GitHub uses the existing Android release key for this role.            |
+| Play app signing key          | Google Play signs the delivered phone and watch APKs with one enrolled key for the app.                                       |
 
-Use the Google-generated Play app signing key for the first upload unless preserving in-place upgrades for existing sideloaded copies is a deliberate decision. In that case, review the Play App Signing option to import the existing app signing key before enrollment. Use a separate upload key in either case. In Play Console open **Test and release → Setup → App signing** or **App integrity → App signing**. Record SHA-1 and SHA-256 from the **App signing key certificate**. The **Upload key certificate** fingerprint serves a different purpose. Use the app signing certificate for any future API/OAuth registration or Digital Asset Links that require an installed APK fingerprint. Current Cloudflare custom-scheme OAuth needs the redirect and resource above. [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+Use the Google-generated Play app signing key on first upload to let the existing Android release key serve as the upload key. If you want in-place upgrades for existing sideloaded copies, review the Play App Signing option to import the existing app signing key before enrollment. Google recommends a separate upload key when you import the app signing key. If you already enrolled, compare the CI signer against the **Upload key certificate** in Play Console before uploading. Record SHA-1 and SHA-256 from the **App signing key certificate** for any future API/OAuth registration or Digital Asset Links that require an installed APK fingerprint. Current Cloudflare custom-scheme OAuth needs the redirect and resource above. [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
-Generate and back up a dedicated key in private storage. `keytool` prompts for the password. PKCS#12 normally uses the same password for the store and key.
+If you use a separate Play upload key for local builds, generate and back it up in private storage. `keytool` prompts for the password. PKCS#12 normally uses the same password for the store and key.
 
 ```sh
 umask 077
@@ -56,6 +56,8 @@ Provide credentials from a password manager as environment variables, or create 
 | `UCHIVA_UPLOAD_STORE_PASSWORD` | `storePassword`        |
 | `UCHIVA_UPLOAD_KEY_ALIAS`      | `keyAlias`             |
 | `UCHIVA_UPLOAD_KEY_PASSWORD`   | `keyPassword`          |
+
+When `keyPassword` is omitted, the Play build uses `storePassword` for the key as well.
 
 ## Build and validate
 
@@ -78,7 +80,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 ./gradlew -PuchivaUnsignedPlay=true :mobile:bundlePlay :wear:bundlePlay
 python3 validate-play-bundles.py --unsigned
 
-# With dedicated credentials configured, build and verify both upload bundles
+# With upload signing configured, build and verify both upload bundles
 ./gradlew --no-daemon :mobile:bundlePlay :wear:bundlePlay
 python3 validate-play-bundles.py
 
@@ -90,14 +92,21 @@ The unsigned and signed Play tasks write to the same output paths. The verifier 
 
 ## Versioning and CI
 
-`apps/android/gradle.properties` holds the shared version name and release sequence. For sequence _n_, the mobile code is `2n - 1` and the Wear code is `2n`. Play requires uniqueness across both form factors. Compare against all codes in **Latest releases and bundles** before first and subsequent uploads. Once a code is uploaded, promote that same artifact between tracks or use a new code. Update the version name for the next user-visible release and increase the sequence for a new local upload. Pass a local override as `-PuchivaReleaseSequence=N` and verify with `python3 validate-play-bundles.py --sequence N`.
+`apps/android/gradle.properties` holds the shared version name and release sequence. For sequence _n_, the mobile code is `2n - 1` and the Wear code is `2n`. Each module's APK and AAB share its code. Check **Latest releases and bundles** in Play Console before tagging. For each new release, choose a sequence whose phone code exceeds the highest code already used in Play and whose phone and watch codes exceed their previous sideload release codes. A rerun of an existing tag uses the same codes.
 
-The [Google Play bundles workflow](../../.github/workflows/google-play-bundles.yml) runs only on manual dispatch for `main`. Set up the GitHub `google-play-upload` environment and restrict deployments to `main`. Add these environment secrets.
+The [Android release workflow](../../.github/workflows/android-release.yml) runs when you push a `v*` tag on a commit from `main`. It builds the phone and watch APKs and AABs together and verifies the four outputs. The `android-release` GitHub environment permits `v*` tags and provides the two signing secrets.
 
-- `UCHIVA_UPLOAD_STORE_BASE64` contains the base64-encoded upload keystore.
-- `UCHIVA_UPLOAD_STORE_PASSWORD`, `UCHIVA_UPLOAD_KEY_ALIAS` and `UCHIVA_UPLOAD_KEY_PASSWORD` match the signing table.
+- `ANDROID_KEYSTORE_BASE64` contains the base64-encoded Android release keystore.
+- `ANDROID_SIGNING_PROPERTIES` contains `storePassword`, `keyAlias`, and `keyPassword` if it differs from `storePassword`. The workflow supplies `storeFile` for the temporary keystore.
 
-The first local sequence is 1. Each fresh CI dispatch adds its monotonically increasing GitHub run number to the checked-in base sequence. Keep the base sequence nondecreasing. After any out-of-band local upload, raise the checked-in base to at least that local sequence before the next CI dispatch. A rerun of an existing run reproduces its codes. Start a fresh run for a new upload. CI tests, lints, builds and validates both signed bundles and stores the pair under an artifact name that includes both version codes. Download the files and upload manually in Console.
+The `uchiva-android-release` artifact contains all four signed outputs and the license. The workflow attaches the APKs and license to the GitHub draft for the tag. A local override is available as `-PuchivaReleaseSequence=N`. Verify a local override with `python3 validate-play-bundles.py --sequence N`.
+
+## Publish to Internal Testing from GitHub
+
+1. Enable the Google Play Android Developer API in a Google Cloud project and create a dedicated service account. In Play Console **Users and permissions**, invite that service account email. Grant it **View app information (read-only)** and **Release apps to testing tracks** for Uchiva. [Developer API setup](https://developers.google.com/android-publisher/getting_started) · [Play Console permissions](https://support.google.com/googleplay/android-developer/answer/9844686)
+2. In GitHub **Settings → Environments**, create `google-play-internal`, restrict deployments to `v*` tags, and store the complete service account key JSON as `UCHIVA_PLAY_SERVICE_ACCOUNT_JSON`. The existing `android-release` environment supplies the signing secrets.
+3. If this is the first Play release, leave the repository variable `UCHIVA_PLAY_PUBLISH_INTERNAL` unset. After merging, check out the release commit from `main` and run `make release-tag`. Download the AABs from the `uchiva-android-release` Actions artifact. Enroll in Play App Signing and follow the [Mobile and Wear OS Internal Testing checklist](google-play-checklist.md#internal-testing) in Console. Google requires the first upload and app setup through Play Console. [Google Play Edits API](https://developers.google.com/android-publisher/edits)
+4. Once both Internal Testing tracks are active and Play's upload certificate matches the release key, set the **repository Actions variable** `UCHIVA_PLAY_PUBLISH_INTERNAL` to `true`. Each subsequent `v*` tag creates the GitHub draft and submits both AABs to Internal Testing in one Play edit. Check **Publishing overview** for review and rollout status. If the publishing job fails after a successful build and draft release, rerun the failed job to reuse the same signed artifact.
 
 ## Production and staging operator checks
 
