@@ -14,19 +14,18 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     private let createdFile = URL.applicationSupportDirectory.appendingPathComponent("WatchCreatedGame.json")
     private let session: SessionStore
     private let client: CompetitionClient
-    private let link = WCSession.default
+    private let link: WCSession?
     private var observing: Task<Void, Never>?
     private var observedGame: GameReference?
     private(set) var handoff: GameInvitation?
 
-    init(session: SessionStore) {
+    init(session: SessionStore, activateConnectivity: Bool = true) {
         self.session = session
         self.client = CompetitionClient(session: session)
+        link = activateConnectivity && WCSession.isSupported() ? .default : nil
         super.init()
-        if WCSession.isSupported() {
-            link.delegate = self
-            link.activate()
-        }
+        link?.delegate = self
+        link?.activate()
     }
 
     func rememberCreated(_ game: GameReference) {
@@ -53,7 +52,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     }
 
     func publish(_ game: GameReference?, revision: Int?) {
-        guard session.hasRestored || account != nil,
+        guard let link, session.hasRestored || account != nil,
               link.activationState == .activated, link.isPaired, link.isWatchAppInstalled,
               let data = try? JSONEncoder().encode(WatchHint(account: account, game: game, revision: revision))
         else { return }
@@ -87,7 +86,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         }
     }
 
-    private func receive(_ data: Data) async -> WatchReply {
+    func receive(_ data: Data) async -> WatchReply {
         guard data.count <= 16_384, let request = try? JSONDecoder().decode(WatchRequest.self, from: data),
               request.version == WatchRequest.currentVersion
         else { return WatchReply(status: .incompatible, message: "Update Uchiva on both devices.") }
@@ -201,7 +200,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     }
 
     private func observe(_ game: GameReference, for account: WatchAccount) {
-        guard observedGame != game || observing == nil else { return }
+        guard link != nil, observedGame != game || observing == nil else { return }
         observing?.cancel()
         observedGame = game
         let client = self.client

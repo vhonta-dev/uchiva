@@ -32,7 +32,7 @@
 
 - [ ] 5.1 Document how to build, pair, and verify Apple targets and how to configure the Access callback. Update the platform inventory in the README, architecture documentation, and OpenSpec project context. Verify the documented Xcode build and staging sign-in steps on the supported device pair.
 - [ ] 5.2 Prepare signing and the selected Apple distribution path, including account deletion access and applicable review requirements for the configured identity provider. Verify a signed build installs on iPhone and its paired watch.
-- [ ] 5.3 Update the public showcase copy and capture iPhone and watch screenshots from the actual apps with fictional players. Verify `/about` at desktop and phone widths, and time availability claims to the intended release audience.
+- [x] 5.3 Update the public showcase copy and capture iPhone and watch screenshots from the actual apps with fictional players. Verify `/about` at desktop and phone widths, and time availability claims to the intended release audience.
 
 ## 6. Cross-platform verification
 

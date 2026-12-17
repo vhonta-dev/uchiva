@@ -1,6 +1,6 @@
 # Uchiva architecture
 
-The mobile web and Android apps call one NestJS HTTP API. The public Cloudflare
+The responsive web, Android, and iPhone apps call one NestJS HTTP API. The public Cloudflare
 Worker enforces Cloudflare Access and forwards the verified email to the
 private NestJS container. NestJS owns player registration, game authorization,
 and persistence.
@@ -48,9 +48,26 @@ The relay holds bounded, short-lived server-sent event connections and no game
 data. Cloudflare Access and the existing registered-player check authorize each
 subscription before it reaches the relay.
 
-Web and Android phone treat events as requests to refresh the authenticated
+The web, Android phone, and iPhone clients treat events as requests to refresh the authenticated
 competition detail. Only the saved snapshot advances the displayed revision.
 Foreground polling also catches writes when a hint is lost or the stream is
 unavailable. All game writes still go through the ordinary NestJS HTTP routes.
 
 Apply the additive D1 migration before releasing code that reads the revision.
+
+## Paired watch scoring
+
+Wear OS relays through Android using the Wear OS Data Layer. Apple Watch relays
+through iPhone using Watch Connectivity. The Apple pairing exchanges
+[versioned messages](apps/apple/Sources/UchivaCore/WatchProtocol.swift) for game
+offers, compact snapshots, scoring actions, and invitation handoff. The
+[iPhone bridge](apps/apple/iPhone/Watch/PhoneWatchBridge.swift) confirms the
+current player and sends the same authenticated game requests used by the phone UI.
+Session credentials stay in the iPhone Keychain.
+
+Apple Watch persists point intents before displaying them. It sends them in order
+with stable action IDs and derives the displayed score from its latest authorized
+snapshot and remaining local points. A lost reply triggers reconciliation with
+the phone. A different signed-in scope clears previous game data and pending
+actions. The Worker and NestJS remain authoritative for revisions, scoring access,
+and results.

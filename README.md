@@ -4,7 +4,7 @@
 
 **Play. Score. Achieve.**
 
-Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match tracking, and competition management on web, Android, and Wear OS. Table tennis is the first supported sport. The name draws on the shape shared by a Japanese handheld fan and a table tennis paddle, and the English word “achieve.”
+Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match tracking, and competition management on web and native phone and watch apps. Table tennis is the first supported sport. The name draws on the shape shared by a Japanese handheld fan and a table tennis paddle, and the English word “achieve.”
 
 [![CI](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml)
 [![License: BSD 3-Clause](https://img.shields.io/badge/license-BSD_3--Clause-blue)](LICENSE)
@@ -13,19 +13,24 @@ Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match track
 [![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?logo=kotlin&logoColor=7F52FF)](apps/android)
 [![Cloudflare](https://img.shields.io/badge/Cloudflare-hosting-F38020?logo=cloudflare&logoColor=F38020)](wrangler.jsonc)
 
-Create a competition, invite players, and follow live scores on your phone or in a browser. Use a paired Wear OS watch to keep score at the table, with touch controls. Game history supports scoring corrections and rematches.
+Create a competition, invite players, and follow live scores on your phone or in a browser. Score by touch on a paired Wear OS watch or try the iPhone and Apple Watch apps from source. Game history supports scoring corrections and rematches.
 
 See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance requires a Cloudflare Access invitation. See [local development](#backend-and-web) and [self-hosting](#private-cloudflare-deployment) to run your own instance.
 
 | Path                                         | Project                                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [`apps/web`](apps/web)                       | Responsive dashboard with React, Vite, React Router, TanStack Query, Tailwind CSS, and shadcn/ui |
-| [`apps/backend`](apps/backend)               | NestJS API shared by the web and Android apps                                                    |
+| [`apps/backend`](apps/backend)               | NestJS API shared by the web and native phone apps                                               |
 | [`apps/android/mobile`](apps/android/mobile) | Android phone app in Kotlin and Jetpack Compose                                                  |
 | [`apps/android/wear`](apps/android/wear)     | Wear OS app in Kotlin and Compose for Wear OS                                                    |
+| [`apps/apple`](apps/apple)                   | iPhone and paired Apple Watch apps in SwiftUI                                                    |
 | [`deploy`](deploy)                           | Cloudflare Worker and D1 migrations, with R2 for avatars                                         |
 
 See [Architecture](ARCHITECTURE.md) for the data flow and [OpenSpec](openspec/specs) for product requirements.
+
+## iPhone and Apple Watch
+
+Open [the Apple project](apps/apple/Uchiva.xcodeproj) in Xcode. Use the **Uchiva** scheme for iPhone and **UchivaWatch** for Apple Watch. The Apple apps are available as source builds. See the [Apple development and release guide](apps/apple/README.md) to pair devices, configure the iPhone OAuth callback, and verify a staging match.
 
 ## Backend and web
 
