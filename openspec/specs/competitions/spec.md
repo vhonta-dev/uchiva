@@ -51,7 +51,7 @@ A roster member SHALL be able to start their own game in an open competition by 
 
 ### Requirement: Start a rematch
 
-Only the game organizer SHALL be able to start a rematch from their finished game in an open competition, provided they are one of its players. The backend SHALL create a new game in the same competition with the same players and point target, with both scores at zero. The web and Android phone apps SHALL offer Rematch only to the organizer on eligible scoreboards and open the new scoreboard on success.
+Only the game organizer SHALL be able to start a rematch from their finished game in an open competition, provided they are one of its players. The backend SHALL create a new game in the same competition with the same players and point target, with both scores at zero. The web, Android phone, and Wear OS apps SHALL offer Rematch only to the organizer on eligible scoreboards and open the new scoreboard on success. A source game SHALL have at most one new direct successor.
 
 #### Scenario: Start a rematch from a finished game
 
@@ -65,8 +65,23 @@ Only the game organizer SHALL be able to start a rematch from their finished gam
 
 #### Scenario: The source game or competition is ineligible
 
-- **WHEN** the organizer requests a rematch for a game outside the competition, a game that has no winner, or a game in an ended competition
+- **WHEN** the organizer requests creation of a rematch for a game outside the competition, a game that has no winner, or a game in an ended competition
 - **THEN** the backend rejects the request without creating a game
+
+#### Scenario: Another device already started the rematch
+
+- **WHEN** authorized requests for the same source reach the backend more than once, including concurrently
+- **THEN** the backend saves one direct successor and reuses it for eligible requests, with one saved invitation and rematch history link per applicable recipient and source
+
+#### Scenario: A stale request refers to a corrected result
+
+- **WHEN** a client sends a request for a specific saved result that has since been corrected and no rematch was created for that request
+- **THEN** the system rejects the stale request and refreshes the source before the organizer can choose again
+
+#### Scenario: Start another game after a rematch
+
+- **WHEN** the successor finishes and its eligible organizer rematches it
+- **THEN** a new direct successor starts at 0–0 and all earlier results stay in the competition history
 
 ### Requirement: Record one point
 
@@ -307,47 +322,6 @@ The web and Android phone game screens SHALL display Switch hands while an in-pr
 - **WHEN** an in-progress game to 11 goes from 10–10 to 11–10
 - **THEN** the game screen displays Switch hands
 
-### Requirement: Receive live updates while viewing a competition
-
-The web and Android phone apps SHALL refresh saved competition and game state automatically while a registered player views an open competition or its scoreboard in the foreground. Covered changes SHALL include starting a game or rematch, scoring, finishing or abandoning a game, and ending the competition. A participant viewing the source scoreboard SHALL follow a newly saved rematch of that game. Other viewers SHALL keep their selection. The apps SHALL apply only authorized, saved state.
-
-#### Scenario: Another device saves a point or terminal result
-
-- **WHEN** an organizer awards a point, finishes or abandons a game, or ends the competition while another signed-in device is viewing it
-- **THEN** the observing web or Android phone view shows the saved score and outcome without requiring a manual refresh
-
-#### Scenario: Another device creates a game or rematch
-
-- **WHEN** a new game or rematch is saved and another signed-in player is viewing the competition detail
-- **THEN** the new game appears in the list and the saved results remain visible
-- **AND** a viewer on another game's scoreboard stays on that scoreboard
-
-#### Scenario: A participant follows a rematch
-
-- **WHEN** the organizer starts a rematch while a participant is viewing the source scoreboard
-- **THEN** the participant's client opens the scoreboard for the saved rematch, including after reconnecting if that scoreboard is still selected
-
-#### Scenario: A spectator stays or a player opens history
-
-- **WHEN** a spectator sees the source scoreboard during a rematch or a player opens it after the rematch is already visible in saved state
-- **THEN** the client keeps the source scoreboard selected
-
-#### Scenario: Access is denied
-
-- **WHEN** an anonymous, unregistered, or no longer authorized caller tries to establish or renew a live connection
-- **THEN** the service rejects the connection and reveals no competition events
-
-#### Scenario: Voice saves a point or an undo on another device
-
-- **WHEN** a voice score or correction commits while another signed-in web or Android phone viewer has a healthy foreground live connection to the affected competition
-- **THEN** the saved revision is delivered on that connection and the viewer refreshes the affected competition without waiting for a fallback poll
-- **AND** the scoreboard applies the score, result, and available history from confirmed state
-
-#### Scenario: Voice preparation or preview finishes without a save
-
-- **WHEN** a voice clip is previewed, rejected, or recognized without committing a score or correction
-- **THEN** it does not publish a competition revision or change another viewer's scoreboard
-
 ### Requirement: Reconcile competition state after missed updates
 
 The web and Android phone apps SHALL reconcile the selected competition with the saved snapshot on connect, reconnect and foreground resume. They SHALL continue foreground refresh when live notifications are unavailable and preserve the last confirmed state while reconnecting. Older, duplicate, or unrelated notifications SHALL never roll back an accepted score or change the viewing target.
@@ -465,3 +439,78 @@ A participant of an in-progress game in an open competition SHALL be able to bec
 
 - **WHEN** a participant tries to take over a finished, abandoned or ended game
 - **THEN** the backend rejects the request and keeps the organizer
+
+### Requirement: Reconcile competitions after participant deletion
+
+When an account enters deletion, affected games and invitations SHALL become unavailable for play. Cleanup SHALL remove the deleted player's roster entries and matches, preserve unaffected games, and publish saved revisions for changed competitions. Web, Android phone, and Wear OS SHALL reconcile when a selected game becomes unavailable.
+
+#### Scenario: An affected game is open
+
+- **WHEN** a player views or tries to score a game involving an account pending deletion
+- **THEN** the service rejects the write and the app clears the unavailable selection when it refreshes
+- **AND** remaining players can keep scoring unaffected games in the same open competition
+
+#### Scenario: A device missed the change
+
+- **WHEN** a phone or paired watch reconnects with a queued action for an affected game
+- **THEN** the action cannot create a point and the app reconciles with the remaining saved games
+
+### Requirement: Resolve competition ownership on account deletion
+
+A departing organizer SHALL be offered an optional transfer to an eligible remaining roster member. The system SHALL recheck eligibility when applying the handoff. If there is no eligible successor, it SHALL close the competition and preserve unrelated saved results that do not identify the deleted account.
+
+#### Scenario: The organizer selects an eligible successor
+
+- **WHEN** the departing organizer confirms deletion with a successor who is still an active roster member at handoff
+- **THEN** the successor becomes the organizer, the competition remains open, and unaffected games can continue
+
+#### Scenario: No eligible successor is available
+
+- **WHEN** the departing organizer skips transfer or the chosen successor is no longer eligible
+- **THEN** deletion proceeds and the competition closes with unrelated completed results still accessible
+- **AND** any unaffected live games in that competition end through normal closure behavior
+
+### Requirement: Score without collecting audio
+
+Uchiva SHALL use manual scoring controls on web, Android phone, and Wear OS. The app SHALL neither request microphone access nor capture or process audio for scoring. Uchiva SHALL use visual, haptic, or platform accessibility feedback as appropriate to the device.
+
+#### Scenario: Score with the current clients
+
+- **WHEN** an authorized player opens a game and uses the manual point or correction controls
+- **THEN** the app saves and reconciles the authorized action without requesting microphone access or generating spoken prompts
+
+#### Scenario: Submit to a retired voice route
+
+- **WHEN** a caller sends audio or a saved voice command to a retired scoring route
+- **THEN** the service rejects the request without processing audio, writing a score, or publishing a competition revision
+
+### Requirement: Receive live updates for saved competition changes
+
+The web and Android phone apps SHALL refresh saved competition and game state automatically while a registered player views an open competition or its scoreboard in the foreground. Covered changes SHALL include starting a game or rematch, scoring, finishing or abandoning a game, and ending the competition. A participant viewing the source scoreboard SHALL follow a newly saved rematch of that game. Other viewers SHALL keep their selection. The apps SHALL apply only authorized, saved state.
+
+#### Scenario: Another device saves a point or terminal result
+
+- **WHEN** an organizer awards a point, finishes or abandons a game, or ends the competition while another signed-in device is viewing it
+- **THEN** the observing web or Android phone view shows the saved score and outcome without requiring a manual refresh
+- **AND** a viewer with a healthy live connection refreshes after the saved revision without waiting for a fallback poll
+
+#### Scenario: Another device creates a game or rematch
+
+- **WHEN** a new game or rematch is saved and another signed-in player is viewing the competition detail
+- **THEN** the new game appears in the list and the saved results remain visible
+- **AND** a viewer on another game's scoreboard stays on that scoreboard
+
+#### Scenario: A participant follows a rematch
+
+- **WHEN** the organizer starts a rematch while a participant is viewing the source scoreboard
+- **THEN** the participant's client opens the scoreboard for the saved rematch, including after reconnecting if that scoreboard is still selected
+
+#### Scenario: A spectator stays or a player opens history
+
+- **WHEN** a spectator sees the source scoreboard during a rematch or a player opens it after the rematch is already visible in saved state
+- **THEN** the client keeps the source scoreboard selected
+
+#### Scenario: Access is denied
+
+- **WHEN** an anonymous, unregistered, or no longer authorized caller tries to establish or renew a live connection
+- **THEN** the service rejects the connection and reveals no competition events

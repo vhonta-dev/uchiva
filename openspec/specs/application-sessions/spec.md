@@ -52,3 +52,38 @@ Uchiva SHALL revoke the current device or browser session on successful sign-out
 
 - **WHEN** the client reopens after sign-out
 - **THEN** the app requires an explicit sign-in and clears the previous player's private UI state
+
+### Requirement: Establish sessions on the Uchiva origin
+
+The production web and Android phone apps SHALL establish application sessions on `https://uchiva.vhonta.dev` through the existing Cloudflare Access approval flow. Android SHALL use the Managed OAuth resource `https://uchiva.vhonta.dev/api/session/access` and return to Uchiva at `dev.vhonta.uchiva:/oauth/callback`.
+
+#### Scenario: An existing web player opens the new origin
+
+- **WHEN** a player opens Uchiva with only a session from the former web origin
+- **THEN** Uchiva prompts the player to sign in and issues a new application session after Access approves the sign-in
+
+#### Scenario: An approved phone user signs in to the new app
+
+- **WHEN** a player installs the Uchiva phone app and completes the authorization-code flow with PKCE for the Uchiva resource
+- **THEN** the browser returns to Uchiva through the new callback
+- **AND** the app can bootstrap its session and access protected data for the signed-in registered player
+
+#### Scenario: A sign-in request fails validation
+
+- **WHEN** the bootstrap receives an invalid, expired, wrong-issuer, or wrong-audience Access assertion, or Android receives a callback that fails its callback or state checks
+- **THEN** the request cannot establish a session or grant access to protected data
+
+### Requirement: End all application sessions on account deletion
+
+Uchiva SHALL end every application session for an account when its deletion request is accepted. Existing access credentials SHALL lose authorization immediately. Refresh and registration actions SHALL be unable to restore a pending account.
+
+#### Scenario: An existing device resumes after acceptance
+
+- **WHEN** another device or browser uses credentials issued to the account before the deletion request was accepted
+- **THEN** authenticated requests and attempts to refresh are rejected
+- **AND** the app clears the old session and its cached personal state when it learns that access has ended
+
+#### Scenario: The paired watch reconnects
+
+- **WHEN** Wear OS reconnects to a phone whose account was deleted or is pending deletion
+- **THEN** the watch clears the old account's active game and pending actions and cannot sync those actions using another account

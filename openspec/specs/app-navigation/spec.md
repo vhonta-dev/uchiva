@@ -8,11 +8,11 @@ Provide registered players with top-level navigation to competitions and the pla
 
 ### Requirement: Navigate between competitions and players
 
-The web app SHALL provide an accessible hamburger menu at mobile widths and a persistent sidebar at desktop widths. The Android phone app SHALL provide a labeled hamburger menu. These controls SHALL be available to registered players and link to Competitions and Players.
+The web app SHALL provide an accessible hamburger menu at mobile widths and a persistent sidebar at desktop widths. The Android phone app SHALL provide a labeled hamburger menu. These controls SHALL be available to registered players and link to Competitions and Players. The Android phone menu SHALL also link to Stats.
 
 #### Scenario: Navigate on a phone
 
-- **WHEN** a registered player opens the mobile web or Android phone navigation menu and selects Players or Competitions
+- **WHEN** a registered player opens the mobile web or Android phone navigation menu and selects Players, Competitions, or the Android Stats destination
 - **THEN** the app opens that destination and closes the menu
 
 #### Scenario: Navigate on desktop web

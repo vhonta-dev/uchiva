@@ -26,6 +26,12 @@ The system SHALL require Cloudflare-confirmed approval and verified identity to 
 - **THEN** the player cannot establish a new session through Cloudflare
 - **AND** the existing session continues until Uchiva expires or revokes it
 
+#### Scenario: An existing player signs in after the rebrand
+
+- **WHEN** an approved player signs in on the Uchiva web origin or phone app with the same verified identity as before
+- **THEN** the app opens the same player profile without requiring new registration
+- **AND** the player's existing avatar, competitions, matches, rallies, results, and statistics are still available subject to the same permissions
+
 ### Requirement: Register one player profile
 
 An approved, signed-in account SHALL be able to register one player profile with a nonblank display name and an email matching its Cloudflare-confirmed identity through the web or native Android app. The system SHALL assign a server-generated unique UUID, store the verified email privately, and enforce one profile per normalized email. The player's own profile SHALL include that email.
@@ -115,23 +121,3 @@ A registered player SHALL be able to change their own display name on web and An
 
 - **WHEN** a player submits a blank name, an unregistered caller attempts a save, or a request attempts to target another player's profile
 - **THEN** the system rejects the request and preserves the saved profile
-
-### Requirement: Manage spoken aliases on a player profile
-
-A registered player SHALL be able to add, change, and remove up to five spoken aliases in their own profile on web and Android phone. Aliases SHALL support names in different languages and be visible in the owner's profile and editor. The directory and scoreboards SHALL use the player's display name.
-
-#### Scenario: Save or clear aliases
-
-- **WHEN** a player saves a list of zero to five valid aliases
-- **THEN** that list replaces their saved aliases, and the owner's profile and editor show the new aliases on each client after it loads the saved profile
-- **AND** if the list is empty, the profile hides the aliases section
-
-#### Scenario: Invalid list
-
-- **WHEN** the list has more than five entries, a blank entry, or entries that differ only by case or surrounding whitespace
-- **THEN** the system explains the validation failure and preserves the previously saved profile
-
-#### Scenario: Profile predates aliases
-
-- **WHEN** an existing player who has never saved aliases opens the editor
-- **THEN** the alias list starts empty
