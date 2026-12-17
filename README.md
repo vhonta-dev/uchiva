@@ -260,7 +260,7 @@ If the unexpected label is the organization heading, inspect **Zero Trust → Re
 
 The [CI workflow](.github/workflows/ci.yml) runs the formatting, type, token, and gateway tests, builds the API, web app, and container, and lints and builds both Android apps. It runs on pull requests, pushes to `main`, and manual runs. For deployment, see [Cloudflare Workers Builds](#deploy-with-cloudflare-workers-builds).
 
-### Android sideload releases
+### Android releases
 
 Create an `android-release` GitHub environment restricted to version tags (`v*`). Add these environment secrets.
 
@@ -269,7 +269,9 @@ Create an `android-release` GitHub environment restricted to version tags (`v*`)
 | `ANDROID_KEYSTORE_BASE64`    | Base64-encoded Android release keystore                                                                                                                               |
 | `ANDROID_SIGNING_PROPERTIES` | Contents of the Gradle signing properties file without `storeFile`. Include `storePassword` and `keyAlias`, plus `keyPassword` if it differs from the store password. |
 
-Before tagging a release, set `uchivaVersionName` and advance `uchivaReleaseSequence` in [gradle.properties](apps/android/gradle.properties). Use the existing sideload signing key so existing sideload installs can upgrade and phone and watch builds can communicate. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. This starts the [Android release workflow](.github/workflows/android-release.yml), which builds both signed APKs and attaches them with the license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases). Review the draft and publish it when ready.
+Set `uchivaVersionName` and `uchivaReleaseSequence` in [gradle.properties](apps/android/gradle.properties) before tagging. Increase the sequence for each new release. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`.
+
+The [Android release workflow](.github/workflows/android-release.yml) signs the phone and watch APKs and AABs from that tag. Each APK and its matching AAB share a version and certificate. The workflow attaches the APKs and license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases) and makes all four files available in the Actions artifact. Follow the [Play publishing setup](docs/release/google-play-release.md#publish-to-internal-testing-from-github) to enable automatic submission of both AABs to Internal Testing. Review the GitHub draft and publish it when ready.
 
 ## License
 

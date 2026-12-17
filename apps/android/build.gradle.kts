@@ -13,17 +13,25 @@ require(releaseSequence in 1..1_050_000_000) {
     "uchivaReleaseSequence must be between 1 and 1050000000."
 }
 
-val playCredentialsFile = layout.projectDirectory.file("play-upload.properties")
+val useReleaseKeystore = providers.gradleProperty("uchivaPlayUseReleaseKeystore").orNull == "true"
 val playCredentials = Properties().apply {
-    providers.fileContents(playCredentialsFile).asText.orNull?.reader()?.use { load(it) }
+    if (useReleaseKeystore) {
+        val releaseCredentials = layout.projectDirectory.file("keystore.properties")
+        providers.fileContents(releaseCredentials).asBytes.orNull?.inputStream()?.use { load(it) }
+    } else {
+        val uploadCredentials = layout.projectDirectory.file("play-upload.properties")
+        providers.fileContents(uploadCredentials).asText.orNull?.reader()?.use { load(it) }
+    }
 }
 fun uploadCredential(variable: String, property: String): String? =
-    providers.environmentVariable(variable).orNull ?: playCredentials.getProperty(property)
+    if (useReleaseKeystore) playCredentials.getProperty(property)
+    else providers.environmentVariable(variable).orNull ?: playCredentials.getProperty(property)
 
 val uploadStore = uploadCredential("UCHIVA_UPLOAD_STORE_FILE", "storeFile")
 val uploadStorePassword = uploadCredential("UCHIVA_UPLOAD_STORE_PASSWORD", "storePassword")
 val uploadAlias = uploadCredential("UCHIVA_UPLOAD_KEY_ALIAS", "keyAlias")
 val uploadKeyPassword = uploadCredential("UCHIVA_UPLOAD_KEY_PASSWORD", "keyPassword")
+    ?.takeIf { it.isNotEmpty() } ?: uploadStorePassword
 val hasUploadCredentials =
     listOf(uploadStore, uploadStorePassword, uploadAlias, uploadKeyPassword).all { !it.isNullOrBlank() }
 val unsignedPlay = providers.gradleProperty("uchivaUnsignedPlay").orNull == "true"
@@ -60,13 +68,15 @@ subprojects {
             val checkPlaySigning = tasks.register("checkPlaySigning") {
                 doLast {
                     check(hasUploadCredentials) {
-                        "Play signing requires UCHIVA_UPLOAD_STORE_FILE, UCHIVA_UPLOAD_STORE_PASSWORD, " +
-                            "UCHIVA_UPLOAD_KEY_ALIAS and UCHIVA_UPLOAD_KEY_PASSWORD, or apps/android/play-upload.properties. " +
+                        if (useReleaseKeystore) "Play signing requires the release credentials in apps/android/keystore.properties."
+                        else "Play signing requires UCHIVA_UPLOAD_STORE_FILE, UCHIVA_UPLOAD_STORE_PASSWORD, " +
+                            "and UCHIVA_UPLOAD_KEY_ALIAS, or apps/android/play-upload.properties. " +
+                            "Set UCHIVA_UPLOAD_KEY_PASSWORD when it differs from the store password. " +
                             "Use -PuchivaUnsignedPlay=true for local bundle validation without credentials."
                     }
                     check(rootProject.file(uploadStore!!).isFile) { "The configured Play upload keystore does not exist." }
                     check(!uploadAlias.equals("androiddebugkey", ignoreCase = true)) {
-                        "Use a dedicated Play upload key. The Android debug alias is reserved."
+                        "The Android debug alias cannot be used to sign Play bundles."
                     }
                 }
             }

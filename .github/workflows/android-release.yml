@@ -22,12 +22,18 @@ jobs:
       - run: git merge-base --is-ancestor HEAD origin/main
 
   build:
-    name: Build signed Android and Wear OS APKs
+    name: Build and verify signed APKs and Play bundles
     needs: verify-tag
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: android-release
+    outputs:
+      publish-internal: ${{ steps.play-publishing.outputs.enabled }}
     steps:
+      - name: Read the Play publishing setting
+        id: play-publishing
+        if: vars.UCHIVA_PLAY_PUBLISH_INTERNAL == 'true'
+        run: echo 'enabled=true' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -37,7 +43,20 @@ jobs:
           java-version: "17"
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Sign both APKs with the release key
+      - name: Download bundletool
+        shell: bash
+        run: |
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$bundletool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 \
+            "$bundletool" | sha256sum --check
+          printf 'BUNDLETOOL_JAR=%s\n' "$bundletool" >> "$GITHUB_ENV"
+      - name: Test and lint the Play variants
+        working-directory: apps/android
+        run: ./gradlew --no-daemon :mobile:testPlayUnitTest :wear:testPlayUnitTest :mobile:lintPlay :wear:lintPlay
+      - name: Sign APKs and bundles with the release key
         working-directory: apps/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -52,16 +71,17 @@ jobs:
           printf '%s\nstoreFile=ci-release.keystore\n' "$ANDROID_SIGNING_PROPERTIES" > keystore.properties
           unset ANDROID_KEYSTORE_BASE64 ANDROID_SIGNING_PROPERTIES
 
-          ./gradlew --no-daemon :mobile:assembleRelease :wear:assembleRelease
-          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$apksigner" verify mobile/build/outputs/apk/release/mobile-release.apk
-          "$apksigner" verify wear/build/outputs/apk/release/wear-release.apk
+          ./gradlew --no-daemon -PuchivaPlayUseReleaseKeystore=true \
+            :mobile:assembleRelease :wear:assembleRelease :mobile:bundlePlay :wear:bundlePlay
+          python3 validate-play-bundles.py --apk-build-tools "$ANDROID_HOME/build-tools/35.0.0"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uchiva-android-release
           path: |
             apps/android/mobile/build/outputs/apk/release/mobile-release.apk
             apps/android/wear/build/outputs/apk/release/wear-release.apk
+            apps/android/mobile/build/outputs/bundle/play/mobile-play.aab
+            apps/android/wear/build/outputs/bundle/play/wear-play.aab
             LICENSE
           if-no-files-found: error
           overwrite: true
@@ -98,3 +118,42 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" --draft --verify-tag --generate-notes
           fi
+
+  publish-internal:
+    name: Publish both bundles to Play Internal Testing
+    if: needs.build.outputs.publish-internal == 'true'
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: android-release
+    concurrency: uchiva-google-play-internal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: uchiva-android-release
+          path: ${{ runner.temp }}/uchiva-android-release
+      - name: Publish to Internal Testing
+        shell: bash
+        env:
+          UCHIVA_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.UCHIVA_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          : "${UCHIVA_PLAY_SERVICE_ACCOUNT_JSON:?Set the Google Play publishing service account secret}"
+          umask 077
+          GOOGLE_APPLICATION_CREDENTIALS=$(mktemp "$RUNNER_TEMP/uchiva-play-account.XXXXXX.json")
+          export GOOGLE_APPLICATION_CREDENTIALS
+          trap 'rm -f -- "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$UCHIVA_PLAY_SERVICE_ACCOUNT_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset UCHIVA_PLAY_SERVICE_ACCOUNT_JSON
+          UCHIVA_PLAY_ACCESS_TOKEN=$(gcloud --quiet auth application-default print-access-token \
+            --scopes=https://www.googleapis.com/auth/androidpublisher)
+          printf '::add-mask::%s\n' "$UCHIVA_PLAY_ACCESS_TOKEN"
+          export UCHIVA_PLAY_ACCESS_TOKEN
+          sequence=$(awk -F= '$1 == "uchivaReleaseSequence" {print $2}' apps/android/gradle.properties)
+          node apps/android/publish-play-bundles.mjs \
+            "$RUNNER_TEMP/uchiva-android-release/apps/android" "$sequence"

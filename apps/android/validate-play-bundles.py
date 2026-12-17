@@ -118,14 +118,32 @@ def verify_bundle(module, minimum_sdk, version_code, version_name, args):
     return signing_fingerprint(bundle)
 
 
+def verify_release_apk(module, version_code, version_name, bundle_signer, build_tools):
+    apk = ROOT / module / "build/outputs/apk/release" / f"{module}-release.apk"
+    badging = run(build_tools / "aapt2", "dump", "badging", str(apk))
+    package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",
+                        badging, re.MULTILINE)
+    require(package is not None and package.groups() == ("dev.vhonta.uchiva", str(version_code), version_name),
+            f"{apk}: application ID or version differs from the Play bundle")
+    certificates = run(build_tools / "apksigner", "verify", "--print-certs", str(apk))
+    signer = re.search(r"^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$", certificates,
+                       re.MULTILINE | re.IGNORECASE)
+    require(signer is not None and signer.group(1).lower() == bundle_signer.replace(":", "").lower(),
+            f"{apk}: signing certificate differs from the Play bundle")
+    print(f"{module}: APK and AAB share the same application ID, version, and release certificate.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Validate the two Uchiva Play app bundles.")
     parser.add_argument("--bundletool", default=os.environ.get("BUNDLETOOL_JAR"), help="Path to Google's bundletool JAR")
     parser.add_argument("--sequence", type=int, help="Override the release sequence from gradle.properties")
     parser.add_argument("--unsigned", action="store_true", help="Validate deliberately unsigned local builds")
+    parser.add_argument("--apk-build-tools", type=Path, help="Android Build Tools directory for verifying matching release APKs")
     args = parser.parse_args()
     if not args.bundletool:
         parser.error("set BUNDLETOOL_JAR or supply --bundletool")
+    if args.unsigned and args.apk_build_tools:
+        parser.error("matching release APKs require signed bundles")
     properties = dict(
         line.split("=", 1) for line in (ROOT / "gradle.properties").read_text().splitlines()
         if line.startswith(("uchivaVersionName=", "uchivaReleaseSequence="))
@@ -137,6 +155,9 @@ def main():
     if not args.unsigned:
         require(mobile == wear, "Mobile and Wear OS bundles have different upload certificates")
         print("Both AABs have the same valid upload signature.")
+    if args.apk_build_tools:
+        verify_release_apk("mobile", 2 * sequence - 1, version_name, mobile, args.apk_build_tools)
+        verify_release_apk("wear", 2 * sequence, version_name, wear, args.apk_build_tools)
 
 
 if __name__ == "__main__":
