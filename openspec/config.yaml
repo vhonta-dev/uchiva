@@ -2,10 +2,11 @@ schema: spec-driven
 
 context: |
   Preserve the native Android phone and Wear OS pairing in Kotlin and Compose.
-  Support iPhone users through the responsive web app.
+  Support iPhone through the responsive web app and a native SwiftUI app.
+  Pair iPhone and Apple Watch through Watch Connectivity.
 
-  Use the Charger Health stack as the target architecture. The Android phone app and the
-  web dashboard share a NestJS HTTP API under /api. Use strict TypeScript on
+  Use the Charger Health stack as the target architecture. Android, iPhone, and
+  the web dashboard share a NestJS HTTP API under /api. Use strict TypeScript on
   Node.js 26 with npm 11 workspaces, the NestJS Express adapter, and
   class-validator and class-transformer for request validation.
   Store application data in Cloudflare D1. NestJS owns persistence, compiles
@@ -19,7 +20,8 @@ context: |
   with Radix primitives. Follow Charger Health's Feature-Sliced Design layout.
 
   An optional pinned Nix shell can provide Node.js and npm for backend and web
-  development. Set up native SDKs and emulators through Android Studio. Use Biome for linting and formatting. Run D1 integration tests
+  development. Use Android Studio for Android SDKs and emulators and Xcode for
+  Apple SDKs and simulators. Use Biome for linting and formatting. Run D1 integration tests
   against isolated local bindings with Node's test runner and Miniflare.
 
 rules:

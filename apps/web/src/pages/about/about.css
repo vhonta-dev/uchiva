@@ -161,6 +161,32 @@
   line-height: 1.55;
 }
 
+.about-feature-copy p + p {
+  margin-top: var(--uchiva-space-medium);
+}
+
+.about-feature-copy a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.about-apple-devices {
+  position: relative;
+  padding-right: 1.25rem;
+}
+
+.about-apple-watch {
+  position: absolute;
+  right: 0;
+  bottom: 8%;
+  width: 58%;
+  height: auto;
+  border: 0.2rem solid var(--uchiva-header);
+  border-radius: 22%;
+  box-shadow: 0 0.55rem 1rem
+    color-mix(in srgb, var(--uchiva-header) 24%, transparent);
+}
+
 .about-phone-feature {
   grid-template-columns: minmax(0, 1fr) clamp(7rem, 14vw, 11.5rem);
   align-content: center;
