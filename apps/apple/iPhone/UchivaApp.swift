@@ -26,57 +26,54 @@ private struct PhoneShell: View {
     @State private var displayName = ""
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            if session.busy { ProgressView().progressViewStyle(.linear).accessibilityLabel("Loading") }
-            if let message = session.message {
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(Color(uchiva: UchivaTokens.text))
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        Group {
             if let player = session.player {
-                VStack(spacing: 8) {
-                    Text(player.displayName).font(.title2.weight(.semibold))
-                    Text("Signed in").foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
-                }
-                .frame(maxHeight: .infinity)
+                Dashboard(session: session, player: player).id(session.scope)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if let registration = session.registration {
-                            Text("Create your player profile").font(.title2.weight(.semibold))
-                            Text(registration.email).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
-                            TextField("Display name", text: $displayName)
-                                .textFieldStyle(.roundedBorder)
-                                .textContentType(.nickname)
-                            Button("Create profile") { Task { await session.register(displayName) } }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            Button("Cancel", role: .cancel) { Task { await session.signOut() } }
-                        } else {
-                            Button("Sign in") { Task { await session.signIn() } }
-                                .buttonStyle(.borderedProminent)
-                        }
-                        if let privacy = try? session.api.url("/privacy") {
-                            Link("Privacy policy", destination: privacy)
-                                .font(.footnote)
-                        }
-                    }
-                    .frame(maxWidth: 420)
-                    .frame(maxWidth: .infinity)
-                    .padding(24)
-                }
-                .disabled(session.busy)
+                signIn
             }
         }
-        .background(Color(uchiva: UchivaTokens.panel))
-        .foregroundStyle(Color(uchiva: UchivaTokens.text))
         .preferredColorScheme(.light)
         .task(id: scenePhase) {
             if scenePhase == .active { await session.restore() }
         }
+    }
+
+    private var signIn: some View {
+        VStack(spacing: 0) {
+            header
+            if session.busy { ProgressView().progressViewStyle(.linear).accessibilityLabel("Loading") }
+            if let message = session.message {
+                Text(message).font(.callout).padding().frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let registration = session.registration {
+                        Text("Create your player profile").font(.title2.weight(.semibold))
+                        Text(registration.email).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
+                        TextField("Display name", text: $displayName)
+                            .textFieldStyle(.roundedBorder)
+                            .textContentType(.nickname)
+                        Button("Create profile") { Task { await session.register(displayName) } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Cancel", role: .cancel) { Task { await session.signOut() } }
+                    } else {
+                        Button("Sign in") { Task { await session.signIn() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    if let privacy = try? session.api.url("/privacy") {
+                        Link("Privacy policy", destination: privacy).font(.footnote)
+                    }
+                }
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
+                .padding(24)
+            }
+            .disabled(session.busy)
+        }
+        .background(Color(uchiva: UchivaTokens.panel))
+        .foregroundStyle(Color(uchiva: UchivaTokens.text))
     }
 
     private var header: some View {
@@ -84,22 +81,7 @@ private struct PhoneShell: View {
             Image("UchivaMark").resizable().scaledToFit().frame(width: 32, height: 32).accessibilityHidden(true)
             Text("Uchiva").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Spacer()
-            if session.player != nil {
-                Menu {
-                    if let deletion = try? session.api.url("/delete-account") {
-                        Link("Delete account", destination: deletion)
-                    }
-                    if let privacy = try? session.api.url("/privacy") {
-                        Link("Privacy policy", destination: privacy)
-                    }
-                    Button("Sign out", role: .destructive) { Task { await session.signOut() } }
-                } label: {
-                    Image(systemName: "line.3.horizontal")
-                        .frame(width: 44, height: 44)
-                        .accessibilityLabel("Navigation menu")
-                }
-                .disabled(session.busy)
-            }
+
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
