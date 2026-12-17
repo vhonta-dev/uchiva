@@ -1,4 +1,4 @@
-# wear-game-scoreboard Specification
+# watch-game-scoreboard Specification
 
 ## Purpose
 
