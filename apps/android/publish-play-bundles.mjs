@@ -47,7 +47,7 @@ function prepareTrack(bundle, tracks) {
   );
   if (versions.some((code) => code > bundle.code)) {
     throw new Error(
-      `${track} already has a newer version. Increase the release sequence before pushing a new tag.`,
+      `${track} already has a newer version than ${bundle.code}. Push a fresh release tag to publish this build.`,
     );
   }
   const version = String(bundle.code);
@@ -118,7 +118,7 @@ async function publish(directory, sequence, token) {
       for await (const chunk of file.stream()) checksum.update(chunk);
       if (checksum.digest("hex") !== existing.sha256) {
         throw new Error(
-          `Play already uses version code ${code} for a different bundle. Increase the release sequence before pushing a new tag.`,
+          `Play already uses version code ${code} for a different bundle. Retry publishing with the original signed artifact or push a fresh release tag.`,
         );
       }
     } else {

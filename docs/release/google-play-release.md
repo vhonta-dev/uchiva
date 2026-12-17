@@ -92,14 +92,14 @@ The unsigned and signed Play tasks write to the same output paths. The verifier 
 
 ## Versioning and CI
 
-`apps/android/gradle.properties` holds the shared version name and release sequence. For sequence _n_, the mobile code is `2n - 1` and the Wear code is `2n`. Each module's APK and AAB share its code. Check **Latest releases and bundles** in Play Console before tagging. For each new release, choose a sequence whose phone code exceeds the highest code already used in Play and whose phone and watch codes exceed their previous sideload release codes. A rerun of an existing tag uses the same codes.
+The tagged workflow uses its GitHub Actions run number plus 2 as the release sequence, reserving sequences 1 and 2 for earlier builds. Each new run increases the sequence, and rerunning the same workflow run preserves it. For sequence _n_, the mobile code is `2n - 1` and the Wear code is `2n`. Each module's APK and AAB share its code. The displayed version name comes from `apps/android/gradle.properties`.
 
 The [Android release workflow](../../.github/workflows/android-release.yml) runs when you push a `v*` tag on a commit from `main`. It builds the phone and watch APKs and AABs together and verifies the four outputs. The `android-release` GitHub environment permits `v*` tags and provides the two signing secrets.
 
 - `ANDROID_KEYSTORE_BASE64` contains the base64-encoded Android release keystore.
 - `ANDROID_SIGNING_PROPERTIES` contains `storePassword`, `keyAlias`, and `keyPassword` if it differs from `storePassword`. The workflow supplies `storeFile` for the temporary keystore.
 
-The `uchiva-android-release` artifact contains all four signed outputs and the license. The workflow attaches the APKs and license to the GitHub draft for the tag. A local override is available as `-PuchivaReleaseSequence=N`. Verify a local override with `python3 validate-play-bundles.py --sequence N`.
+The `uchiva-android-release` artifact contains all four signed outputs and the license. The workflow attaches the APKs and license to the GitHub draft for the tag. Local builds default to the sequence in `apps/android/gradle.properties`. Override it with `-PuchivaReleaseSequence=N` and validate with `python3 validate-play-bundles.py --sequence N`. For manual Play uploads, use the signed bundles from a tagged workflow so the codes follow the same sequence.
 
 ## Publish to Internal Testing from GitHub
 
