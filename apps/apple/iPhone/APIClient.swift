@@ -85,6 +85,38 @@ final class APIClient {
         }
         return data
     }
+
+    @MainActor
+    func events(_ path: String, token: String, onHint: (Int?) async -> Void) async throws {
+        var request = URLRequest(url: try url(path), timeoutInterval: 45)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.statusCode == 200, http.mimeType == "text/event-stream" else {
+            throw APIError(status: http.statusCode, code: nil, message: "Live updates are unavailable.")
+        }
+        var event = ""
+        struct Revision: Decodable { let revision: Int }
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            if line.hasPrefix("event:") {
+                event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                switch event {
+                case "ready":
+                    await onHint(nil)
+                case "competition-changed":
+                    if let hint = try? JSONDecoder().decode(Revision.self, from: Data(line.dropFirst(5).utf8)),
+                       hint.revision >= 0 {
+                        await onHint(hint.revision)
+                    }
+                default: break
+                }
+                event = ""
+            }
+        }
+    }
 }
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
