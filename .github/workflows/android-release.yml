@@ -27,7 +27,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: android-release
+    outputs:
+      publish-internal: ${{ steps.play-publishing.outputs.enabled }}
     steps:
+      - name: Read the Play publishing setting
+        id: play-publishing
+        if: vars.UCHIVA_PLAY_PUBLISH_INTERNAL == 'true'
+        run: echo 'enabled=true' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -115,11 +121,11 @@ jobs:
 
   publish-internal:
     name: Publish both bundles to Play Internal Testing
-    if: vars.UCHIVA_PLAY_PUBLISH_INTERNAL == 'true'
-    needs: release
+    if: needs.build.outputs.publish-internal == 'true'
+    needs: [build, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    environment: google-play-internal
+    environment: android-release
     concurrency: uchiva-google-play-internal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
