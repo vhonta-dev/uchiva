@@ -10,26 +10,35 @@ export default defineConfig(({ mode }) => ({
     {
       name: "uchiva-privacy-disclosures",
       transformIndexHtml(html) {
-        const email = process.env.VITE_UCHIVA_PRIVACY_CONTACT?.trim();
+        const email = (
+          process.env.VITE_UCHIVA_PRIVACY_CONTACT ?? "info@vhonta.dev"
+        ).trim();
         const address =
           email && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email)
             ? encodeURIComponent(email).replace("%40", "@")
             : "";
-        const date =
-          process.env.VITE_UCHIVA_PRIVACY_EFFECTIVE_DATE?.trim() ?? "";
+        const date = (
+          process.env.VITE_UCHIVA_PRIVACY_EFFECTIVE_DATE ?? "2026-12-17"
+        ).trim();
         const timestamp = Date.parse(date);
-        const published =
-          address &&
+        const validDate =
           /^\d{4}-\d{2}-\d{2}$/.test(date) &&
           Number.isFinite(timestamp) &&
           new Date(timestamp).toISOString().slice(0, 10) === date;
+        const displayDate = validDate
+          ? new Date(timestamp).toLocaleDateString("en-US", {
+              dateStyle: "long",
+              timeZone: "UTC",
+            })
+          : "";
+        const published = address && displayDate;
 
         return html
           .replaceAll("{{privacy-status}}", published ? "" : " (Draft)")
           .replace(
             "<!-- privacy-effective-date -->",
             published
-              ? `<p>Effective <time datetime="${date}">${date}</time></p>`
+              ? `<p>Effective <time datetime="${date}">${displayDate}</time></p>`
               : "<p>This policy is awaiting publication.</p>",
           )
           .replace(
