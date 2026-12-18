@@ -16,6 +16,7 @@ import {
   watchReadinessQuery,
 } from "@/entities/competition";
 import { Avatar } from "@/entities/player";
+import { Icon } from "@/shared/ui/icon";
 import { RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
 import { CompetitionView } from "./view";
@@ -80,14 +81,22 @@ function AddGameForm({
       <h2 className="text-lg font-semibold">Start a game</h2>
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={add.isPending}>
         {fixedPair ? (
-          <p className="self-end wrap-anywhere sm:col-span-2">
-            {firstPlayer.displayName} vs {other.displayName}
-          </p>
+          <div className="field sm:col-span-2">
+            Players
+            <p className="flex min-h-11 items-center gap-2 wrap-anywhere text-base font-normal">
+              {firstPlayer.displayName} vs {other.displayName}
+            </p>
+          </div>
         ) : (
           <>
-            <p className="self-end wrap-anywhere">
-              {firstPlayer?.displayName ?? "Your profile is not on this roster"}
-            </p>
+            <div className="field">
+              You
+              <p className="flex min-h-11 items-center gap-2 wrap-anywhere text-base font-normal">
+                {firstPlayer && <Avatar player={firstPlayer} />}
+                {firstPlayer?.displayName ??
+                  "Your profile is not on this roster"}
+              </p>
+            </div>
             <label className="field">
               Opponent
               <select
@@ -173,7 +182,7 @@ function EndCompetition({
     <>
       <button
         type="button"
-        className="action w-fit"
+        className="min-h-11 rounded-md px-2 text-sm font-medium text-destructive hover:bg-[var(--uchiva-abandoned)] w-fit"
         onClick={() => dialog.current?.showModal()}
       >
         End competition
@@ -209,7 +218,7 @@ function EndCompetition({
             </button>
             <button
               type="button"
-              className="action"
+              className="action bg-destructive"
               onClick={() => {
                 if (!end.isPending) end.mutate();
               }}
@@ -277,84 +286,121 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
       backLabel="Back to competitions"
       compactBack
     >
-      {(competition) => (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 wrap-anywhere text-2xl font-semibold">
-              {competition.name}
-            </h1>
-            <StatusBadge status={competition.status} />
-          </div>
-          {competition.status === "open" &&
-            playerId === competition.organizer?.id && (
-              <EndCompetition
-                key={`end:${competition.id}`}
+      {(competition) => {
+        const games = [...competition.games].sort(newestGameFirst);
+        const live = games.filter((game) => game.status === "in_progress");
+        const history = games.filter((game) => game.status !== "in_progress");
+        return (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="min-w-0 wrap-anywhere text-2xl font-semibold">
+                {competition.name}
+              </h1>
+              <StatusBadge status={competition.status} />
+            </div>
+            {live.length > 0 && (
+              <GameListSection
+                title="Live games"
+                games={live}
                 competition={competition}
-                playerId={playerId}
               />
             )}
-          {competition.status === "open" &&
-            competition.roster.some(({ id }) => id === playerId) && (
-              <AddGameForm
-                key={`add-game:${competition.id}`}
-                competition={competition}
-                playerId={playerId}
-              />
-            )}
-          <CompetitionRoster competition={competition} />
-          <section aria-label="Games" className="space-y-3">
-            <h2 className="text-lg font-semibold">Games</h2>
-            {competition.games.length === 0 ? (
-              <p className="text-muted-foreground">No games yet.</p>
-            ) : (
-              <ul className="grid gap-2">
-                {[...competition.games].sort(newestGameFirst).map((game) => (
-                  <li key={game.id}>
-                    <Link
-                      to={competitionGameHref(competition.id, game.id)}
-                      className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 hover:border-primary focus-visible:outline-2"
-                    >
-                      <span>
-                        <span className="block wrap-anywhere font-semibold">
-                          {game.players.map(({ id }) => {
-                            const player = competition.roster.find(
-                              (member) => member.id === id,
-                            );
-                            const name = displayName(competition, id);
-                            return (
-                              <span
-                                key={id}
-                                className="flex items-center gap-2 py-1"
-                              >
-                                <Avatar
-                                  player={player ?? { displayName: name }}
-                                />{" "}
-                                {name}
-                              </span>
-                            );
-                          })}
-                        </span>
-                        <span className="block wrap-anywhere text-sm text-muted-foreground">
-                          <StatusBadge status={game.status} />{" "}
-                          <span className="ml-1">To {game.target}</span>
-                          {game.status === "finished" && (
-                            <span className="block">
-                              {gameResult(competition, game)}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      <span className="font-semibold tabular-nums">
-                        {game.players.map(({ score }) => score).join("–")}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
+            {competition.status === "open" &&
+              competition.roster.some(({ id }) => id === playerId) && (
+                <AddGameForm
+                  key={`add-game:${competition.id}`}
+                  competition={competition}
+                  playerId={playerId}
+                />
+              )}
+            <CompetitionRoster competition={competition} />
+            <GameListSection
+              title="Game history"
+              games={history}
+              competition={competition}
+              empty={
+                games.length === 0
+                  ? "No games yet."
+                  : "No finished or abandoned games yet."
+              }
+            />
+            {competition.status === "open" &&
+              playerId === competition.organizer?.id && (
+                <EndCompetition
+                  key={`end:${competition.id}`}
+                  competition={competition}
+                  playerId={playerId}
+                />
+              )}
+          </>
+        );
+      }}
     </CompetitionView>
+  );
+}
+
+function GameListSection({
+  title,
+  games,
+  competition,
+  empty,
+}: {
+  title: string;
+  games: CompetitionGame[];
+  competition: Competition;
+  empty?: string;
+}) {
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {games.length === 0 ? (
+        <p className="text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="grid gap-2">
+          {games.map((game) => (
+            <li key={game.id}>
+              <Link
+                to={competitionGameHref(competition.id, game.id)}
+                className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 hover:border-primary focus-visible:outline-2"
+              >
+                <span className="min-w-0">
+                  <span className="block wrap-anywhere font-semibold">
+                    {game.players.map(({ id }) => {
+                      const player = competition.roster.find(
+                        (member) => member.id === id,
+                      );
+                      const name = displayName(competition, id);
+                      return (
+                        <span
+                          key={id}
+                          className="flex min-w-0 items-center gap-2 py-1"
+                        >
+                          <Avatar player={player ?? { displayName: name }} />
+                          {name}
+                        </span>
+                      );
+                    })}
+                  </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <StatusBadge status={game.status} />
+                    <span>To {game.target}</span>
+                    {game.status === "finished" && (
+                      <span>{gameResult(competition, game)}</span>
+                    )}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2 text-xl font-bold tabular-nums">
+                  {game.players.map(({ score }) => score).join("–")}
+                  <Icon
+                    name="chevron"
+                    className="size-4 text-muted-foreground"
+                  />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

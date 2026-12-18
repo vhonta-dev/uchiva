@@ -81,9 +81,19 @@ function WinTrend({
         </g>
       </svg>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <span className="text-[var(--uchiva-action)]">■ {names.v} wins</span>
+        <span className="text-[var(--uchiva-action)]">
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block size-2.5 rounded-sm bg-current"
+          />{" "}
+          {names.v} wins
+        </span>
         <span className="text-[var(--uchiva-finished-text)]">
-          ■ {names.o} wins
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block size-2.5 rounded-sm bg-current"
+          />{" "}
+          {names.o} wins
         </span>
       </figcaption>
     </figure>

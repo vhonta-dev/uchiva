@@ -91,10 +91,18 @@ export function ScoreProgression({
       </svg>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <span className="text-[var(--uchiva-action)]">
-          ━ {firstName} {final.first}
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block w-4 align-middle border-t-2 border-current"
+          />{" "}
+          {firstName} {final.first}
         </span>
         <span className="text-[var(--uchiva-finished-text)]">
-          ┄ {secondName} {final.second}
+          <span
+            aria-hidden="true"
+            className="mr-1 inline-block w-4 align-middle border-t-2 border-dashed border-current"
+          />{" "}
+          {secondName} {final.second}
         </span>
       </figcaption>
     </figure>

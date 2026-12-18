@@ -78,6 +78,9 @@ export function PlayersPage({ profile }: { profile: Profile }) {
       status,
     ]),
   );
+  const otherPlayers = players.data?.players.filter(
+    (player) => player.id !== profile.id,
+  );
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Players</h1>
@@ -119,9 +122,10 @@ export function PlayersPage({ profile }: { profile: Profile }) {
             >
               Edit profile
             </button>
-            <label className="field">
-              Profile photo
+            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-input px-3 font-medium hover:bg-secondary focus-within:outline-2">
+              Choose profile photo
               <input
+                className="sr-only"
                 type="file"
                 accept="image/*"
                 disabled={avatar.isPending}
@@ -137,7 +141,7 @@ export function PlayersPage({ profile }: { profile: Profile }) {
             {profile.avatarUrl && (
               <button
                 type="button"
-                className="action"
+                className="min-h-11 rounded-md px-3 font-medium text-destructive hover:bg-secondary"
                 disabled={avatar.isPending}
                 onClick={() => avatar.mutate(null)}
               >
@@ -148,7 +152,10 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         )}
         {avatar.isPending && <Loading>Saving photo…</Loading>}
         {avatar.error && <RequestError error={avatar.error} />}
-        <a href="/delete-account" className="underline">
+        <a
+          href="/delete-account"
+          className="text-sm text-destructive underline underline-offset-4"
+        >
           Delete account
         </a>
       </section>
@@ -166,9 +173,11 @@ export function PlayersPage({ profile }: { profile: Profile }) {
           error={players.error}
           retry={() => void players.refetch()}
         />
+      ) : !otherPlayers?.length ? (
+        <p className="panel text-muted-foreground">No other players yet.</p>
       ) : (
         <ul className="panel divide-y py-0">
-          {players.data.players.map((player) => {
+          {otherPlayers.map((player) => {
             const status = relationships.get(player.id);
             const incoming = status === "incoming";
             return (
@@ -180,7 +189,6 @@ export function PlayersPage({ profile }: { profile: Profile }) {
                   <Avatar player={player} /> {player.displayName}
                 </span>
                 {friendships.isSuccess &&
-                  player.id !== profile.id &&
                   (status === "friends" || status === "outgoing" ? (
                     <span className="text-sm text-muted-foreground">
                       {status === "friends" ? "Friends" : "Request sent"}

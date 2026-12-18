@@ -56,9 +56,9 @@
   --muted-foreground: var(--uchiva-muted-text);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: var(--uchiva-danger);
   --border: var(--uchiva-border);
-  --input: var(--uchiva-border);
+  --input: var(--uchiva-control-border);
   --ring: var(--uchiva-action);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -118,6 +118,7 @@
   body {
     @apply bg-background text-foreground;
     font-size: var(--uchiva-type-body);
+    caret-color: var(--uchiva-action);
   }
 }
 
@@ -131,11 +132,11 @@
   }
 
   .nav-link {
-    @apply inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-secondary;
+    @apply inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-secondary;
   }
 
   .nav-link[aria-current="page"] {
-    @apply bg-secondary underline underline-offset-4;
+    @apply bg-secondary text-primary font-semibold;
   }
 
   .field {
@@ -146,12 +147,15 @@
     @apply min-h-11 w-full min-w-0 scroll-my-4 rounded-md border border-input bg-background px-3 py-2 text-base font-normal focus-visible:outline-2;
   }
 
+  .field input[type="file"] {
+    @apply py-2 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1 file:font-medium file:text-foreground;
+  }
   .field input[readonly] {
     @apply bg-secondary;
   }
 
   .action {
-    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-center font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-center font-semibold text-primary-foreground hover:brightness-95 focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
 }
 
@@ -216,16 +220,16 @@
 .uchiva-clock {
   padding: 0.25rem 0.7rem;
   border-radius: var(--uchiva-radius-control);
-  background: var(--uchiva-abandoned);
-  color: var(--uchiva-abandoned-text);
-  font-size: var(--uchiva-type-timer);
+  background: var(--uchiva-secondary);
+  color: var(--uchiva-text);
+  font-size: 1.5rem;
   line-height: 1.2;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 .uchiva-clock[data-running="true"] {
-  background: var(--uchiva-live);
-  color: var(--uchiva-live-text);
+  background: var(--uchiva-secondary);
+  color: var(--uchiva-text);
 }
 .uchiva-score-panel {
   display: flex;
@@ -237,7 +241,7 @@
   border: 1px solid var(--uchiva-border);
   border-radius: var(--uchiva-radius-card);
   text-align: center;
-  transition: opacity 450ms ease-out;
+  transition: border-color 180ms ease-out;
 }
 .uchiva-score-panel[data-tint="0"] {
   background: var(--uchiva-player-0);
@@ -254,8 +258,9 @@
 .uchiva-score-panel[data-tint="4"] {
   background: var(--uchiva-player-4);
 }
-.uchiva-score-panel[data-runner-up] {
-  opacity: 0.42;
+.uchiva-score-panel[data-serving],
+.uchiva-score-panel[data-winner] {
+  border-color: var(--uchiva-action);
 }
 .uchiva-score-panel .uchiva-avatar {
   width: 2.65rem;
@@ -269,7 +274,7 @@
 }
 .uchiva-score {
   position: relative;
-  font-size: clamp(3rem, 11vw, var(--uchiva-type-score));
+  font-size: clamp(3.75rem, 12vw, calc(var(--uchiva-type-score) * 1.25));
   font-weight: 750;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -361,4 +366,46 @@
   .uchiva-score-panel {
     transition: none;
   }
+}
+
+.mobile-tabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  background: var(--uchiva-card);
+  border-top: 1px solid var(--uchiva-border);
+  padding: 6px 12px max(6px, env(safe-area-inset-bottom));
+}
+
+.mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 55px;
+  border-radius: var(--uchiva-radius-control);
+  color: var(--uchiva-muted-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.mobile-tab[aria-current="page"] {
+  background: var(--uchiva-player-0);
+  color: var(--uchiva-action);
+  font-weight: 650;
+}
+
+::selection {
+  color: var(--uchiva-text);
+  background: var(--uchiva-player-0);
+}
+
+:focus-visible {
+  outline: 2px solid var(--uchiva-action);
+  outline-offset: 3px;
+}
+
+.uchiva-header :focus-visible {
+  outline-color: var(--uchiva-header-text);
 }

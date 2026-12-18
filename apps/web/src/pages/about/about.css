@@ -59,7 +59,7 @@
   max-width: 10ch;
   font-size: clamp(2.75rem, 5.2vw, 4.65rem);
   font-weight: 750;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.035em;
   line-height: 1.02;
 }
 
@@ -219,5 +219,31 @@
 
   .about-match {
     max-width: 45rem;
+  }
+}
+
+@media (max-width: 38rem) {
+  .about-phone-feature {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .about-phone-feature > .about-phone {
+    width: min(100%, 14rem);
+    justify-self: center;
+  }
+
+  .about-apple-devices {
+    width: min(100%, 17rem);
+    justify-self: center;
+  }
+
+  .about-stats-images {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-stats-images > .about-phone {
+    width: min(100%, 14rem);
+    justify-self: center;
   }
 }

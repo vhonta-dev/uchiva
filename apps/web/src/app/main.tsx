@@ -6,7 +6,14 @@ import {
 } from "@tanstack/react-query";
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from "react-router";
+import {
+  BrowserRouter,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 import { currentPlayerQuery } from "@/entities/player";
 import {
   disableSwitchHandsAlerts,
@@ -34,7 +41,11 @@ import {
 } from "@/shared/api/web-session";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { GameInvitationBanner } from "./game-invitation-banner";
-import { DesktopNavigation, MobileNavigation } from "./navigation";
+import {
+  DesktopNavigation,
+  MobileNavigation,
+  MobileTabBar,
+} from "./navigation";
 import "./styles.css";
 
 const DesignPrototype = import.meta.env.DEV
@@ -78,6 +89,9 @@ function ProductApp() {
   const [signingOut, setSigningOut] = useState(false);
   const me = useQuery({ ...currentPlayerQuery, enabled: !signedOut });
   const registered = Boolean(me.data?.player) && !me.isError;
+  const { pathname } = useLocation();
+  const showTabs =
+    registered && !/^\/competitions\/[^/]+\/games\//.test(pathname);
   useEffect(() => {
     if (!appSessionsEnabled()) return;
     if (webSignOutPending()) {
@@ -132,7 +146,17 @@ function ProductApp() {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
         <section className="panel w-full max-w-md space-y-4 text-center">
-          <h1 className="text-xl font-bold">Uchiva</h1>
+          <img
+            src="/uchiva.png"
+            alt=""
+            className="mx-auto size-14 rounded-xl"
+          />
+          <h1 className="text-2xl font-bold tracking-tight">
+            Sign in to Uchiva
+          </h1>
+          <p className="text-muted-foreground">
+            Keep score and follow your competitions.
+          </p>
           {signOutError && (
             <RequestError error={signOutError} retry={signOut} />
           )}
@@ -151,25 +175,26 @@ function ProductApp() {
 
   return (
     <div
-      className={`mx-auto px-4 pb-10 sm:px-8 ${registered ? "max-w-6xl" : "max-w-3xl"}`}
+      className={`mx-auto px-4 sm:px-8 ${showTabs ? "pb-28 lg:pb-10" : "pb-10"} ${registered ? "max-w-6xl" : "max-w-3xl"}`}
     >
       <header className="uchiva-header mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-b-xl px-4 py-3">
         <NavLink
           to="/competitions"
           className="flex items-center gap-2 text-xl font-bold tracking-tight"
         >
-          <img
-            src="/uchiva.png"
-            className="size-8 rounded-lg ring-1 ring-white/40"
-            alt=""
-          />
+          <img src="/uchiva.png" className="size-9 rounded-lg" alt="" />
           Uchiva
         </NavLink>
-        {registered && <MobileNavigation />}
+        {registered && (
+          <MobileNavigation
+            showSections={!showTabs}
+            signOut={appSessionsEnabled() ? signOut : undefined}
+          />
+        )}
         {registered && appSessionsEnabled() && (
           <button
             type="button"
-            className="min-h-11 rounded-md border px-3"
+            className="hidden min-h-11 rounded-md border px-3 lg:inline-flex lg:items-center"
             onClick={signOut}
           >
             Sign out
@@ -229,6 +254,7 @@ function ProductApp() {
           )}
         </main>
       </div>
+      {showTabs && <MobileTabBar />}
     </div>
   );
 }

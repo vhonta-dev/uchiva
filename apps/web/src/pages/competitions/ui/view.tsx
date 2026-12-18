@@ -8,6 +8,7 @@ import {
   refreshCompetition,
 } from "@/entities/competition";
 import { ApiError } from "@/shared/api/request";
+import { Icon } from "@/shared/ui/icon";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { useCompetitionLive } from "../model/use-competition-live";
 
@@ -57,10 +58,17 @@ export function CompetitionView({
           className={
             compactBack
               ? "inline-flex size-11 items-center justify-center rounded-md border text-2xl hover:bg-secondary"
-              : "inline-flex min-h-11 items-center underline"
+              : "inline-flex min-h-11 items-center gap-2 font-medium hover:underline"
           }
         >
-          {compactBack ? <span aria-hidden="true">←</span> : backLabel}
+          {compactBack ? (
+            <Icon name="back" />
+          ) : (
+            <>
+              <Icon name="back" />
+              {backLabel}
+            </>
+          )}
         </Link>
         {showHeaderRefresh && query.data && (
           <button

@@ -15,9 +15,13 @@ export function MetricTable({
     id: `${text}-${index}`,
   }));
   return (
-    <div className="overflow-x-auto">
+    <section
+      className="overflow-x-auto"
+      aria-label={label}
+      tabIndex={columns.length > 4 ? 0 : undefined}
+    >
       <table
-        className="w-full border-collapse text-sm tabular-nums"
+        className={`w-full border-collapse text-sm tabular-nums ${columns.length > 4 ? "min-w-[30rem]" : ""}`}
         aria-label={label}
       >
         <thead>
@@ -56,6 +60,6 @@ export function MetricTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
