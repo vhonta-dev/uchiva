@@ -42,6 +42,8 @@ private struct HeadToHead: Decodable {
     }
 
     struct Result: Decodable { let winner: String }
+    struct Trends: Decodable { let weeks: [StatsTrend]; let months: [StatsTrend] }
+    let trends: Trends?
     let record: Record
     let form: [Result]
     let games: [StatsGame]
@@ -116,6 +118,11 @@ struct StatsView: View {
                         }
                     }
                 }
+                if let trends = selectedRecord?.trends, !trends.weeks.isEmpty || !trends.months.isEmpty {
+                    Section("Trends") {
+                        WinTrends(weeks: trends.weeks, months: trends.months, viewer: viewer.displayName, opponent: name)
+                    }
+                }
                 if let page {
                     Section("Finished games") {
                         ForEach(page.games) { game in
@@ -175,7 +182,7 @@ struct StatsView: View {
             Text(name).font(.headline)
             Text("\(wins) \(wins == 1 ? "win" : "wins")")
                 .font(.title.weight(.bold).monospacedDigit())
-                .foregroundStyle(Color(uchiva: side == 0 ? UchivaTokens.action : UchivaTokens.finishedText))
+                .foregroundStyle(Color(uchiva: side == 0 ? UchivaTokens.chartFirst : UchivaTokens.chartSecond))
             Text("\(points) points").font(.subheadline)
             if let rate { Text("\(rate.formatted(.percent.precision(.fractionLength(1)))) point share").font(.subheadline) }
             else { Text("Not enough games yet").font(.footnote) }
@@ -258,6 +265,19 @@ struct StatsGameView: View {
         List {
             Section("Result") {
                 LabeledContent(game.winner == "v" ? viewer : opponent, value: "\(game.points.v) – \(game.points.o)")
+            }
+            Section("Rally progression") {
+                if !game.progression.isEmpty {
+                    ScoreProgressionChart(
+                        players: [("v", viewer), ("o", opponent)],
+                        rows: game.progression.map { ["v": $0.vScore, "o": $0.oScore] },
+                        turningPoint: game.turningPoint
+                    )
+                } else {
+                    Text("No rallies recorded.").foregroundStyle(.secondary)
+                }
+            }
+            Section("Game details") {
                 LabeledContent("Lead changes", value: "\(game.leadChanges)")
                 LabeledContent("Largest lead", value: "\(viewer) \(game.biggestLead.v) · \(opponent) \(game.biggestLead.o)")
                 if let rally = game.turningPoint {
@@ -265,13 +285,7 @@ struct StatsGameView: View {
                 }
                 Button("Open saved scoreboard", action: open)
             }
-            Section("Rally progression") {
-                if !game.progression.isEmpty {
-                    ScoreProgressionChart(
-                        players: [("v", viewer), ("o", opponent)],
-                        rows: game.progression.map { ["v": $0.vScore, "o": $0.oScore] }
-                    )
-                }
+            Section("Rally history") {
                 ForEach(game.progression, id: \.index) { rally in
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Rally \(rally.index) · \(rally.vScore) – \(rally.oScore)").font(.headline)
@@ -281,5 +295,6 @@ struct StatsGameView: View {
             }
         }
         .navigationTitle("Finished game")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

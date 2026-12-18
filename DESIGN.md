@@ -13,6 +13,7 @@ Use `design/uchiva/tokens.json` as the shared palette and regenerate the CSS, Ko
 - Cranberry is the primary action color. Rose is the accent for small marks and watch cues.
 - The serving row uses the darker cranberry highlight and an explicit text label.
 - Status colors describe the game or competition state. Player identity and game status use independent visual roles.
+- Charts use shared cranberry and blue player-series tokens, a neutral zero line, light gridlines, and a distinct rally selection tint. Weekly and monthly win counts use paired bars from a common zero baseline. Rally progression uses signed lead margins with ties at zero, an exact-score scrubber, and a short chronological list of key moments. The ordered rally history remains available for precise scores and times.
 - Keep meaningful text readable in disabled, historical and losing-player states. Use text labels and shape as well as color for important distinctions.
 
 ## Typography

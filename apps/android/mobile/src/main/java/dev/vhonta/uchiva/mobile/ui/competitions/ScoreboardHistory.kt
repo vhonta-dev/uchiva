@@ -25,8 +25,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
+import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.RallyHistory
+import dev.vhonta.uchiva.mobile.ui.stats.RallyProgression
+import dev.vhonta.uchiva.mobile.ui.stats.RallyScore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -75,16 +78,27 @@ internal fun ScoreboardHistory(
             }
             rallies == null -> Text("Loading game history…", status)
             rallies.isEmpty() -> Text("No points recorded yet.")
-            else -> LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(rallies) { index, rally ->
-                    val player = competition.scoringPlayer(rally.playerId)
-                    val score = game.scores.joinToString("–") { rally.scores.getValue(it.playerId).toString() }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("${index + 1}. ${player.displayName} scored", style = MaterialTheme.typography.bodyMedium)
-                        Text(score, style = MaterialTheme.typography.bodyMedium)
+            else -> {
+                val first = game.scores.getOrNull(0)?.playerId
+                val second = game.scores.getOrNull(1)?.playerId
+                if (game.status == CompetitionGameStatus.Finished && first != null && second != null) {
+                    RallyProgression(
+                        rallies.map { RallyScore(it.scores.getValue(first).toInt(), it.scores.getValue(second).toInt()) },
+                        competition.scoringPlayer(first).displayName,
+                        competition.scoringPlayer(second).displayName,
+                    )
+                }
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(rallies) { index, rally ->
+                        val player = competition.scoringPlayer(rally.playerId)
+                        val score = game.scores.joinToString("–") { rally.scores.getValue(it.playerId).toString() }
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("${index + 1}. ${player.displayName} scored", style = MaterialTheme.typography.bodyMedium)
+                            Text(score, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }

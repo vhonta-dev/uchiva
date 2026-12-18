@@ -26,6 +26,12 @@ internal object UchivaTokens {
     const val abandonedText = 0xFF8C2039
     const val controlBorder = 0xFF75849A
     const val danger = 0xFFA12525
+    const val chartFirst = 0xFFAD233D
+    const val chartSecond = 0xFF254A87
+    const val chartAxis = 0xFF4A5971
+    const val chartGrid = 0xFFE2E8F1
+    const val chartTie = 0xFF75849A
+    const val chartSelection = 0xFFEDF2F9
     const val typeBody = 16
     const val typePlayer = 26
     const val typeTimer = 30
