@@ -171,11 +171,23 @@ internal class WatchScoreboardBridge(
     }
 
     private suspend fun offers(accountId: String): JSONObject {
-        val created = references.getString(accountId, null)?.let {
+        val remembered = references.getString(accountId, null)?.let {
             WatchGame.read(JSONObject(it)).takeIf { game -> game.accountId == accountId }
         }
+        val active = try {
+            session.authenticated { token -> WatchScoreboardApiClient(token).activeGames() }
+        } catch (error: ApiFailure) {
+            if (error.status != 404) throw error
+            null // Older backends only offer phone-created games and invitations.
+        }
         val invitation = session.authenticated(invitations::list).firstOrNull()
+        if (session.account?.player?.id != accountId) return reply("account_changed")
+        val created = if (active == null) remembered else if (active.length() > 0) {
+            val game = active.getJSONObject(0)
+            WatchGame(accountId, game.uuid("competitionId"), game.uuid("gameId"))
+        } else null
         return reply("ok").put("accountId", accountId).put("created", created?.json())
+            .put("activeGames", active)
             .put("invited", invitation?.let {
                 WatchGame(accountId, it.competitionId, it.gameId).json()
                     .put("invitationId", it.id).put("competitionName", it.competitionName)
@@ -256,6 +268,10 @@ internal class WatchScoreboardBridge(
                     publish(reference.competitionId, game)
                     return@authenticated reply("saved").put("actionId", command.actionId)
                         .put("source", reference.json()).put("rematch", link.json())
+                }
+                WatchCommandKind.Abandon -> {
+                    require(command.targetId == reference.gameId)
+                    competitions.abandonGame(token, reference.competitionId, reference.gameId)
                 }
                 WatchCommandKind.Finish -> competitions.dismissGame(
                     token, reference.competitionId, reference.gameId, requireNotNull(command.expectedSequence),

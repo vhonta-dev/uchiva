@@ -186,6 +186,14 @@ function requireMatchingCorrection(
   }
 }
 
+function playerBusy() {
+  return apiError(
+    409,
+    "PLAYER_ALREADY_IN_GAME",
+    "A player already has a game in progress. Finish or abandon that game first.",
+  );
+}
+
 function correctionLocked() {
   return apiError(
     409,
@@ -208,6 +216,10 @@ export class CompetitionsService {
     @Inject(CompetitionsDao) private readonly dao: CompetitionsDao,
     @Inject(PushService) private readonly push: PushService,
   ) {}
+
+  async activeGames(actorId: string) {
+    return { games: await this.dao.activeGames(actorId) };
+  }
 
   async detail(id: string, viewerId: string | null = null) {
     const { competition, roster, games, commands } = await this.dao.detail(
@@ -299,6 +311,9 @@ export class CompetitionsService {
         detail.players.find((player) => player.id === game.creator_id)
           ?.display_name ?? "",
       canScore: inProgress && (organizer || game.scoring_mode === "two-watch"),
+      canAbandon:
+        inProgress &&
+        (participates(game, actorId) || competition.organizer_id === actorId),
       canTakeOver: !organizer && inProgress && game.scoring_mode === "single",
       canChangeScoringMode: organizer && inProgress,
       scoringMode: game.scoring_mode,
@@ -543,6 +558,7 @@ export class CompetitionsService {
     const latest = await resolve();
     if (latest.successor)
       return { body: gameView(latest.successor), revision: undefined };
+    if (created.conflict) throw playerBusy();
     throw apiError(
       409,
       "GAME_NOT_ELIGIBLE_FOR_REMATCH",
@@ -558,7 +574,7 @@ export class CompetitionsService {
     target: number,
     scoringMode: ScoringMode,
   ) {
-    const { game, revision } = await this.dao.createGame({
+    const { game, conflict, revision } = await this.dao.createGame({
       id: randomUUID(),
       competitionId,
       creatorId,
@@ -570,8 +586,10 @@ export class CompetitionsService {
       rematchOfId: null,
       randomFirstServerId: randomInt(2) === 0 ? firstId : secondId,
     });
-    if (!game)
+    if (!game) {
+      if (conflict) throw playerBusy();
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
+    }
     return { body: gameView(game), revision };
   }
 
@@ -849,6 +867,7 @@ export class CompetitionsService {
       if (updated.scoring_mode_version !== (operation.modeVersion ?? 0))
         throw staleMode();
       if (updated.corrections_locked) throw correctionLocked();
+      if (result.conflict) throw playerBusy();
       throw staleCorrection();
     }
     requireMatchingCorrection(result.action, operation, request);
@@ -873,8 +892,7 @@ export class CompetitionsService {
   }
 
   async abandon(organizerId: string, id: string, gameId: string) {
-    const competition = await this.dao.find(id);
-    requireOrganizer(requireCompetition(competition), organizerId);
+    const competition = requireCompetition(await this.dao.find(id));
     const { abandoned, current, revision } = await this.dao.abandonGame(
       id,
       gameId,
@@ -886,6 +904,16 @@ export class CompetitionsService {
         404,
         "COMPETITION_GAME_NOT_FOUND",
         "The game does not exist in this competition.",
+      );
+    }
+    if (
+      competition.organizer_id !== organizerId &&
+      !participates(current, organizerId)
+    ) {
+      throw apiError(
+        403,
+        "NOT_GAME_PARTICIPANT",
+        "Only the players or competition organizer can abandon this game.",
       );
     }
     if (abandoned || current.status === "abandoned") {

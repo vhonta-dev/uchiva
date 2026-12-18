@@ -4,7 +4,7 @@
 
 ### Requirement: Choose how to score a point on this watch
 
-In two-watch scoring, Wear OS and Apple Watch SHALL offer **Tap** and **Swipe** on the management page. Tap SHALL be the initial choice. The selected gesture SHALL award one point to the wearer anywhere on the live face. The watch SHALL store the preference locally and expose an accessible action to score for the wearer.
+In two-watch scoring, Wear OS and Apple Watch SHALL offer **Tap to score** and **Swipe left to score** as large selectable rows with a recognizable selected state from the management page. The selection view SHALL stay open until the user deliberately exits it. Tap SHALL be the initial choice. The selected gesture SHALL award one point to the wearer anywhere on the live face. The watch SHALL store the preference locally and expose an accessible action to score for the wearer.
 
 #### Scenario: Players choose different gestures
 
@@ -158,7 +158,7 @@ Wear OS SHALL make the whole first page of a live game one scoring surface for a
 #### Scenario: Swipe between points and game actions
 
 - **WHEN** either player opens a game on a round watch
-- **THEN** the first page shows the scorer's name and score in the top row and their opponent's in the bottom row
+- **THEN** the first page shows the wearer's name and score in the top row and the opponent's in the bottom row
 - **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
 
 #### Scenario: Score without looking
@@ -183,7 +183,7 @@ Wear OS SHALL make the whole first page of a live game one scoring surface for a
 
 #### Scenario: Return from the management page
 
-- **WHEN** the management page stays open without input for 8 seconds during a live game
+- **WHEN** the management page stays open without input for 8 seconds during a live game outside deliberate gesture selection or confirmation
 - **THEN** the watch returns to the first page so the next eligible scoring gesture reaches the points page
 
 #### Scenario: Read-only viewer
@@ -198,7 +198,7 @@ Wear OS SHALL present the two players on one continuous Uchiva navy scoreboard. 
 #### Scenario: Open a game on a round watch
 
 - **WHEN** a player opens a game on Wear OS
-- **THEN** the scoreboard shows the scorer in the top row and the opponent in the bottom row
+- **THEN** the scoreboard shows the wearer in the top row and the opponent in the bottom row
 - **AND** swiping up opens the management page and swiping down returns to the points
 
 #### Scenario: Touch either row or the surrounding face
@@ -224,7 +224,7 @@ Apple Watch SHALL show the wearer's name and score above the opponent's on one c
 
 - **WHEN** a player swipes up from the score
 - **THEN** the watch presents labeled eligible actions and connection status, including Undo and Redo when available
-- **AND** during a live game it returns to the score after eight seconds without interaction when accessibility interaction is inactive
+- **AND** during a live game it returns to the score after eight seconds without interaction when accessibility interaction is inactive and no deliberate selection or confirmation is open
 
 #### Scenario: View as a non-scorer
 

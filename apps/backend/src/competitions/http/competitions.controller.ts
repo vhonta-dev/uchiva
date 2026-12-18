@@ -64,6 +64,12 @@ export class CompetitionsController {
     return this.competitions.list();
   }
 
+  @Get("active-games")
+  async activeGames(@Headers(identityHeader) identity: string | undefined) {
+    const actor = await this.players.require(identity);
+    return this.competitions.activeGames(actor.id);
+  }
+
   @Get(":id")
   async detail(
     @Headers(identityHeader) identity: string | undefined,

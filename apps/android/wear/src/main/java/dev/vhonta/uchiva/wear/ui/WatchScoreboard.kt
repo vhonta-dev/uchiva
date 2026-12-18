@@ -5,9 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,18 +20,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +51,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -108,6 +112,7 @@ private fun SwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Composable
 private fun WatchGameOffers(state: WatchScoreboardState) {
     val connection = state.connection
     val created = state.created
+    val activeGames = state.activeGames
     val pending = state.pendingGame
     val invitation = state.invitation
     val listState = rememberScalingLazyListState()
@@ -118,21 +123,35 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (connection != null) item { StatusText(connection) }
-        if (connection == null && created == null && invitation == null && pending == null) {
-            item { StatusText("Start a game on your paired phone to score here.") }
+        if (connection == null && (activeGames?.isEmpty() ?: (created == null && invitation == null)) && pending == null) {
+            item { StatusText("Start a game on your phone or the web.") }
         }
-        if (created != null && connection == null) {
+        if (connection == null && activeGames != null) {
+            activeGames.forEach { active ->
+                item { StatusText(active.competitionName) }
+                item {
+                    ScoreButton("Resume game", enabled = !state.busy, prominent = true,
+                        detail = "vs. ${active.opponentName} · ${active.ownScore}–${active.opponentScore}") {
+                        state.select(active.game)
+                    }
+                }
+                if (invitation?.game == active.game) {
+                    item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
+                }
+            }
+        } else if (created != null && connection == null) {
             item { StatusText("Game you started") }
             item { ScoreButton("View game", enabled = !state.busy, prominent = true) { state.select(created) } }
         }
-        if (invitation != null && (connection == null || invitation.game == null)) {
+        if (activeGames == null && invitation != null && (connection == null || invitation.game == null)) {
             item { StatusText(invitation.name?.let { "Invitation to $it" } ?: "Game invitation") }
             if (invitation.game != null && connection == null) {
                 item { ScoreButton("View game", enabled = !state.busy, prominent = true) { state.select(invitation.game) } }
             }
             item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
         }
-        if (connection == null && pending != null && pending != created && pending != invitation?.game) {
+        if (connection == null && pending != null && pending != created && pending != invitation?.game &&
+            activeGames?.none { it.game == pending } != false) {
             item { ScoreButton("Resume score change", enabled = !state.busy) { state.select(pending) } }
         }
         state.feedback?.let { feedback -> item { StatusText(feedback) } }
@@ -147,28 +166,45 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
     val live = state.liveGame == game
     val onPoints = pagerState.currentPage == 0
     var managementInput by remember { mutableIntStateOf(0) }
+    var choosingGesture by remember { mutableStateOf(false) }
+    var confirmingAbandon by remember { mutableStateOf(false) }
+    val choosingAction = choosingGesture || confirmingAbandon
+    val closeActions = {
+        choosingGesture = false
+        confirmingAbandon = false
+        managementInput++
+        Unit
+    }
 
     LiveBackHandler(live && onPoints, state::showOffers)
-    BackHandler(enabled = !(live && onPoints)) { state.showOffers() }
-    LaunchedEffect(live, pagerState.currentPage, managementInput) {
-        if (live && pagerState.currentPage == 1) {
+    BackHandler(enabled = !(live && onPoints)) {
+        if (choosingAction) closeActions() else state.showOffers()
+    }
+    LaunchedEffect(live, pagerState.currentPage, managementInput, choosingAction, managementListState.isScrollInProgress) {
+        if (live && pagerState.currentPage == 1 && !choosingAction && !managementListState.isScrollInProgress) {
             delay(MANAGEMENT_RETURN_MILLIS)
             pagerState.animateScrollToPage(0)
         }
     }
 
     // A reversed or sloppy swipe on the live points page must not leave the game mid-rally.
-    SwipeBack(enabled = !(live && onPoints), onBack = state::showOffers) {
+    SwipeBack(enabled = !(live && onPoints) && !choosingAction, onBack = state::showOffers) {
         Box(modifier = Modifier.fillMaxSize()) {
             VerticalPager(
                 state = pagerState,
+                userScrollEnabled = !choosingAction,
                 flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
             ) { page ->
                 AnimatedPage(pageIndex = page, pagerState = pagerState) {
                     if (page == 0) {
                         if (snapshot == null) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                StatusText(state.connection ?: "Loading game…", Modifier.fillMaxWidth(0.7f))
+                            Column(
+                                Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                StatusText(state.connection ?: "Loading game…")
+                                ScoreButton("Games", enabled = !state.busy, onClick = state::showOffers)
                             }
                         } else if (snapshot.result != null) {
                             FinalScore(state, snapshot)
@@ -186,12 +222,18 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
                                 }
                             },
                         ) {
-                            ManagementPage(game, snapshot, state, managementListState)
+                            when {
+                                choosingGesture -> GestureSelection(state, closeActions)
+                                confirmingAbandon -> AbandonConfirmation(state, snapshot, closeActions)
+                                else -> ManagementPage(game, snapshot, state, managementListState,
+                                    chooseGesture = { choosingGesture = true },
+                                    confirmAbandon = { confirmingAbandon = true })
+                            }
                         }
                     }
                 }
             }
-            if (pagerState.currentPage != 1 || !managementListState.isScrollInProgress) {
+            if (!choosingAction && (pagerState.currentPage != 1 || !managementListState.isScrollInProgress)) {
                 VerticalPageIndicator(pagerState = pagerState, modifier = Modifier.align(Alignment.CenterEnd))
             }
         }
@@ -236,11 +278,20 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 players.joinToString(" · ") { it.name }, color = ScoreInk.copy(alpha = 0.76f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
             )
-            if (snapshot.canRematch || state.rematchPending) {
+            val otherGames = state.activeGames.orEmpty().filter { it.game != snapshot.game }
+            if (otherGames.size == 1) {
+                ScoreButton("Resume game", enabled = !state.busy && state.connection == null, prominent = true) {
+                    state.select(otherGames.single().game)
+                }
+            } else if (otherGames.isNotEmpty()) {
+                ScoreButton("Games", enabled = !state.busy, prominent = true, onClick = state::showOffers)
+            } else if (snapshot.canRematch || state.rematchPending) {
                 RematchButton(
                     pending = state.rematchPending,
                     enabled = state.canWrite && snapshot.canRematch,
                 ) { state.rematch(snapshot) }
+            } else {
+                ScoreButton("Games", enabled = !state.busy, prominent = true, onClick = state::showOffers)
             }
             Canvas(
                 Modifier.padding(top = 5.dp).size(12.dp, 7.dp)
@@ -347,7 +398,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxSize().scoreFace(ambient)
                 .scoreboardCues(state.switchHandsVisible && !ambient)
                 .then(scoring)
@@ -358,91 +409,131 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 },
         ) {
             val wideScore = players.any { it.score >= 100 }
+            val compact = maxHeight < 180.dp
+            val status = when {
+                ambient -> null
+                state.feedback != null -> state.feedback
+                state.waitingForUndo -> "Checking last point…"
+                state.switchHandsVisible -> "Switch hands"
+                state.queueStatus != null -> state.queueStatus
+                state.connection != null -> state.connection
+                !snapshot.canScore -> "Opponent is scoring"
+                snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe left to score" else "Tap to score"
+                else -> null
+            }
             Column(
-                Modifier.align(Alignment.Center).fillMaxWidth(0.78f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxSize().padding(top = if (compact) 17.dp else 30.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                players.forEachIndexed { index, player ->
-                    if (index > 0) {
-                        Box(
-                            Modifier.fillMaxWidth().height(1.dp).drawBehind {
-                                val divider = ScoreInk.copy(alpha = if (ambient) 0.32f else 0.23f)
-                                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, divider, Color.Transparent)))
-                            },
-                        )
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(0.78f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                ) {
+                    players.forEach { player ->
+                        PlayerScoreRow(player, player.id == nextServerId, wideScore, ambient, compact)
                     }
-                    PlayerScoreRow(player, player.id == nextServerId, wideScore, ambient)
                 }
-            }
-            if (state.waitingForUndo && !ambient) {
-                StatusText("Checking last point…", Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
-            } else if (snapshot.scoringMode == ScoringMode.TwoWatch && !ambient) {
-                state.feedback?.let {
-                    StatusText(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 15.dp).fillMaxWidth(0.7f))
+                Box(
+                    Modifier.height(26.dp).fillMaxWidth(0.68f),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    if (status != null) Text(
+                        status,
+                        color = ScoreInk,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
-            }
-            if (state.queuedPoints > 0 && !ambient) {
-                val count = state.queuedPoints
-                Text(
-                    "$count ${if (count == 1) "point" else "points"} waiting",
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
-                        .fillMaxWidth(0.65f).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = ScoreInk,
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }
 }
 
-private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> {
-    val scorer = if (scoringMode == ScoringMode.TwoWatch) game.accountId
-        else organizerId ?: players.firstOrNull { (it.id == game.accountId) == organizer }?.id
-    return players.sortedBy { it.id != scorer }
-}
+private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> =
+    players.sortedBy { it.id != game.accountId }
 
 @Composable
-private fun PlayerScoreRow(player: WatchPlayer, serves: Boolean, wideScore: Boolean, ambient: Boolean) {
+private fun PlayerScoreRow(player: WatchPlayer, serves: Boolean, wideScore: Boolean, ambient: Boolean, compact: Boolean) {
+    val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth()
+            .then(if (serves) {
+                if (ambient) Modifier.border(1.dp, ServeRose, shape)
+                else Modifier.background(Color(UchivaTokens.servingRow), shape)
+            } else Modifier)
+            .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(13.dp).then(if (serves) Modifier
-                .drawBehind {
-                    if (!ambient) {
-                        drawCircle(
-                            Brush.radialGradient(
-                                listOf(ServeRose.copy(alpha = 0.60f), Color.Transparent),
-                                center = center, radius = 11.dp.toPx(),
-                            ),
-                            radius = 11.dp.toPx(),
-                        )
-                        drawCircle(ServeRose.copy(alpha = 0.25f), radius = 5.dp.toPx(), style = Stroke(1.dp.toPx()))
-                    }
-                    drawCircle(ServeRose, radius = 3.dp.toPx())
-                }
-            else Modifier),
-        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(
                 player.name, color = ScoreInk,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 24.sp),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = if (compact) 18.sp else 20.sp, lineHeight = if (compact) 20.sp else 23.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (serves) {
-                Text("Serves next", color = ScoreInk, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Box(Modifier.height(15.dp)) {
+                if (serves) Text(
+                    "Serves next", color = ScoreInk,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
             }
         }
         Text(
             player.score.toString(), color = ScoreInk, textAlign = TextAlign.End, maxLines = 1,
             style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = if (wideScore) 30.sp else 39.sp, lineHeight = 44.sp,
+                fontSize = if (wideScore) 30.sp else if (compact) 34.sp else 39.sp,
+                lineHeight = if (compact) 38.sp else 44.sp,
                 letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum",
             ),
         )
+    }
+}
+
+@Composable
+private fun GestureSelection(state: WatchScoreboardState, back: () -> Unit) {
+    WatchList(rememberScalingLazyListState(), PaddingValues(horizontal = 24.dp, vertical = 18.dp),
+        Arrangement.spacedBy(6.dp)) {
+        item { StatusText("Scoring gesture") }
+        item { GestureChoice("Tap to score", !state.swipeForPoint) { state.setPointGesture(false) } }
+        item { GestureChoice("Swipe left to score", state.swipeForPoint) { state.setPointGesture(true) } }
+        item { ScoreButton("Back to actions", enabled = true, onClick = back) }
+    }
+}
+
+@Composable
+private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().semantics { selected = isSelected },
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isSelected) Color(UchivaTokens.servingRow) else colors.surfaceContainer,
+            contentColor = if (isSelected) ScoreInk else colors.onSurface,
+        ),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), maxLines = 2)
+            if (isSelected) Text("✓", Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun AbandonConfirmation(state: WatchScoreboardState, snapshot: WatchSnapshot?, back: () -> Unit) {
+    WatchList(rememberScalingLazyListState(), PaddingValues(horizontal = 24.dp, vertical = 18.dp),
+        Arrangement.spacedBy(6.dp)) {
+        item { StatusText("Abandon game? The score will be saved.") }
+        item {
+            ScoreButton("Abandon game", enabled = snapshot?.canAbandon == true && state.canWrite, prominent = true) {
+                if (snapshot != null) state.abandon(snapshot)
+                back()
+            }
+        }
+        item { ScoreButton("Cancel", enabled = true, onClick = back) }
     }
 }
 
@@ -452,6 +543,8 @@ private fun ManagementPage(
     snapshot: WatchSnapshot?,
     state: WatchScoreboardState,
     listState: ScalingLazyListState,
+    chooseGesture: () -> Unit,
+    confirmAbandon: () -> Unit,
 ) {
     val invitation = state.invitation
     val connection = state.connection
@@ -467,9 +560,9 @@ private fun ManagementPage(
         if (snapshot != null && (snapshot.canChangeScoringMode || (snapshot.modeVersion ?: 0) > 0)) {
             item { StatusText(snapshot.scoringMode.label) }
         }
-        if (snapshot?.scoringMode == ScoringMode.TwoWatch) {
-            item { ScoreButton("Tap to score", enabled = state.swipeForPoint, detail = if (!state.swipeForPoint) "Selected" else null) { state.setPointGesture(false) } }
-            item { ScoreButton("Swipe to score", enabled = !state.swipeForPoint, detail = if (state.swipeForPoint) "Selected" else null) { state.setPointGesture(true) } }
+        if (snapshot?.scoringMode == ScoringMode.TwoWatch && snapshot.result == null) {
+            item { ScoreButton("Scoring gesture", enabled = true,
+                detail = if (state.swipeForPoint) "Swipe left to score" else "Tap to score", onClick = chooseGesture) }
         }
         if (snapshot != null && state.canChangeScoringMode) {
             item { ScoreButton(
@@ -503,6 +596,9 @@ private fun ManagementPage(
                     }
                 }
             }
+        }
+        if (snapshot?.canAbandon == true) {
+            item { ScoreButton("Abandon game", enabled = state.canWrite, onClick = confirmAbandon) }
         }
         if (invitation != null && invitation.game == game && connection == null) {
             item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }

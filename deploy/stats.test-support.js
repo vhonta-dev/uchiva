@@ -112,6 +112,11 @@ export async function createAnalyticsFixture(request, database) {
   ]);
 
   async function addMoreGames() {
+    // The prior live fixture has already been checked. End it before the next games.
+    await request(`${base}/${live.id}/abandon`, {
+      email: maya.email,
+      data: {},
+    });
     const earlier = await request("competitions", {
       email: maya.email,
       data: { name: "December Table Tennis", playerIds: [maya.id, alex.id] },

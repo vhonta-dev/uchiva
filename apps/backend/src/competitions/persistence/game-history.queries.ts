@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type RawBuilder, sql } from "kysely";
+import { activeGameConflict } from "./active-games.queries.ts";
 
 type CommandKind =
   | "create"
@@ -193,7 +194,11 @@ export const historyWrites = {
       'abandoned', ${terminalPayload("competition_ended")}
     FROM available_competition_games AS g JOIN game_commands AS c ON c.game_id = g.id
     WHERE g.competition_id = ${id} AND c.command_id = ${operation.actionId}`,
-  correct: (operation: CorrectionOperation, request: string) => sql`
+  correct: (
+    operation: CorrectionOperation,
+    request: string,
+    reopens: boolean,
+  ) => sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json, target_command_id)
     SELECT g.id, ${operation.actionId}, ${operation.kind}, ${operation.actorId}, ${request}, ${operation.targetId}
     FROM available_competition_games AS g
@@ -204,6 +209,7 @@ export const historyWrites = {
         OR (g.scoring_mode = 'two-watch' AND ${operation.actorId} IN (g.first_player_id, g.second_player_id))
       )
       AND NOT ${correctionsLocked}
+      AND (NOT ${reopens ? 1 : 0} OR NOT ${activeGameConflict(sql`g.first_player_id`, sql`g.second_player_id`, sql`g.id`)})
       AND (SELECT max(sequence) FROM game_events WHERE game_id = g.id) = ${operation.expectedSequence}
     ON CONFLICT (game_id, command_id) DO NOTHING`,
   corrected: (operation: CorrectionOperation) =>

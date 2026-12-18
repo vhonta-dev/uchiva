@@ -6,6 +6,10 @@ import { queries } from "../../infrastructure/database/schema.ts";
 import type { FirstServeStrategy } from "../game-rules.ts";
 import type { ScoringMode, ScoringModeAction } from "../scoring-mode.ts";
 import {
+  activeGameConflict,
+  activeGameQueries,
+} from "./active-games.queries.ts";
+import {
   type CorrectionOperation,
   gameHistoryColumns,
   historyQueries,
@@ -197,6 +201,7 @@ const competitionQueries = {
         WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId}
       )
       AND ${game.creatorId} IN (${game.firstId}, ${game.secondId})
+      AND NOT ${activeGameConflict(game.firstId, game.secondId)}
       AND (
         ${game.rematchOfId} IS NULL OR EXISTS (
           SELECT 1 FROM available_competition_games AS source
@@ -231,7 +236,8 @@ const competitionQueries = {
     WHERE id = ${gameId} AND competition_id = ${id} AND status = 'in_progress'
       AND EXISTS (
         SELECT 1 FROM competitions WHERE id = ${id}
-          AND organizer_id = ${organizerId} AND ended_at IS NULL
+          AND ended_at IS NULL
+          AND (organizer_id = ${organizerId} OR ${organizerId} IN (competition_games.first_player_id, competition_games.second_player_id))
           AND EXISTS (SELECT 1 FROM active_players WHERE id = ${organizerId})
       )
     RETURNING *`,
@@ -345,6 +351,12 @@ export class CompetitionsDao {
       historyQueries.corrections(id, viewerId).compile(queries),
     ]);
     return { competition, roster, games, commands };
+  }
+
+  activeGames(playerId: string) {
+    return this.database.query(
+      activeGameQueries.forPlayer(playerId).compile(queries),
+    );
   }
 
   async scoreboard(competitionId: string, gameId: string, actorId: string) {
@@ -503,31 +515,41 @@ export class CompetitionsDao {
           actionId: input.rematchActionId ?? operation.actionId,
         }
       : null;
-    const [, , , , [version], [game]] = await this.database.batch([
-      competitionQueries.createGame(input).compile(queries),
-      orderedWrites.inviteGamePlayers(input.id).compile(queries),
-      historyWrites
-        .create(operation, source ? "rematch" : "create")
-        .compile(queries),
-      historyWrites.created(operation).compile(queries),
-      competitionQueries.revision(input.competitionId).compile(queries),
-      competitionQueries
-        .gameWithHistory(input.competitionId, input.id)
-        .compile(queries),
-      ...(source
-        ? [
-            historyWrites
-              .startRematch(
-                source,
-                input.id,
-                input.expectedHistoryVersion ?? null,
-              )
-              .compile(queries),
-            historyWrites.rematchStarted(source, input.id).compile(queries),
-          ]
-        : []),
-    ]);
-    return { game, revision: version?.revision };
+    const [, , , , [version], [game], [availability]] =
+      await this.database.batch([
+        competitionQueries.createGame(input).compile(queries),
+        orderedWrites.inviteGamePlayers(input.id).compile(queries),
+        historyWrites
+          .create(operation, source ? "rematch" : "create")
+          .compile(queries),
+        historyWrites.created(operation).compile(queries),
+        competitionQueries.revision(input.competitionId).compile(queries),
+        competitionQueries
+          .gameWithHistory(input.competitionId, input.id)
+          .compile(queries),
+        sql<{
+          conflict: number;
+        }>`SELECT ${activeGameConflict(input.firstId, input.secondId, input.id)} AS conflict`.compile(
+          queries,
+        ),
+        ...(source
+          ? [
+              historyWrites
+                .startRematch(
+                  source,
+                  input.id,
+                  input.expectedHistoryVersion ?? null,
+                )
+                .compile(queries),
+              historyWrites.rematchStarted(source, input.id).compile(queries),
+            ]
+          : []),
+      ]);
+    return {
+      game,
+      conflict: availability?.conflict === 1,
+      revision: version?.revision,
+    };
   }
 
   async abandonGame(
@@ -662,27 +684,44 @@ export class CompetitionsDao {
     outcome: "reopened" | "finished" | "abandoned" | null,
   ) {
     const { competitionId, gameId, actorId, actionId } = operation;
-    const [, [applied], , , [game], [version], [action], commands] =
-      await this.database.batch([
-        historyWrites.correct(operation, request).compile(queries),
-        orderedWrites.applyCorrection(gameId, projection).compile(queries),
-        historyWrites.corrected(operation).compile(queries),
-        (outcome ? historyWrites[outcome](operation) : sql`SELECT 1`).compile(
-          queries,
-        ),
-        competitionQueries
-          .gameWithHistory(competitionId, gameId)
-          .compile(queries),
-        competitionQueries.revision(competitionId).compile(queries),
-        historyQueries.command(gameId, actionId).compile(queries),
-        historyQueries
-          .corrections(competitionId, actorId, gameId)
-          .compile(queries),
-      ]);
+    const [
+      ,
+      [applied],
+      ,
+      ,
+      [game],
+      [version],
+      [action],
+      commands,
+      [availability],
+    ] = await this.database.batch([
+      historyWrites
+        .correct(operation, request, outcome === "reopened")
+        .compile(queries),
+      orderedWrites.applyCorrection(gameId, projection).compile(queries),
+      historyWrites.corrected(operation).compile(queries),
+      (outcome ? historyWrites[outcome](operation) : sql`SELECT 1`).compile(
+        queries,
+      ),
+      competitionQueries
+        .gameWithHistory(competitionId, gameId)
+        .compile(queries),
+      competitionQueries.revision(competitionId).compile(queries),
+      historyQueries.command(gameId, actionId).compile(queries),
+      historyQueries
+        .corrections(competitionId, actorId, gameId)
+        .compile(queries),
+      sql<{
+        conflict: number;
+      }>`SELECT ${activeGameConflict(sql`g.first_player_id`, sql`g.second_player_id`, gameId)} AS conflict FROM available_competition_games AS g WHERE g.id = ${gameId}`.compile(
+        queries,
+      ),
+    ]);
     return {
       game,
       action,
       commands,
+      conflict: outcome === "reopened" && availability?.conflict === 1,
       revision: applied ? version?.revision : undefined,
     };
   }

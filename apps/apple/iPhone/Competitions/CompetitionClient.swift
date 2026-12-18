@@ -67,6 +67,14 @@ struct CompetitionClient {
         }
     }
 
+    func activeGames() async throws -> [WatchActiveGame] {
+        struct Result: Decodable { let games: [WatchActiveGame] }
+        let result: Result = try await session.authorized {
+            try await session.api.get("/api/competitions/active-games", token: $0)
+        }
+        return result.games
+    }
+
     func invitations() async throws -> [GameInvitation] {
         struct Result: Decodable { let invitations: [GameInvitation] }
         let result: Result = try await session.authorized { try await session.api.get("/api/game-invitations", token: $0) }

@@ -50,25 +50,41 @@ private struct WatchRoot: View {
                     Text("Uchiva").font(.headline).accessibilityAddTraits(.isHeader)
                 }
                 if let status = store.status { Text(status).font(.footnote) }
-                if let created = store.offers?.created {
-                    Text("Game you started").font(.caption)
-                    Button("View game") { store.select(created) }
-                }
-                ForEach(store.offers?.invitations ?? []) { invitation in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(invitation.competitionName).font(.headline)
-                        Button("View game") { store.select(invitation.game) }
-                        Button("Open on iPhone") { store.openOnPhone(invitation) }
+                if let games = store.offers?.activeGames {
+                    ForEach(games) { activeGame in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(activeGame.competitionName).font(.caption)
+                            Text("vs. \(activeGame.opponentName)").font(.headline)
+                            Text("\(activeGame.ownScore) – \(activeGame.opponentScore)").font(.title3.monospacedDigit())
+                            Button("Resume game") { store.select(activeGame.game) }
+                            if let invitation = store.offers?.invitations.first(where: { $0.game == activeGame.game }) {
+                                Button("Open on iPhone") { store.openOnPhone(invitation) }
+                            }
+                        }
+                    }
+                } else {
+                    if let created = store.offers?.created {
+                        Text("Game you started").font(.caption)
+                        Button("View game") { store.select(created) }
+                    }
+                    ForEach(store.offers?.invitations ?? []) { invitation in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(invitation.competitionName).font(.headline)
+                            Button("View game") { store.select(invitation.game) }
+                            Button("Open on iPhone") { store.openOnPhone(invitation) }
+                        }
                     }
                 }
                 if let pending = store.outbox.points.first?.game ?? store.outbox.management?.game,
                    pending != store.offers?.created,
+                   store.offers?.activeGames?.contains(where: { $0.game == pending }) != true,
                    store.offers?.invitations.contains(where: { $0.game == pending }) != true {
                     Button("Resume score change") { store.select(pending) }
                 }
-                if store.status == nil, store.offers?.created == nil, store.offers?.invitations.isEmpty != false,
+                if store.status == nil, store.offers?.created == nil,
+                   store.offers?.activeGames?.isEmpty != false, store.offers?.invitations.isEmpty != false,
                    store.outbox.points.isEmpty {
-                    Text("Start a game on iPhone to score here.").font(.footnote)
+                    Text("Start a game on your phone or the web.").font(.footnote)
                 }
                 if let feedback = store.feedback { Text(feedback).font(.caption) }
                 if store.status != nil { Button("Check connection", action: store.kick) }

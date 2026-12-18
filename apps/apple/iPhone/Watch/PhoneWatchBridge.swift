@@ -145,11 +145,19 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         }
         do {
             if request.operation == .offers {
+                let activeGames: [WatchActiveGame]?
+                do {
+                    activeGames = try await client.activeGames()
+                } catch let error as APIError where error.status == 404 {
+                    activeGames = nil // Older backend without active-game discovery.
+                }
                 let invitations = try await client.invitations()
-                let game = created?.account == account ? created?.game : nil
+                let game = activeGames == nil
+                    ? (created?.account == account ? created?.game : nil)
+                    : activeGames?.first?.game
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
                 var response = WatchReply(status: .ok, account: account)
-                response.offers = WatchOffers(created: game, invitations: invitations)
+                response.offers = WatchOffers(created: game, invitations: invitations, activeGames: activeGames)
                 return response
             }
 
@@ -224,6 +232,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         case .scoringMode:
             body = .init(actionId: command.id, modeVersion: command.modeVersion, mode: command.mode)
             action = .scoringMode
+        case .abandon:
+            body = .init()
+            action = .abandon
         case .finish:
             body = .init(expectedHistoryVersion: command.version)
             action = .dismiss
