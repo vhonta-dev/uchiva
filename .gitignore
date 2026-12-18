@@ -17,7 +17,10 @@ dist-about/
 # macOS
 .DS_Store
 
-# Local Xcode Cloud metadata
+# Apple release outputs and local metadata
+*.ipa
+*.xcarchive/
+*.xcresult/
 /apps/apple/Uchiva.xcodeproj/xcshareddata/xcodecloud/manifest.json
 
 # Android and Gradle
@@ -40,3 +43,6 @@ play-upload.properties
 *.pem
 *.p12
 *.pfx
+*.p8
+*.mobileprovision
+*.provisionprofile

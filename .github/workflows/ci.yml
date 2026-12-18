@@ -50,3 +50,13 @@ jobs:
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
       - run: ./gradlew --no-daemon :mobile:testDebugUnitTest :wear:testDebugUnitTest :mobile:lintDebug :mobile:assembleDebug :wear:lintDebug :wear:assembleDebug
+
+  apple:
+    name: iPhone and Apple Watch
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash apps/apple/check.sh

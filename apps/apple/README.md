@@ -44,3 +44,43 @@ Repeat with the iPhone locked and the debugger detached. Tap for the wearer, swi
 4. Archive the **Uchiva** scheme in Xcode for a generic iOS device. The archive includes the watch app. Use separate build numbers for subsequent uploads. Once the device checks are complete, choose the intended internal group in TestFlight.
 
 [Apple internal TestFlight testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) · [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) · [Apple account deletion guidance](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+
+## Automatic internal TestFlight releases
+
+The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the same `v*` tags as Android and verifies that the tagged commit is on `main`. Run `make release-tag` from the repository root to release both platforms. On a GitHub-hosted macOS runner the workflow runs the Swift tests, iPhone XCTest suite, and watch simulator build, then signs one iPhone archive containing both apps and uploads it to TestFlight Internal Only. The regular CI workflow also runs `bash apps/apple/check.sh` without signing credentials.
+
+### One-time App Store Connect and signing setup
+
+1. In [Apple Developer Identifiers](https://developer.apple.com/account/resources/identifiers/list), register the explicit app IDs `dev.vhonta.uchiva.ios` and `dev.vhonta.uchiva.ios.watchkitapp` under the same team. In [App Store Connect Apps](https://appstoreconnect.apple.com/apps), use the existing Uchiva iOS app record or create it with the iPhone app ID. The watch app is included in that record.
+2. In Xcode **Settings → Accounts → your team → Manage Certificates**, create or reuse an **Apple Distribution** signing identity. Export it with its private key as a password-protected `.p12` in Keychain Access under **My Certificates**. A cloud-managed certificate cannot be exported; use a locally managed distribution identity for CI. [Apple signing identities](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+3. In [Apple Developer Profiles](https://developer.apple.com/account/resources/profiles/list), create two **App Store Connect** distribution provisioning profiles, one for each app ID. Select the same distribution certificate in both, then download both `.mobileprovision` files. [Create a distribution profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/)
+4. Open [App Store Connect Users and Access → Integrations](https://appstoreconnect.apple.com/access/integrations/api). If necessary, request API access as Account Holder. Create a team API key with the **Developer** role, download its `AuthKey_*.p8`, and copy the Key ID and Issuer ID. A Developer key can upload builds. Team keys cover all apps in the account. [API key setup](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/) · [Upload permissions](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
+5. In Uchiva's **TestFlight → Internal Testing**, create or reuse the intended group, enable **Enable automatic distribution**, and add the eligible testers. [Internal testing setup](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+
+### GitHub environment
+
+Use the existing [android-release environment](https://github.com/vitaliihonta/uchiva/settings/environments), restricted to `v*` tags. Add the following **environment secrets**. On macOS, `base64 -i path/to/file | pbcopy` copies a file's Base64 representation to the clipboard for pasting into GitHub.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_DISTRIBUTION_P12_BASE64` | Base64 of the distribution signing identity `.p12` |
+| `APPLE_DISTRIBUTION_P12_PASSWORD` | Password chosen when exporting the `.p12` |
+| `APPLE_IPHONE_PROFILE_BASE64` | Base64 of the iPhone App Store Connect provisioning profile |
+| `APPLE_WATCH_PROFILE_BASE64` | Base64 of the Apple Watch App Store Connect provisioning profile |
+| `APPLE_ASC_KEY_BASE64` | Base64 of the downloaded App Store Connect `.p8` key |
+| `APPLE_ASC_KEY_ID` | Key ID shown for the team API key |
+| `APPLE_ASC_ISSUER_ID` | Issuer ID shown on the Team Keys page |
+
+Add these **environment variables**.
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_TEAM_ID` | Membership Team ID (in [Apple Developer membership details](https://developer.apple.com/account#MembershipDetailsCard)) |
+| `UCHIVA_APPLE_BUILD_OFFSET` | Optional integer, default `2`. Set to at least the highest first component of any previously uploaded Apple build number before enabling the workflow. |
+| `UCHIVA_APPLE_PUBLISH_INTERNAL` | `true` when the profiles, certificate, API key, and internal group are ready |
+
+The displayed version comes from `MARKETING_VERSION` in `Configuration/Apple.xcconfig`. CI assigns the build number to both targets as `(GitHub run number + offset).run attempt`, beginning above the manual builds. A job retry uses a new build number. For manual TestFlight uploads, use a build number below the next CI sequence or increase the offset before the next tagged release.
+
+The iPhone plist declares no non-exempt encryption. Uchiva uses Apple operating-system APIs for HTTPS, Keychain and OAuth cryptography. Reassess this declaration if the app incorporates other encryption. [Apple export compliance documentation](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
+
+After the first successful upload, check the TestFlight build's **Internal** label, wait for Apple processing, and confirm the build reaches the group automatically. Install it through TestFlight on a paired iPhone and watch and perform the staging and paired match checks above. The release step cleans up its temporary signing material and uploads directly to App Store Connect.

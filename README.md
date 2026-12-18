@@ -263,7 +263,7 @@ If the unexpected label is the organization heading, inspect **Zero Trust → Re
 
 ## GitHub Actions
 
-The [CI workflow](.github/workflows/ci.yml) runs the formatting, type, token, and gateway tests, builds the API, web app, and container, and lints and builds both Android apps. It runs on pull requests, pushes to `main`, and manual runs. For deployment, see [Cloudflare Workers Builds](#deploy-with-cloudflare-workers-builds).
+The [CI workflow](.github/workflows/ci.yml) runs the formatting, type, token, and gateway tests, builds the API, web app, and container, lints and builds both Android apps, and tests and builds the Apple apps. It runs on pull requests, pushes to `main`, and manual runs. For deployment, see [Cloudflare Workers Builds](#deploy-with-cloudflare-workers-builds).
 
 ### Android releases
 
@@ -277,6 +277,10 @@ Create an `android-release` GitHub environment restricted to version tags (`v*`)
 Update `uchivaVersionName` in [gradle.properties](apps/android/gradle.properties) when you want to change the displayed version. Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. GitHub Actions assigns the Android version codes automatically for each new tag.
 
 The [Android release workflow](.github/workflows/android-release.yml) signs the phone and watch APKs and AABs from that tag. Each APK and its matching AAB share a version and certificate. The workflow attaches the APKs and license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases) and makes all four files available in the Actions artifact. Follow the [Play publishing setup](docs/release/google-play-release.md#publish-to-internal-testing-from-github) to enable automatic submission of both AABs to Internal Testing. Review the GitHub draft and publish it when ready.
+
+### Apple releases
+
+The [Apple release workflow](.github/workflows/apple-release.yml) uses the same version tags and the `android-release` environment. Configure the [Apple signing assets, TestFlight group, and publishing settings](apps/apple/README.md#automatic-internal-testflight-releases) to enable automated iPhone and Apple Watch delivery to TestFlight Internal Only.
 
 ## License
 

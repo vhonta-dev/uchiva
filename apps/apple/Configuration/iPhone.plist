@@ -13,6 +13,8 @@
 			<array><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string></array>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UchivaAPIOrigin</key>
 	<string>$(UCHIVA_API_ORIGIN)</string>
 	<key>UILaunchScreen</key>

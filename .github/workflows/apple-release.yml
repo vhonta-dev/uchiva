@@ -1,0 +1,55 @@
+name: Apple release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency: uchiva-apple-release-${{ github.ref }}
+
+jobs:
+  verify-tag:
+    name: Verify the tag is on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git merge-base --is-ancestor HEAD origin/main
+
+  publish-internal:
+    name: Publish iPhone and Apple Watch to TestFlight Internal Only
+    needs: verify-tag
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: android-release
+    concurrency: uchiva-apple-testflight-internal
+    steps:
+      - name: Read the TestFlight publishing setting
+        id: testflight
+        if: vars.UCHIVA_APPLE_PUBLISH_INTERNAL == 'true'
+        run: echo 'enabled=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.testflight.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+      - name: Test iPhone and Apple Watch
+        if: steps.testflight.outputs.enabled == 'true'
+        run: bash apps/apple/check.sh
+      - name: Archive and upload the internal build
+        if: steps.testflight.outputs.enabled == 'true'
+        env:
+          APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
+          APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
+          APPLE_IPHONE_PROFILE_BASE64: ${{ secrets.APPLE_IPHONE_PROFILE_BASE64 }}
+          APPLE_WATCH_PROFILE_BASE64: ${{ secrets.APPLE_WATCH_PROFILE_BASE64 }}
+          APPLE_ASC_KEY_BASE64: ${{ secrets.APPLE_ASC_KEY_BASE64 }}
+          APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+          APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_BUILD_OFFSET: ${{ vars.UCHIVA_APPLE_BUILD_OFFSET || '2' }}
+        run: bash apps/apple/publish-testflight.sh
