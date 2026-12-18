@@ -11,6 +11,7 @@ cd "$(dirname "$0")"
 : "${APPLE_ASC_ISSUER_ID:?Set the App Store Connect issuer ID secret}"
 : "${APPLE_TEAM_ID:?Set the Apple Developer team ID variable}"
 : "${RUNNER_TEMP:?Run on a GitHub-hosted macOS runner}"
+: "${RELEASE_VERSION:?Set the displayed version from the release tag}"
 
 # Build numbers 1 and 2 were used before automated numbering. A rerun
 # increments the second component so an already-uploaded build can be retried.
@@ -19,7 +20,7 @@ if [[ ! "$APPLE_BUILD_OFFSET" =~ ^(0|[1-9][0-9]*)$ ]]; then
   exit 1
 fi
 build_number="$((GITHUB_RUN_NUMBER + APPLE_BUILD_OFFSET)).$GITHUB_RUN_ATTEMPT"
-echo "Apple build number: $build_number"
+echo "Apple version: $RELEASE_VERSION ($build_number)"
 
 umask 077
 release_dir=$(mktemp -d "$RUNNER_TEMP/uchiva-apple.XXXXXX")
@@ -89,14 +90,14 @@ xcodebuild -project Uchiva.xcodeproj -scheme Uchiva -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$archive" \
   DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' \
   UCHIVA_IPHONE_PROFILE="$iphone_profile" UCHIVA_WATCH_PROFILE="$watch_profile" \
-  CURRENT_PROJECT_VERSION="$build_number" archive
+  MARKETING_VERSION="$RELEASE_VERSION" CURRENT_PROJECT_VERSION="$build_number" archive
 
 # Check that the signed archive contains both apps with matching versions.
 iphone_app="$archive/Products/Applications/Uchiva.app"
 watch_app="$iphone_app/Watch/UchivaWatch.app"
-python3 - "$iphone_app" "$watch_app" "$iphone_bundle_id" "$watch_bundle_id" "$build_number" <<'PY'
+python3 - "$iphone_app" "$watch_app" "$iphone_bundle_id" "$watch_bundle_id" "$RELEASE_VERSION" "$build_number" <<'PY'
 import pathlib, plistlib, sys
-iphone, watch, iphone_id, watch_id, build = sys.argv[1:]
+iphone, watch, iphone_id, watch_id, version, build = sys.argv[1:]
 def info(app):
     with (pathlib.Path(app) / "Info.plist").open("rb") as file:
         return plistlib.load(file)
@@ -106,7 +107,8 @@ if (phone_info["CFBundleIdentifier"] != iphone_id
         or watch_info["WKCompanionAppBundleIdentifier"] != iphone_id
         or phone_info["CFBundleVersion"] != build
         or watch_info["CFBundleVersion"] != build
-        or phone_info["CFBundleShortVersionString"] != watch_info["CFBundleShortVersionString"]):
+        or phone_info["CFBundleShortVersionString"] != version
+        or watch_info["CFBundleShortVersionString"] != version):
     sys.exit("Archive must contain the paired iPhone and watch apps with matching versions")
 PY
 codesign --verify --deep --strict "$iphone_app"

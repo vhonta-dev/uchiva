@@ -14,12 +14,21 @@ jobs:
     name: Verify the tag is on main
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      version-name: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - run: git merge-base --is-ancestor HEAD origin/main
+      - name: Read the displayed version from the release tag
+        id: version
+        shell: bash
+        run: |
+          version_name=$(python3 .github/scripts/release-version.py "$GITHUB_REF_NAME")
+          printf 'Release version %s\n' "$version_name"
+          printf 'name=%s\n' "$version_name" >> "$GITHUB_OUTPUT"
 
   publish-internal:
     name: Publish iPhone and Apple Watch to TestFlight Internal Only
@@ -52,4 +61,5 @@ jobs:
           APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_BUILD_OFFSET: ${{ vars.UCHIVA_APPLE_BUILD_OFFSET || '2' }}
+          RELEASE_VERSION: ${{ needs.verify-tag.outputs.version-name }}
         run: bash apps/apple/publish-testflight.sh

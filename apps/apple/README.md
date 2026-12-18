@@ -79,7 +79,7 @@ Add these **environment variables**.
 | `UCHIVA_APPLE_BUILD_OFFSET`     | Optional integer, default `2`. Set to at least the highest first component of any previously uploaded Apple build number before enabling the workflow. |
 | `UCHIVA_APPLE_PUBLISH_INTERNAL` | `true` when the profiles, certificate, API key, and internal group are ready                                                                           |
 
-The displayed version comes from `MARKETING_VERSION` in `Configuration/Apple.xcconfig`. CI assigns the build number to both targets as `(GitHub run number + offset).run attempt`, beginning above the manual builds. A job retry uses a new build number. For manual TestFlight uploads, use a build number below the next CI sequence or increase the offset before the next tagged release.
+The displayed version comes from the release tag date, such as `2026.12.8` for `v2026-12-08-14-35`, and matches the Android version. Local builds use `MARKETING_VERSION` in `Configuration/Apple.xcconfig`. CI assigns the build number to both targets as `(GitHub run number + offset).run attempt`, beginning above the manual builds. A job retry uses a new build number. For manual TestFlight uploads, use a build number below the next CI sequence or increase the offset before the next tagged release.
 
 The iPhone plist declares no non-exempt encryption. Uchiva uses Apple operating-system APIs for HTTPS, Keychain and OAuth cryptography. Reassess this declaration if the app incorporates other encryption. [Apple export compliance documentation](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
 
