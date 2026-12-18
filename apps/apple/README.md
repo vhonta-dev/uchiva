@@ -61,23 +61,23 @@ The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the
 
 Use the existing [android-release environment](https://github.com/vitaliihonta/uchiva/settings/environments), restricted to `v*` tags. Add the following **environment secrets**. On macOS, `base64 -i path/to/file | pbcopy` copies a file's Base64 representation to the clipboard for pasting into GitHub.
 
-| Secret | Value |
-| --- | --- |
-| `APPLE_DISTRIBUTION_P12_BASE64` | Base64 of the distribution signing identity `.p12` |
-| `APPLE_DISTRIBUTION_P12_PASSWORD` | Password chosen when exporting the `.p12` |
-| `APPLE_IPHONE_PROFILE_BASE64` | Base64 of the iPhone App Store Connect provisioning profile |
-| `APPLE_WATCH_PROFILE_BASE64` | Base64 of the Apple Watch App Store Connect provisioning profile |
-| `APPLE_ASC_KEY_BASE64` | Base64 of the downloaded App Store Connect `.p8` key |
-| `APPLE_ASC_KEY_ID` | Key ID shown for the team API key |
-| `APPLE_ASC_ISSUER_ID` | Issuer ID shown on the Team Keys page |
+| Secret                            | Value                                                            |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `APPLE_DISTRIBUTION_P12_BASE64`   | Base64 of the distribution signing identity `.p12`               |
+| `APPLE_DISTRIBUTION_P12_PASSWORD` | Password chosen when exporting the `.p12`                        |
+| `APPLE_IPHONE_PROFILE_BASE64`     | Base64 of the iPhone App Store Connect provisioning profile      |
+| `APPLE_WATCH_PROFILE_BASE64`      | Base64 of the Apple Watch App Store Connect provisioning profile |
+| `APPLE_ASC_KEY_BASE64`            | Base64 of the downloaded App Store Connect `.p8` key             |
+| `APPLE_ASC_KEY_ID`                | Key ID shown for the team API key                                |
+| `APPLE_ASC_ISSUER_ID`             | Issuer ID shown on the Team Keys page                            |
 
 Add these **environment variables**.
 
-| Variable | Value |
-| --- | --- |
-| `APPLE_TEAM_ID` | Membership Team ID (in [Apple Developer membership details](https://developer.apple.com/account#MembershipDetailsCard)) |
-| `UCHIVA_APPLE_BUILD_OFFSET` | Optional integer, default `2`. Set to at least the highest first component of any previously uploaded Apple build number before enabling the workflow. |
-| `UCHIVA_APPLE_PUBLISH_INTERNAL` | `true` when the profiles, certificate, API key, and internal group are ready |
+| Variable                        | Value                                                                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APPLE_TEAM_ID`                 | Membership Team ID (in [Apple Developer membership details](https://developer.apple.com/account#MembershipDetailsCard))                                |
+| `UCHIVA_APPLE_BUILD_OFFSET`     | Optional integer, default `2`. Set to at least the highest first component of any previously uploaded Apple build number before enabling the workflow. |
+| `UCHIVA_APPLE_PUBLISH_INTERNAL` | `true` when the profiles, certificate, API key, and internal group are ready                                                                           |
 
 The displayed version comes from `MARKETING_VERSION` in `Configuration/Apple.xcconfig`. CI assigns the build number to both targets as `(GitHub run number + offset).run attempt`, beginning above the manual builds. A job retry uses a new build number. For manual TestFlight uploads, use a build number below the next CI sequence or increase the offset before the next tagged release.
 
