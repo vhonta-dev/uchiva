@@ -2434,6 +2434,7 @@ async function checkCompetitionApi(
     `${competitionPath}/games/${finished11.id}/scoreboard`,
     { email: pat },
   );
+  assert.equal(finishedView.winnerId, finished11.winnerId);
   const undoWinning = {
     actionId: randomUUID(),
     expectedSequence: finishedView.historyVersion,

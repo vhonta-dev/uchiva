@@ -305,6 +305,7 @@ export class CompetitionsService {
       target: game.target,
       players,
       result,
+      winnerId: game.winner_id,
       organizer,
       organizerId: game.creator_id,
       organizerName:

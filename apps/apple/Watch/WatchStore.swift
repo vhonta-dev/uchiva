@@ -14,9 +14,17 @@ final class WatchStore {
     private(set) var status: String?
     private(set) var feedback: String?
     private(set) var switchCue = false
+    private(set) var switchWaveAt: Date?
+    private(set) var victoryAt: Date?
+    private(set) var victoryHaptics = UserDefaults.standard.object(forKey: "victoryHaptics") as? Bool ?? true
     private(set) var lastPointAt: ContinuousClock.Instant?
     private(set) var active = false
     private(set) var swipeForPoint = UserDefaults.standard.bool(forKey: "swipeForPoint")
+
+    func toggleVictoryHaptics() {
+        victoryHaptics.toggle()
+        UserDefaults.standard.set(victoryHaptics, forKey: "victoryHaptics")
+    }
 
     func setPointGesture(swipe: Bool) {
         swipeForPoint = swipe
@@ -38,6 +46,7 @@ final class WatchStore {
     @ObservationIgnored private var discardEffectsOnRefresh = true
     @ObservationIgnored private var boundaryKeys = Set<[Int]>()
     @ObservationIgnored private var cueTask: Task<Void, Never>?
+    @ObservationIgnored private var victoryTask: Task<Void, Never>?
 
     var selected: GameReference? { outbox.selected }
     var score: [WatchSnapshot.Score] { snapshot.map { outbox.projected($0) } ?? [] }
@@ -104,6 +113,7 @@ final class WatchStore {
         active = false
         discardEffectsOnRefresh = true
         clearCue()
+        clearVictory()
     }
 
     func select(_ game: GameReference) {
@@ -150,6 +160,7 @@ final class WatchStore {
             if state.removeUnsent(latest) {
                 if persist(state) {
                     clearCue()
+                    rearmBoundary()
                     haptic(.success)
                     feedback = "Rally undone"
                 }
@@ -454,8 +465,17 @@ final class WatchStore {
             }
         }
         if saved.result != nil || !saved.competitionOpen { clearCue() }
+        if !saved.confirmedWearerWin {
+            clearVictory()
+        } else if active, !discardEffectsOnRefresh, let previous, previous.result == nil,
+                  saved.revision > previous.revision, saved.confirmedWearerWin {
+            showVictory()
+        }
         let changed = score.map(\.score)
-        if changed.reduce(0, +) < before.reduce(0, +) { clearCue() }
+        if changed.reduce(0, +) < before.reduce(0, +) {
+            clearCue()
+            rearmBoundary()
+        }
         if !discardEffectsOnRefresh && previous != nil && changed.reduce(0, +) > before.reduce(0, +) {
             reachedBoundary(delayed: false)
         }
@@ -468,6 +488,7 @@ final class WatchStore {
         if state.deferredUndo?.game == game { state.deferredUndo = nil }
         if persist(state) {
             clearCue()
+            rearmBoundary()
             haptic(.failure)
             feedback = message ?? "The point could not be saved."
         }
@@ -500,6 +521,7 @@ final class WatchStore {
         boundaryKeys.removeAll()
         discardEffectsOnRefresh = true
         clearCue()
+        clearVictory()
     }
 
     private func persist(_ next: WatchOutbox) -> Bool {
@@ -519,11 +541,15 @@ final class WatchStore {
         guard ScoringRules.switchHands(scores, target: snapshot.target), boundaryKeys.insert(scores).inserted else { return }
         cueTask?.cancel()
         switchCue = true
+        switchWaveAt = Date()
         cueTask = Task {
             if delayed { try? await Task.sleep(for: .milliseconds(260)) }
             guard !Task.isCancelled else { return }
             haptic(.notification)
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .milliseconds(delayed ? 560 : 820))
+            guard !Task.isCancelled else { return }
+            switchWaveAt = nil
+            try? await Task.sleep(for: .milliseconds(2_180))
             if !Task.isCancelled { switchCue = false }
         }
     }
@@ -531,6 +557,29 @@ final class WatchStore {
     private func clearCue() {
         cueTask?.cancel()
         switchCue = false
+        switchWaveAt = nil
+    }
+
+    private func rearmBoundary() {
+        let total = score.reduce(0) { $0 + $1.score }
+        boundaryKeys = boundaryKeys.filter { $0.reduce(0, +) <= total }
+    }
+
+    private func showVictory() {
+        victoryTask?.cancel()
+        victoryAt = Date()
+        victoryTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            if victoryHaptics { haptic(.success) }
+            try? await Task.sleep(for: .milliseconds(1_080))
+            if !Task.isCancelled { victoryAt = nil }
+        }
+    }
+
+    private func clearVictory() {
+        victoryTask?.cancel()
+        victoryAt = nil
     }
 
     private func haptic(_ type: WKHapticType) {

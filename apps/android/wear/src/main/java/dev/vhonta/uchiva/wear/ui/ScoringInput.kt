@@ -12,6 +12,7 @@ internal interface ScoreboardCues {
     fun switchHands()
     fun rollback()
     fun undo()
+    fun victory()
 }
 
 /** The confirmed snapshot with the queued points of the same game applied in order. */

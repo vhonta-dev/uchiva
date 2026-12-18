@@ -62,6 +62,12 @@ internal class WatchScoreboardState(
         private set
     var switchHandsVisible by mutableStateOf(false)
         private set
+    var switchHandsSequence by mutableStateOf(0)
+        private set
+    var victoryVisible by mutableStateOf(false)
+        private set
+    var victoryHaptics by mutableStateOf(gesturePreferences?.getBoolean("victoryHaptics", true) != false)
+        private set
     var lastPointAt by mutableStateOf<Long?>(null)
         private set
     var ambient by mutableStateOf(false)
@@ -71,6 +77,11 @@ internal class WatchScoreboardState(
         private set
     private var awaitingClaimSnapshot by mutableStateOf<WatchGame?>(null)
     private var phoneId: String? = null
+
+    fun toggleVictoryHaptics() {
+        victoryHaptics = !victoryHaptics
+        gesturePreferences?.edit()?.putBoolean("victoryHaptics", victoryHaptics)?.apply()
+    }
 
     fun setPointGesture(swipe: Boolean) {
         swipeForPoint = swipe
@@ -98,6 +109,7 @@ internal class WatchScoreboardState(
     private var reading: Job? = null
     private var action: Job? = null
     private var switchHandsTimer: Job? = null
+    private var victoryTimer: Job? = null
     private var stopListening: (() -> Unit)? = null
     private val refresh = Channel<Unit>(Channel.CONFLATED)
 
@@ -169,7 +181,7 @@ internal class WatchScoreboardState(
     fun updateAmbient(active: Boolean) {
         if (ambient == active) return
         ambient = active
-        if (!active) refresh.trySend(Unit)
+        if (active) clearVictory() else refresh.trySend(Unit)
     }
 
     fun record(side: ScoringSide): Boolean {
@@ -219,6 +231,7 @@ internal class WatchScoreboardState(
     private fun showSwitchHands(announce: Boolean) {
         switchHandsTimer?.cancel()
         switchHandsVisible = true
+        switchHandsSequence++
         if (announce) cues.switchHands()
         switchHandsTimer = scope.launch {
             delay(3_000)
@@ -229,6 +242,22 @@ internal class WatchScoreboardState(
     private fun clearSwitchHands() {
         switchHandsTimer?.cancel()
         switchHandsVisible = false
+    }
+
+    private fun showVictory() {
+        victoryTimer?.cancel()
+        victoryVisible = true
+        victoryTimer = scope.launch {
+            delay(120)
+            if (victoryHaptics && !ambient) cues.victory()
+            delay(1_080)
+            victoryVisible = false
+        }
+    }
+
+    private fun clearVictory() {
+        victoryTimer?.cancel()
+        victoryVisible = false
     }
 
     fun start() {
@@ -265,6 +294,7 @@ internal class WatchScoreboardState(
     fun stop(keepSending: Boolean = false) {
         generation++
         clearSwitchHands()
+        clearVictory()
         poll?.cancel()
         phoneReachable = false
         action?.cancel()
@@ -280,6 +310,7 @@ internal class WatchScoreboardState(
         generation++
         reading?.cancel()
         clearSwitchHands()
+        clearVictory()
         requestedUndo = null
         selected = game
         snapshot = null
@@ -297,6 +328,7 @@ internal class WatchScoreboardState(
         generation++
         reading?.cancel()
         clearSwitchHands()
+        clearVictory()
         requestedUndo = null
         selected = null
         snapshot = null
@@ -411,6 +443,10 @@ internal class WatchScoreboardState(
         if (awaitingClaimSnapshot == saved.game) awaitingClaimSnapshot = null
         connection = null
         val totalPoints = saved.players.sumOf { it.score }
+        if (previous != null && totalPoints < previous.players.sumOf { it.score }) {
+            clearSwitchHands()
+            highestViewedPoints = totalPoints
+        }
         if (previous != null && !previous.canScore && saved.canScore) feedback = null
         if (previous != null && previous.organizer && !saved.organizer && saved.result == null &&
             saved.scoringMode == ScoringMode.Single) {
@@ -424,7 +460,12 @@ internal class WatchScoreboardState(
         }
         if (saved.result != null) {
             clearSwitchHands()
-        } else if (followCue && followingGame && saved.switchHands && totalPoints > highestViewedPoints) {
+            if (!saved.confirmedWearerWin) clearVictory()
+            else if (followingGame && previous?.result == null && !ambient && followCue) showVictory()
+        } else {
+            clearVictory()
+        }
+        if (saved.result == null && followCue && followingGame && saved.switchHands && totalPoints > highestViewedPoints) {
             showSwitchHands(announce = true)
         }
         highestViewedPoints = maxOf(highestViewedPoints, totalPoints)
@@ -665,6 +706,7 @@ internal class WatchScoreboardState(
                             }
                             if (unconfirmed.command.kind == WatchCommandKind.Undo && selected == unconfirmed.command.game) {
                                 clearSwitchHands()
+                                clearVictory()
                                 lastPointAt = null
                                 cues.undo()
                             }
@@ -744,6 +786,7 @@ internal class WatchScoreboardState(
 
     private fun clearAccount() {
         clearSwitchHands()
+        clearVictory()
         requestedUndo = null
         accountId = null
         selected = null

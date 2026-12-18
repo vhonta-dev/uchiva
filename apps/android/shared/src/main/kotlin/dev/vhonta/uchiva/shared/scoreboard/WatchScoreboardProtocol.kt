@@ -138,7 +138,19 @@ internal data class WatchSnapshot(
     val modeVersion: Long? = null,
     val canChangeScoringMode: Boolean = false,
     val canAbandon: Boolean = false,
+    val winnerId: String? = null,
 ) {
+    val confirmedWearerWin: Boolean
+        get() {
+            if (result == null) return false
+            if (winnerId != null) return winnerId == game.accountId
+            val wearer = players.find { it.id == game.accountId } ?: return false
+            val opponent = players.find { it.id != game.accountId } ?: return false
+            // Older phones omit the winner ID. Recognize their confirmed winning result using the score.
+            return target != null && result == "${wearer.name} wins" && wearer.score > opponent.score &&
+                GameRules.outcome(wearer.score, opponent.score, target) == GameOutcome.Finished
+        }
+
     fun json() = JSONObject().put("game", game.json()).put("revision", revision)
         .put("players", JSONArray(players.map { it.json() })).put("result", result)
         .put("organizer", organizer).put("canScore", canScore).put("historyVersion", historyVersion)
@@ -149,7 +161,7 @@ internal data class WatchSnapshot(
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
         .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
         .put("scoringMode", scoringMode.wireValue).put("modeVersion", modeVersion).put("canChangeScoringMode", canChangeScoringMode)
-        .put("canAbandon", canAbandon)
+        .put("canAbandon", canAbandon).put("winnerId", winnerId)
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
@@ -182,6 +194,7 @@ internal data class WatchSnapshot(
                 if (data.isNull("modeVersion")) null else data.getLong("modeVersion"),
                 data.optBoolean("canChangeScoringMode"),
                 data.optBoolean("canAbandon"),
+                if (data.isNull("winnerId")) null else data.uuid("winnerId"),
             )
         }
     }
