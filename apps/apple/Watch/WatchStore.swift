@@ -50,8 +50,9 @@ final class WatchStore {
         let modeVersion = snapshot.modeVersion ?? 0
         let stalePoint = outbox.points.contains { $0.game == selected && ($0.command.modeVersion ?? 0) != modeVersion }
         return !stalePoint && (!snapshot.twoWatch || queuedCount == 0) &&
-            snapshot.canScore && snapshot.result == nil && pendingAction == nil &&
-            outbox.deferredUndo == nil && outbox.points.count < WatchOutbox.pointLimit &&
+            snapshot.canScore && snapshot.result == nil &&
+            (outbox.management == nil || outbox.management?.game != selected) &&
+            (outbox.deferredUndo == nil || outbox.deferredUndo?.game != selected) && outbox.points.count < WatchOutbox.pointLimit &&
             !ScoringRules.hasWinner(displayed, target: snapshot.target)
     }
 
@@ -185,6 +186,8 @@ final class WatchStore {
             }
         case .rematch:
             if snapshot.canRematch { enqueue(.init(action: action, version: snapshot.historyVersion)) }
+        case .abandon:
+            if snapshot.canAbandon == true { enqueue(.init(action: action)) }
         case .finish:
             if snapshot.canFinish { enqueue(.init(action: action, version: snapshot.historyVersion)) }
         case .point:

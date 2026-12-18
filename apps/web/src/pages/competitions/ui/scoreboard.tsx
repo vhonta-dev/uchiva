@@ -173,10 +173,7 @@ function Scoreboard({
   const competitionOrganizer = playerId === competition.organizer?.id;
   const canScore = gameOrganizer && live && !twoWatch;
   const canTakeOver = !gameOrganizer && participant && live && !twoWatch;
-  const canAbandon =
-    competitionOrganizer &&
-    competition.status === "open" &&
-    game.status === "in_progress";
+  const canAbandon = (competitionOrganizer || participant) && live;
   const nextServerId =
     competition.status === "open" && game.status === "in_progress"
       ? game.nextServerId

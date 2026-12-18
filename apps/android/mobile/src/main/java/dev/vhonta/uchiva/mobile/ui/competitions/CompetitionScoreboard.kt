@@ -98,7 +98,7 @@ internal fun CompetitionScoreboard(
     val competitionOrganizer = summary.organizer?.id == profile.id
     val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val canScore = gameOrganizer && live && game.scoringMode == ScoringMode.Single
-    val canAbandon = competitionOrganizer && summary.isOpen && game.status == CompetitionGameStatus.InProgress
+    val canAbandon = live && (competitionOrganizer || game.scores.any { it.playerId == profile.id })
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }
     var confirmAbandon by rememberSaveable(game.id) { mutableStateOf(false) }
     var sawLive by rememberSaveable(game.id) {

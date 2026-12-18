@@ -163,7 +163,8 @@ struct GameScoreboard: View {
             if competition.isOpen, participates, !scorer, game.status == .live, !game.twoWatch {
                 Button("Take over scoring") { submit(.scorer, body: .init(modeVersion: game.modeVersion)) }
             }
-            if competition.isOpen, competition.organizer?.id == viewer.id, game.status == .live {
+            if competition.isOpen, game.status == .live,
+               competition.organizer?.id == viewer.id || game.players.contains(where: { $0.id == viewer.id }) {
                 Button("Abandon game", role: .destructive) { confirmAbandon = true }
             }
             if scorer, successor == nil, game.status == .finished, game.winnerId != nil,

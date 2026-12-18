@@ -9,6 +9,7 @@ import dev.vhonta.uchiva.shared.scoreboard.GameOutcome
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
@@ -43,6 +44,8 @@ internal class WatchScoreboardState(
     private val clock: () -> Long,
     private val gesturePreferences: SharedPreferences? = null,
 ) {
+    var activeGames by mutableStateOf<List<WatchActiveGame>?>(null)
+        private set
     var created by mutableStateOf<WatchGame?>(null)
         private set
     var invitation by mutableStateOf<WatchInvitation?>(null)
@@ -123,7 +126,7 @@ internal class WatchScoreboardState(
         get() {
             val saved = snapshot ?: return false
             if (saved.game != selected || saved.game.accountId != accountId || !saved.canScore) return false
-            if (requestedUndo != null || pending != null || awaitingClaimSnapshot == saved.game) return false
+            if (requestedUndo?.game == saved.game || pendingGame == saved.game || awaitingClaimSnapshot == saved.game) return false
             if (queue.points.any {
                 it.command.game == saved.game && (it.command.modeVersion ?: 0L) != (saved.modeVersion ?: 0L)
             }) return false
@@ -144,7 +147,7 @@ internal class WatchScoreboardState(
         submit(saved, WatchCommandKind.ScoringMode, saved.game.gameId, scoringMode = mode)
     }
 
-    val waitingForUndo get() = requestedUndo != null || pending?.command?.kind == WatchCommandKind.Undo
+    val waitingForUndo get() = selected != null && (requestedUndo?.game == selected || (pendingGame == selected && pending?.command?.kind == WatchCommandKind.Undo))
     val hasQueuedUndo: Boolean
         get() = snapshot?.canScore == true && latestPoint != null && pending == null && requestedUndo == null
     private val latestPoint get() = queue.points.lastOrNull { it.command.game == selected }
@@ -193,6 +196,7 @@ internal class WatchScoreboardState(
             } else "Could not keep the point. Try again."
             return false
         }
+        feedback = null
         lastPointAt = now
         val shown = displayed ?: saved
         val total = shown.players.sumOf { it.score }
@@ -298,6 +302,7 @@ internal class WatchScoreboardState(
         snapshot = null
         viewRevision = null
         created = null
+        activeGames = null
         invitation = null
         feedback = null
         connection = "Connecting to phone…"
@@ -320,6 +325,7 @@ internal class WatchScoreboardState(
                 } else {
                     accountId = null
                     created = null
+                    activeGames = null
                     invitation = legacy.invitationId?.let { WatchInvitation(it, legacyPhone, null, null) }
                     connection = "Update Uchiva on your phone to use the watch scoreboard."
                 }
@@ -333,7 +339,10 @@ internal class WatchScoreboardState(
         val game = selected
         if (game == null) {
             val reply = phone.request(current, "offers")
-            if (started == generation) readOffers(current, reply)
+            if (started == generation) {
+                readOffers(current, reply)
+                reconcilePending(current)
+            }
             return
         }
 
@@ -344,10 +353,10 @@ internal class WatchScoreboardState(
                 val saved = WatchSnapshot.read(reply.getJSONObject("snapshot"))
                 if (!applySnapshot(saved) || selected != game) return
                 if (queue.retrying) queue.retryNow()
-                val unconfirmed = pending
-                if (reconcile && unconfirmed?.phoneId == current && unconfirmed.command.game == game) {
-                    reconcile = false
-                    send(unconfirmed, automatic = true)
+                reconcilePending(current)
+                if (saved.result != null && !busy) {
+                    val offers = phone.request(current, "offers")
+                    if (started == generation) readOffers(current, offers)
                 }
             }
             "missing", "rejected" -> {
@@ -363,6 +372,15 @@ internal class WatchScoreboardState(
                 if (snapshot == null || connection != null) connection = STARTING_SERVER
             } else handleStatus(reply)
             else -> handleStatus(reply)
+        }
+    }
+
+    private fun reconcilePending(current: String) {
+        val unconfirmed = pending ?: return
+        if (connection == null && reconcile && unconfirmed.phoneId == current &&
+            unconfirmed.command.game.accountId == accountId) {
+            reconcile = false
+            send(unconfirmed, automatic = true)
         }
     }
 
@@ -393,7 +411,9 @@ internal class WatchScoreboardState(
         if (awaitingClaimSnapshot == saved.game) awaitingClaimSnapshot = null
         connection = null
         val totalPoints = saved.players.sumOf { it.score }
-        if (previous != null && previous.organizer && !saved.organizer && saved.result == null) {
+        if (previous != null && !previous.canScore && saved.canScore) feedback = null
+        if (previous != null && previous.organizer && !saved.organizer && saved.result == null &&
+            saved.scoringMode == ScoringMode.Single) {
             // Another participant took over scoring. Points recorded here can no longer be saved.
             feedback = "${saved.organizerName ?: "Your opponent"} is now scoring"
             if (queue.dropGame(game) > 0) {
@@ -449,7 +469,12 @@ internal class WatchScoreboardState(
             queue.points.any { it.command.game.accountId != owner }
         ) clearAccount()
         accountId = owner
-        created = reply.optJSONObject("created")?.let(WatchGame::read)?.takeIf { it.accountId == owner }
+        activeGames = reply.optJSONArray("activeGames")?.let { games ->
+            List(games.length()) { index -> WatchActiveGame.read(owner, games.getJSONObject(index)) }
+        }
+        created = if (activeGames == null) {
+            reply.optJSONObject("created")?.let(WatchGame::read)?.takeIf { it.accountId == owner }
+        } else null
         invitation = reply.optJSONObject("invited")?.let {
             val game = WatchGame.read(it)
             if (game.accountId != owner) null
@@ -544,6 +569,11 @@ internal class WatchScoreboardState(
         } else feedback = "The last point changed. Check the score before undoing."
     }
 
+    fun abandon(displayed: WatchSnapshot) {
+        if (displayed != snapshot || !displayed.canAbandon || !canWrite) return
+        submit(displayed, WatchCommandKind.Abandon, displayed.game.gameId)
+    }
+
     fun finish(displayed: WatchSnapshot) {
         val version = displayed.historyVersion ?: return
         if (displayed != snapshot || !displayed.canFinish || !canWrite) return
@@ -573,7 +603,7 @@ internal class WatchScoreboardState(
         else when (kind) {
             WatchCommandKind.Undo -> displayed.undo
             WatchCommandKind.Redo -> displayed.redo
-            WatchCommandKind.Point, WatchCommandKind.Finish, WatchCommandKind.TakeOver, WatchCommandKind.Rematch, WatchCommandKind.ScoringMode -> null
+            WatchCommandKind.Point, WatchCommandKind.Finish, WatchCommandKind.TakeOver, WatchCommandKind.Rematch, WatchCommandKind.ScoringMode, WatchCommandKind.Abandon -> null
         }
 
     private fun submit(
@@ -622,6 +652,7 @@ internal class WatchScoreboardState(
                                     }
                                 }.getOrNull()
                                 if (successor == null) uncertain(automatic)
+                                else if (selected != command.game) clearPending()
                             } else {
                                 clearPending()
                                 confirmed = reply.savedWatchSnapshot()
@@ -663,7 +694,7 @@ internal class WatchScoreboardState(
                 busy = false
                 queue.wake()
                 val rematch = successor
-                if (rematch != null) followRematch(unconfirmed.command.game, rematch)
+                if (rematch != null && selected == unconfirmed.command.game) followRematch(unconfirmed.command.game, rematch)
                 else if (confirmed?.let { applySnapshot(it) } != true) {
                     if (connection == null) connection = REFRESHING_SCORE
                     refresh.trySend(Unit)
@@ -692,6 +723,7 @@ internal class WatchScoreboardState(
         feedback = when (pending?.command?.kind) {
             WatchCommandKind.Rematch -> "Rematch unconfirmed"
             WatchCommandKind.Finish -> "Finish unconfirmed"
+            WatchCommandKind.Abandon -> "Abandonment unconfirmed"
             WatchCommandKind.TakeOver -> "Scoring change unconfirmed"
             else -> "Score change unconfirmed"
         }
@@ -705,6 +737,7 @@ internal class WatchScoreboardState(
         connection = if (snapshot == null) "Could not reach the phone" else "Phone disconnected. Score may be out of date."
         if (selected == null) {
             created = null
+            activeGames = null
             invitation = null
         }
     }
@@ -717,6 +750,7 @@ internal class WatchScoreboardState(
         snapshot = null
         viewRevision = null
         created = null
+        activeGames = null
         invitation = null
         feedback = null
         rejectedCorrection = null

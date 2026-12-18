@@ -13,6 +13,7 @@ internal object UchivaTokens {
     const val action = 0xFFAD233D
     const val actionText = 0xFFFFFFFF
     const val rose = 0xFFFF5269
+    const val servingRow = 0xFF943B54
     const val open = 0xFFE3F4EA
     const val openText = 0xFF15583B
     const val live = 0xFFFFF0CF

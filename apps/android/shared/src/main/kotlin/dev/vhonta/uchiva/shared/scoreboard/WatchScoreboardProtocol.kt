@@ -26,6 +26,22 @@ internal data class WatchGame(
     }
 }
 
+internal data class WatchActiveGame(
+    val game: WatchGame,
+    val competitionName: String,
+    val opponentName: String,
+    val ownScore: Long,
+    val opponentScore: Long,
+) {
+    companion object {
+        fun read(accountId: String, data: JSONObject) = WatchActiveGame(
+            WatchGame(accountId, data.uuid("competitionId"), data.uuid("gameId")),
+            data.getString("competitionName"), data.getString("opponentName"),
+            data.getLong("ownScore"), data.getLong("opponentScore"),
+        )
+    }
+}
+
 // Point and TakeOver carry no history sequence. TakeOver targets the selected game.
 internal enum class ScoringMode(val wireValue: String, val label: String) {
     Single("single", "One scorer"),
@@ -36,7 +52,7 @@ internal enum class ScoringMode(val wireValue: String, val label: String) {
     }
 }
 
-internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver, Rematch, ScoringMode }
+internal enum class WatchCommandKind { Point, Undo, Redo, Finish, TakeOver, Rematch, ScoringMode, Abandon }
 
 internal data class WatchCommand(
     val game: WatchGame,
@@ -56,7 +72,7 @@ internal data class WatchCommand(
             val kind = WatchCommandKind.valueOf(data.getString("kind"))
             val sequence = when (kind) {
                 WatchCommandKind.Point -> if (data.isNull("expectedSequence")) null else data.getLong("expectedSequence")
-                WatchCommandKind.TakeOver, WatchCommandKind.ScoringMode -> null
+                WatchCommandKind.TakeOver, WatchCommandKind.ScoringMode, WatchCommandKind.Abandon -> null
                 else -> data.getLong("expectedSequence")
             }
             require(sequence == null || sequence in 0..9_007_199_254_740_991L)
@@ -121,6 +137,7 @@ internal data class WatchSnapshot(
     val scoringMode: ScoringMode = ScoringMode.Single,
     val modeVersion: Long? = null,
     val canChangeScoringMode: Boolean = false,
+    val canAbandon: Boolean = false,
 ) {
     fun json() = JSONObject().put("game", game.json()).put("revision", revision)
         .put("players", JSONArray(players.map { it.json() })).put("result", result)
@@ -132,6 +149,7 @@ internal data class WatchSnapshot(
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
         .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
         .put("scoringMode", scoringMode.wireValue).put("modeVersion", modeVersion).put("canChangeScoringMode", canChangeScoringMode)
+        .put("canAbandon", canAbandon)
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
@@ -163,6 +181,7 @@ internal data class WatchSnapshot(
                 ScoringMode.read(data.optString("scoringMode", "single")),
                 if (data.isNull("modeVersion")) null else data.getLong("modeVersion"),
                 data.optBoolean("canChangeScoringMode"),
+                data.optBoolean("canAbandon"),
             )
         }
     }

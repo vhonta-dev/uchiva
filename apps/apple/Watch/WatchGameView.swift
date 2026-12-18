@@ -9,6 +9,8 @@ struct WatchGameView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.isLuminanceReduced) private var dimmed
     @State private var management = false
+    @State private var choosingGesture = false
+    @State private var confirmingAbandon = false
     @State private var touchedActionPage = UUID()
     @State private var actionPageAtTop = true
     @State private var contacts = Set<SpatialEventCollection.Event.ID>()
@@ -37,7 +39,13 @@ struct WatchGameView: View {
     var body: some View {
         Group {
             if management {
-                actions
+                if choosingGesture {
+                    gestureSelection
+                } else if confirmingAbandon {
+                    abandonConfirmation
+                } else {
+                    actions
+                }
             } else if let result = snapshot.result {
                 final(result)
             } else {
@@ -50,7 +58,7 @@ struct WatchGameView: View {
             if !value { resetGesture() }
         }
         .task(id: touchedActionPage) {
-            guard management, snapshot.result == nil, !voiceOver, interactive else { return }
+            guard management, !choosingGesture, !confirmingAbandon, snapshot.result == nil, !voiceOver, interactive else { return }
             do {
                 try await Task.sleep(for: .seconds(8))
                 if !voiceOver, store.snapshot?.result == nil { management = false }
@@ -60,20 +68,15 @@ struct WatchGameView: View {
 
     private var live: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ForEach(ordered) { player in
-                    if player.id != ordered.first?.id {
-                        Divider().overlay(Color(uchiva: UchivaTokens.headerText).opacity(0.23))
-                    }
-                    scoreRow(player)
-                }
-                if interactive, let text = statusLine {
-                    Text(text)
-                        .font(.caption2.weight(.medium))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Color(uchiva: UchivaTokens.headerText).opacity(0.82))
-                        .padding(.top, 4)
-                }
+            VStack(spacing: 4) {
+                ForEach(ordered) { player in scoreRow(player) }
+                Text(interactive ? (statusLine ?? " ") : " ")
+                    .font(.caption2.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
+                    .lineLimit(2, reservesSpace: true)
+                    .padding(.top, 3)
+                    .accessibilityHidden(!interactive || statusLine == nil)
             }
             .padding(.horizontal, 7)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,31 +107,51 @@ struct WatchGameView: View {
     }
 
     private func scoreRow(_ player: WatchSnapshot.Score) -> some View {
-        HStack(spacing: 6) {
-            if nextServer == player.id {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 7))
-                    .foregroundStyle(Color(uchiva: UchivaTokens.rose))
-                    .shadow(color: dimmed || reduceMotion ? .clear : Color(uchiva: UchivaTokens.rose).opacity(0.7), radius: 3)
-                    .accessibilityLabel("Serves")
+        let serves = nextServer == player.id
+        return HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("Serves next")
+                    .font(.caption2.weight(.semibold))
+                    .opacity(serves ? 1 : 0)
+                    .accessibilityHidden(!serves)
             }
-            Text(player.name)
-                .font(.headline)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
             Spacer(minLength: 3)
             Text(player.score, format: .number)
                 .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
                 .accessibilityLabel("Score \(player.score)")
         }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
+        .background {
+            if serves && !dimmed {
+                RoundedRectangle(cornerRadius: 10).fill(Color(uchiva: UchivaTokens.servingRow))
+            }
+        }
+        .overlay {
+            if serves && dimmed {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Color(uchiva: UchivaTokens.rose), lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var statusLine: String? {
-        if store.switchCue { return "Switch hands" }
         if let feedback = store.feedback { return feedback }
+        if store.pendingAction != nil { return "Checking game action…" }
+        if store.switchCue { return "Switch hands" }
         if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }
-        return store.status
+        if let status = store.status { return status }
+        if snapshot.result == nil {
+            if !snapshot.canScore { return "Opponent is scoring" }
+            if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
+        }
+        return nil
     }
 
     private func final(_ result: String) -> some View {
@@ -137,11 +160,20 @@ struct WatchGameView: View {
             Text(ordered.map { String($0.score) }.joined(separator: " – "))
                 .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
             Text(ordered.map(\.name).joined(separator: " · ")).font(.caption2).lineLimit(2)
-            if snapshot.canRematch || store.pendingAction == .rematch {
+            let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
+            if otherGames.count == 1, let activeGame = otherGames.first {
+                Button("Resume game") { store.select(activeGame.game) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(uchiva: UchivaTokens.action))
+            } else if !otherGames.isEmpty {
+                Button("Games", action: store.leave).buttonStyle(.borderedProminent)
+            } else if snapshot.canRematch || store.pendingAction == .rematch {
                 Button(store.pendingAction == .rematch ? "Checking rematch…" : "Rematch") { store.manage(.rematch) }
                     .buttonStyle(.borderedProminent)
                     .tint(Color(uchiva: UchivaTokens.action))
                     .disabled(store.pendingAction != nil || !interactive)
+            } else {
+                Button("Games", action: store.leave).buttonStyle(.bordered)
             }
             Button("Game actions", systemImage: "chevron.up", action: showManagement)
                 .labelStyle(.iconOnly)
@@ -170,12 +202,15 @@ struct WatchGameView: View {
                     if snapshot.canChangeScoringMode == true || (snapshot.modeVersion ?? 0) > 0 {
                         Text((snapshot.scoringMode ?? .single).title).font(.caption)
                     }
-                    if snapshot.twoWatch {
-                        Picker("Scoring gesture", selection: Binding(
-                            get: { store.swipeForPoint }, set: { store.setPointGesture(swipe: $0); touchedActionPage = UUID() }
-                        )) {
-                            Text("Tap").tag(false)
-                            Text("Swipe").tag(true)
+                    if snapshot.twoWatch && snapshot.result == nil {
+                        Button {
+                            choosingGesture = true
+                            touchedActionPage = UUID()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Scoring gesture")
+                                Text(store.swipeForPoint ? "Swipe left to score" : "Tap to score").font(.caption2)
+                            }
                         }
                     }
                     if snapshot.canChangeScoringMode == true {
@@ -202,6 +237,13 @@ struct WatchGameView: View {
                         .disabled(store.pendingAction != nil || store.queuedCount > 0)
                     }
                 }
+                if snapshot.canAbandon == true {
+                    Button("Abandon game", role: .destructive) {
+                        confirmingAbandon = true
+                        touchedActionPage = UUID()
+                    }
+                    .disabled(store.pendingAction != nil || store.queuedCount > 0)
+                }
                 if snapshot.canFinish {
                     Button("Finish") { manage(.finish) }
                         .disabled(store.pendingAction != nil || store.queuedCount > 0)
@@ -211,10 +253,11 @@ struct WatchGameView: View {
             }
             .padding(.horizontal, 8)
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y <= 2 - geometry.contentInsets.top
-        } action: { _, atTop in
-            actionPageAtTop = atTop
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            actionPageAtTop = offset <= 2
+            touchedActionPage = UUID()
         }
         .simultaneousGesture(DragGesture(minimumDistance: 18)
             .onChanged { _ in touchedActionPage = UUID() }
@@ -224,6 +267,58 @@ struct WatchGameView: View {
                     management = false
                 }
             })
+    }
+
+    private var gestureSelection: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Scoring gesture").font(.headline).accessibilityAddTraits(.isHeader)
+                gestureChoice("Tap to score", swipe: false)
+                gestureChoice("Swipe left to score", swipe: true)
+                Button("Back to actions", action: closeSelection)
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private func gestureChoice(_ label: String, swipe: Bool) -> some View {
+        let selected = store.swipeForPoint == swipe
+        return Button {
+            store.setPointGesture(swipe: swipe)
+        } label: {
+            HStack {
+                Text(label)
+                Spacer()
+                if selected { Image(systemName: "checkmark").font(.body.weight(.semibold)) }
+            }
+            .frame(minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(selected ? Color(uchiva: UchivaTokens.servingRow) : Color(uchiva: UchivaTokens.headerText).opacity(0.18))
+        .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var abandonConfirmation: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Abandon game?").font(.headline)
+                Text("The current score will be saved.").font(.caption)
+                Button("Abandon game", role: .destructive) {
+                    store.manage(.abandon)
+                    closeSelection()
+                }
+                .disabled(snapshot.canAbandon != true || store.pendingAction != nil || store.queuedCount > 0)
+                Button("Cancel", action: closeSelection)
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private func closeSelection() {
+        choosingGesture = false
+        confirmingAbandon = false
+        touchedActionPage = UUID()
     }
 
     private func showManagement() {

@@ -31,13 +31,27 @@ public struct WatchAccount: Codable, Equatable, Sendable {
     }
 }
 
+public struct WatchActiveGame: Codable, Identifiable, Sendable {
+    public let gameId: String
+    public let competitionId: String
+    public let competitionName: String
+    public let opponentName: String
+    public let ownScore: Int
+    public let opponentScore: Int
+
+    public var id: String { gameId }
+    public var game: GameReference { GameReference(competitionId: competitionId, gameId: gameId) }
+}
+
 public struct WatchOffers: Codable, Sendable {
     public let created: GameReference?
     public let invitations: [GameInvitation]
+    public let activeGames: [WatchActiveGame]?
 
-    public init(created: GameReference?, invitations: [GameInvitation]) {
+    public init(created: GameReference?, invitations: [GameInvitation], activeGames: [WatchActiveGame]? = nil) {
         self.created = created
         self.invitations = invitations
+        self.activeGames = activeGames
     }
 }
 
@@ -107,6 +121,7 @@ public struct WatchSnapshot: Codable, Sendable {
     public let scoringMode: ScoringMode?
     public let modeVersion: Int?
     public let canChangeScoringMode: Bool?
+    public let canAbandon: Bool?
 
     public var twoWatch: Bool { scoringMode == .twoWatch }
 
@@ -118,7 +133,7 @@ public struct WatchSnapshot: Codable, Sendable {
 
 public struct WatchCommand: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case point, undo, redo, takeover, finish, rematch, scoringMode
+        case point, undo, redo, takeover, finish, rematch, scoringMode, abandon
     }
 
     public let id: String
@@ -148,7 +163,7 @@ public struct WatchCommand: Codable, Equatable, Sendable {
         switch action {
         case .point: return hasTarget && (version == nil || hasVersion)
         case .undo, .redo: return hasTarget && hasVersion
-        case .takeover: return target == nil && version == nil
+        case .takeover, .abandon: return target == nil && version == nil
         case .finish, .rematch: return target == nil && hasVersion
         case .scoringMode: return target == nil && version == nil && modeVersion != nil && mode != nil
         }

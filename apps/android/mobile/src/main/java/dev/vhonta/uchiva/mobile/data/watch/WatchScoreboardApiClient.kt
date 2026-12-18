@@ -8,10 +8,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 
 internal data class WatchScoreboardRead(val snapshot: WatchSnapshot, val competitionOpen: Boolean)
 
 internal class WatchScoreboardApiClient(private val token: String) {
+    suspend fun activeGames(): JSONArray = withContext(Dispatchers.IO) {
+        val data = requestBytes("$apiOrigin/api/competitions/active-games", bearer = token)
+        JSONObject(data.decodeToString()).getJSONArray("games")
+    }
+
     suspend fun load(game: WatchGame, timeoutMillis: Int = 10_000): WatchScoreboardRead =
         withContext(Dispatchers.IO) {
             val url = "$apiOrigin/api/competitions/${game.competitionId}/games/${game.gameId}/scoreboard"

@@ -831,7 +831,14 @@ test("NestJS player and competition API persists and authorizes requests through
     samId,
     patId,
   });
-  await checkInvitationLimit(request, { alex, sam, alexId, samId });
+  await checkActiveGamesAndInvitations(request, {
+    alex,
+    sam,
+    pat,
+    alexId,
+    samId,
+    patId,
+  });
   await checkFriendshipApi(request, { alex, sam, pat, alexId, samId, patId });
   await checkScoringTakeoverAndAlerts(request, pushes, {
     alex,
@@ -1212,6 +1219,7 @@ test("NestJS player and competition API persists and authorizes requests through
     },
   });
   assert.equal(corrected.players.find(({ id }) => id === samId).score, 0);
+  await request(`${gamePath}/abandon`, { email: alex, data: {} });
 
   await t.test(
     "head-to-head analytics scope the effective history to the signed-in pair",
@@ -1467,19 +1475,6 @@ test("NestJS player and competition API persists and authorizes requests through
           const base = await create(alternating.id, maya, alex);
           assert.ok([maya.id, alex.id].includes(base.firstServerId));
           assert.equal(base.nextServerId, base.firstServerId);
-          await create(alternating.id, maya, june);
-          const started = await Promise.all([
-            create(alternating.id, alex, maya),
-            create(alternating.id, maya, alex),
-          ]);
-          const { results: ordered } = await database
-            .prepare(
-              "SELECT first_server_id FROM competition_games WHERE id IN (?, ?) ORDER BY serve_revision",
-            )
-            .bind(started[0].id, started[1].id)
-            .all();
-          assert.notEqual(ordered[0].first_server_id, base.firstServerId);
-          assert.equal(ordered[1].first_server_id, base.firstServerId);
           let current = await award(base, maya, alex);
           assert.equal(current.nextServerId, base.firstServerId);
           current = await award(base, maya, alex);
@@ -1504,6 +1499,21 @@ test("NestJS player and competition API persists and authorizes requests through
             ).firstServerId,
             base.firstServerId,
           );
+
+          const abandon = (game) =>
+            request(`${gamePath(game)}/abandon`, {
+              email: maya.email,
+              data: {},
+            });
+          await abandon(base);
+          const differentPair = await create(alternating.id, maya, june);
+          await abandon(differentPair);
+          const reversedPair = await create(alternating.id, alex, maya);
+          assert.notEqual(reversedPair.firstServerId, base.firstServerId);
+          await abandon(reversedPair);
+          const repeatedPair = await create(alternating.id, maya, alex);
+          assert.equal(repeatedPair.firstServerId, base.firstServerId);
+          await abandon(repeatedPair);
 
           const previous = await competition("previous-winner");
           assert.equal(previous.firstServeStrategy, "previous-winner");
@@ -1532,6 +1542,7 @@ test("NestJS player and competition API persists and authorizes requests through
           await finish(await create(previous.id, maya, june), maya, june);
           const following = await create(previous.id, alex, maya);
           assert.equal(following.firstServerId, alex.id);
+          await abandon(following);
           const action = {
             actionId: randomUUID(),
             expectedHistoryVersion: completed.historyVersion,
@@ -1565,6 +1576,13 @@ test("NestJS player and competition API persists and authorizes requests through
             { gameId: child.id, createdRevision: child.createdRevision },
           );
           assert.deepEqual(await rematch(), child);
+          // Earlier deployments could leave several simultaneous games. Each remains resolvable.
+          const overlapping = (
+            await request("competitions/active-games", { email: maya.email })
+          ).games;
+          assert.equal(overlapping.length, 2);
+          await abandon(child);
+          await abandon({ ...child, id: historicalDuplicate });
 
           const closing = await competition("alternate");
           const closeSource = await finish(
@@ -2095,28 +2113,81 @@ async function checkScoringTakeoverAndAlerts(
   await takeOver(sam, { status: 409, code: "COMPETITION_ENDED" });
 }
 
-async function checkInvitationLimit(request, { alex, sam, alexId, samId }) {
-  const competition = await request("competitions", {
-    email: alex,
-    data: { name: "Invitation limit", playerIds: [alexId, samId] },
-    status: 201,
-  });
-  for (let count = 0; count <= 20; count++) {
-    await request(`competitions/${competition.id}/games`, {
-      email: alex,
-      data: { firstPlayerId: alexId, secondPlayerId: samId, target: 11 },
+async function checkActiveGamesAndInvitations(
+  request,
+  { alex, sam, pat, alexId, samId, patId },
+) {
+  const competition = (email, name) =>
+    request("competitions", {
+      email,
+      data: { name, playerIds: [alexId, samId, patId] },
       status: 201,
     });
-  }
+  const first = await competition(alex, "First table");
+  const second = await competition(pat, "Second table");
+  const start = (competition, email, firstPlayerId, status = 201) =>
+    request(`competitions/${competition.id}/games`, {
+      email,
+      data: { firstPlayerId, secondPlayerId: samId, target: 11 },
+      status,
+    });
+  const active = (email) => request("competitions/active-games", { email });
   const list = (email) => request("game-invitations", { email });
-  const { invitations } = await list(sam);
-  assert.equal(invitations.length, 20);
-  assert.equal(new Set(invitations.map(({ id }) => id)).size, 20);
-  assert.ok(
-    !(await list(alex)).invitations.some(
-      ({ competitionId }) => competitionId === competition.id,
-    ),
-  );
+  const abandon = (game, email, status = 200) =>
+    request(`competitions/${game.competitionId}/games/${game.id}/abandon`, {
+      email,
+      data: {},
+      status,
+    });
+
+  await request("competitions/active-games", { status: 401 });
+  const outcomes = await Promise.all([
+    start(first, alex, alexId, [201, 409]),
+    start(second, pat, patId, [201, 409]),
+  ]);
+  const game = outcomes.find(({ id }) => id);
+  const conflict = outcomes.find(({ code }) => code);
+  assert.equal(conflict.code, "PLAYER_ALREADY_IN_GAME");
+  const creator = game.creatorId === alexId ? alex : pat;
+  const outsider = creator === alex ? pat : alex;
+  const expected = {
+    gameId: game.id,
+    competitionId: game.competitionId,
+    competitionName:
+      game.competitionId === first.id ? "First table" : "Second table",
+    ownScore: 0,
+    opponentScore: 0,
+  };
+  assert.deepEqual(await active(sam), {
+    games: [{ ...expected, opponentName: creator === alex ? "Alex" : "Pat" }],
+  });
+  assert.deepEqual(await active(creator), {
+    games: [{ ...expected, opponentName: "Sam" }],
+  });
+  assert.deepEqual(await active(outsider), { games: [] });
+  assert.equal((await list(sam)).invitations.length, 1);
+  const previous = (await list(sam)).invitations[0];
+  await abandon(game, outsider, 403);
+  await abandon(game, sam);
+  assert.deepEqual(await active(sam), { games: [] });
+  assert.deepEqual(await list(sam), { invitations: [] });
+  const next = await start(first, alex, alexId);
+  const current = (await list(sam)).invitations;
+  assert.equal(current.length, 1);
+  assert.equal(current[0].gameId, next.id);
+  // A stale dismissal cannot consume the newest notice.
+  await request(`game-invitations/${previous.id}/acknowledge`, {
+    email: sam,
+    data: {},
+  });
+  assert.deepEqual((await list(sam)).invitations, current);
+  await request(`game-invitations/${current[0].id}/acknowledge`, {
+    email: sam,
+    data: {},
+  });
+  assert.deepEqual(await list(sam), { invitations: [] });
+  assert.equal((await active(sam)).games[0].gameId, next.id);
+  await abandon(next, alex);
 }
 
 async function checkCompetitionApi(
@@ -2210,10 +2281,10 @@ async function checkCompetitionApi(
   await createGame(11, 400, unknown);
 
   const game11 = await createGame(11);
-  const game21 = await createGame(21);
+  assert.equal((await createGame(21, 409)).code, "PLAYER_ALREADY_IN_GAME");
   const savedRevision = async () =>
     (await request(competitionPath, { email: alex })).revision;
-  assert.equal(await savedRevision(), 2);
+  assert.equal(await savedRevision(), 1);
   assert.equal(game11.creatorId, patId);
   assert.deepEqual(await invitations(alex), { invitations: [] });
   assert.deepEqual(await invitations(pat), { invitations: [] });
@@ -2282,7 +2353,7 @@ async function checkCompetitionApi(
     code: "POINT_ACTION_CONFLICT",
   });
 
-  assert.equal(await savedRevision(), 3);
+  assert.equal(await savedRevision(), 2);
 
   async function finishAtDeuce(game, firstPlayerPoints) {
     for (let score = firstPlayerPoints; score < game.target - 1; score++) {
@@ -2356,7 +2427,32 @@ async function checkCompetitionApi(
       status: 201,
       ...options,
     });
+  const game21 = await createGame(21);
   await rematch(game21, { status: 409, code: "GAME_NOT_FINISHED" });
+  await rematch(finished11, { status: 409, code: "PLAYER_ALREADY_IN_GAME" });
+  const finishedView = await request(
+    `${competitionPath}/games/${finished11.id}/scoreboard`,
+    { email: pat },
+  );
+  const undoWinning = {
+    actionId: randomUUID(),
+    expectedSequence: finishedView.historyVersion,
+    targetId: finishedView.undo.targetId,
+  };
+  await request(`${competitionPath}/games/${finished11.id}/undo`, {
+    email: pat,
+    data: undoWinning,
+    status: 409,
+    code: "PLAYER_ALREADY_IN_GAME",
+  });
+  assert.equal(
+    (
+      await request(`${competitionPath}/games/${finished11.id}/scoreboard`, {
+        email: pat,
+      })
+    ).historyVersion,
+    finishedView.historyVersion,
+  );
   await rematch(finished11, { email: undefined, status: 401 });
   const beforeDeniedRematch = await request(competitionPath, { email: alex });
   await rematch(finished11, {
@@ -2429,14 +2525,17 @@ async function checkCompetitionApi(
     replay.players,
     finished21.players.map(({ id }) => ({ id, score: 0 })),
   );
+  const abandon = (game, email = alex) =>
+    request(`${competitionPath}/games/${game.id}/abandon`, { email, data: {} });
+  const abandonedReplay = await abandon(replay, sam);
   const abandoned = await createGame(21);
   assert.equal(abandoned.rematchOfId, null);
   assert.equal(abandoned.createdRevision, null);
-  const partial = await point(abandoned, samId);
+  await point(abandoned, samId);
+  const partial = await abandon(abandoned, pat);
   const single = await createGame(11);
   const abandonPath = `${competitionPath}/games/${single.id}/abandon`;
-  await request(abandonPath, { email: sam, data: {}, status: 403 });
-  const abandonedSingle = await request(abandonPath, { email: alex, data: {} });
+  const abandonedSingle = await request(abandonPath, { email: sam, data: {} });
   assert.equal(abandonedSingle.status, "abandoned");
   assert.ok(Number.isFinite(Date.parse(abandonedSingle.endedAt)));
   assert.deepEqual(
@@ -2445,7 +2544,6 @@ async function checkCompetitionApi(
   );
   await point(single, patId, { status: 409, code: "GAME_NOT_IN_PROGRESS" });
   assert.ok(Number.isFinite(Date.parse(finished11.endedAt)));
-  const racing = await createGame(11);
   const historyGame = await createGame(11);
   const rallyHistory = (game, options = {}) =>
     request(`${options.path ?? competitionPath}/games/${game.id}/history`, {
@@ -2555,7 +2653,7 @@ async function checkCompetitionApi(
   // Observe the response directly so either valid serialization can be tested.
   const [ended, race] = await Promise.all([
     end(),
-    point(racing, patId, { actionId: raceAction, status: [200, 409] }),
+    point(historyGame, patId, { actionId: raceAction, status: [200, 409] }),
   ]);
   assert.equal(ended.status, "ended");
   const closedView = await wearScoreboard(historyGame);
@@ -2569,23 +2667,15 @@ async function checkCompetitionApi(
     ...finished21,
     historyVersion: finished21.historyVersion + 1,
   });
-  const { nextServerId: replayServer, ...replayResult } = replay;
-  const { nextServerId: partialServer, ...partialResult } = partial;
-  assert.ok(replayServer && partialServer);
-  assert.deepEqual(results.get(replay.id), {
-    ...replayResult,
-    historyVersion: replay.historyVersion + 1,
-    status: "abandoned",
-    endedAt: ended.endedAt,
-  });
-  assert.deepEqual(results.get(abandoned.id), {
-    ...partialResult,
-    historyVersion: partial.historyVersion + 1,
-    status: "abandoned",
-    endedAt: ended.endedAt,
-  });
-  assert.equal(results.get(racing.id).status, "abandoned");
-  assert.equal(results.get(racing.id).players[0].score, race.code ? 0 : 1);
+  assert.deepEqual(results.get(replay.id), abandonedReplay);
+  assert.deepEqual(results.get(abandoned.id), partial);
+  assert.equal(results.get(historyGame.id).status, "abandoned");
+  assert.equal(results.get(historyGame.id).players[0].score, race.code ? 2 : 3);
+  if (!race.code)
+    correctedRallies.push({
+      playerId: patId,
+      scores: { [patId]: 3, [samId]: 0 },
+    });
   const endedRevision = await savedRevision();
   assert.deepEqual(await end(), ended);
   assert.deepEqual(await request(competitionPath, { email: sam }), {
@@ -2618,8 +2708,11 @@ test("account deletion completes durable, verified erasure while unrelated scori
   };
   const maya = { email: "maya@example.test", name: "Maya", id: randomUUID() };
   const alex = { email: "alex@example.test", name: "Alex", id: randomUUID() };
+  const june = { email: "june@example.test", name: "June", id: randomUUID() };
+  const lee = { email: "lee@example.test", name: "Lee", id: randomUUID() };
+  const ari = { email: "ari@example.test", name: "Ari", id: randomUUID() };
   const createdAt = new Date().toISOString();
-  for (const player of [departed, maya, alex]) {
+  for (const player of [departed, maya, alex, june, lee, ari]) {
     await database
       .prepare(
         "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
@@ -2778,7 +2871,10 @@ test("account deletion completes durable, verified erasure while unrelated scori
     assert.equal(response.status, status, `${path}: ${JSON.stringify(data)}`);
     return data;
   }
-  const playerIds = [departed.id, maya.id, alex.id];
+  // The legacy migration fixture has served its purpose. End it before fresh games.
+  await send(`competitions/${oldCompetition}/end`, maya, {});
+  await migrate(database, "0019_active_games.sql");
+  const playerIds = [departed.id, maya.id, alex.id, june.id, lee.id, ari.id];
   const transferred = await send(
     "competitions",
     departed,
@@ -2811,7 +2907,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
       { playerId: recipient.id, actionId: randomUUID() },
       status,
     );
-  const affected = await createGame(transferred, departed, maya);
+  const affected = await createGame(transferred, departed, june);
   let result;
   for (let i = 0; i < 11; i++) result = await point(affected, departed);
   assert.equal(result.status, "finished");
@@ -2822,10 +2918,10 @@ test("account deletion completes durable, verified erasure while unrelated scori
     201,
   );
   const kept = await createGame(transferred, maya, alex);
-  const abandoned = await createGame(closed, maya, alex);
-  await point(abandoned, maya);
-  const finished = await createGame(closed, maya, alex);
-  for (let i = 0; i < 11; i++) await point(finished, maya);
+  const finished = await createGame(closed, lee, ari);
+  for (let i = 0; i < 11; i++) await point(finished, lee);
+  const abandoned = await createGame(closed, lee, ari);
+  await point(abandoned, lee);
 
   const session = await app
     .get(SessionBootstrapService)
@@ -2912,7 +3008,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.equal(options.competitions.length, 2);
   assert.ok(
     options.competitions.every(
-      (competition) => competition.successors.length === 2,
+      (competition) => competition.successors.length === playerIds.length - 1,
     ),
   );
 

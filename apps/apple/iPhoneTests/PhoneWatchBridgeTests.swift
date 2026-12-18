@@ -75,6 +75,42 @@ final class PhoneWatchBridgeTests: XCTestCase {
         }
     }
 
+    func testActiveGameDiscoveryDoesNotDependOnInvitationsOrLocalCreation() async throws {
+        let maya = "00000000-0000-0000-0000-000000000101"
+        let game = GameReference(
+            competitionId: "00000000-0000-0000-0000-000000000103",
+            gameId: "00000000-0000-0000-0000-000000000104"
+        )
+        let credentials = MemoryCredentials(StoredSession(
+            scope: UUID(), access: .init(token: "access", expiresAt: 4_102_444_800), refresh: "refresh",
+            player: .init(id: maya, displayName: "Maya")
+        ))
+        let bridge = PhoneWatchBridge(session: makeSession(credentials), activateConnectivity: false)
+        let request = try JSONEncoder().encode(WatchRequest(operation: .offers))
+        let active = """
+        {"games":[{"gameId":"\(game.gameId)","competitionId":"\(game.competitionId)",
+        "competitionName":"Friday match","opponentName":"Alex","ownScore":8,"opponentScore":6}]}
+        """
+        let recorded = await Exercise.run([
+            .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(maya)","displayName":"Maya"}}"#),
+            .init(path: "/api/competitions/active-games", token: "access", reply: active),
+            .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+            .init(path: "/api/competitions/active-games", token: "access", reply: #"{"games":[]}"#),
+            .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+        ]) {
+            let first = await bridge.receive(request)
+            XCTAssertEqual(first.status, .ok)
+            XCTAssertEqual(first.offers?.activeGames?.first?.game, game)
+            XCTAssertEqual(first.offers?.activeGames?.first?.ownScore, 8)
+            XCTAssertEqual(first.offers?.invitations.count, 0)
+            let later = await bridge.receive(request)
+            XCTAssertEqual(later.status, .ok)
+            XCTAssertEqual(later.offers?.activeGames?.count, 0)
+            XCTAssertNil(later.offers?.created)
+        }
+        XCTAssertNotNil(recorded)
+    }
+
     func testIncompatibleRequestIsRejectedWithoutReadingCredentials() async {
         let bridge = PhoneWatchBridge(session: makeSession(MemoryCredentials(nil)), activateConnectivity: false)
         let reply = await bridge.receive(Data(#"{"version":99,"operation":"offers"}"#.utf8))

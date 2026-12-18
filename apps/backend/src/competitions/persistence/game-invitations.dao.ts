@@ -10,8 +10,6 @@ type GameInvitation = {
   gameId: string;
 };
 
-const pendingLimit = 20;
-
 @Injectable()
 export class GameInvitationsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
@@ -25,7 +23,9 @@ export class GameInvitationsDao {
       JOIN available_competition_games AS g ON g.id = i.game_id
       JOIN competitions AS c ON c.id = g.competition_id
       WHERE i.recipient_id = ${recipientId} AND i.acknowledged_at IS NULL
-      ORDER BY i.created_at, i.id LIMIT ${pendingLimit}
+        AND g.status = 'in_progress' AND c.ended_at IS NULL
+        AND i.rowid = (SELECT max(newer.rowid) FROM game_invitations AS newer
+          WHERE newer.recipient_id = i.recipient_id)
     `.compile(queries),
     );
   }

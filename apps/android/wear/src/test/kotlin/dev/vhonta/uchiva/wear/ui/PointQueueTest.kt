@@ -7,6 +7,8 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.wear.data.CommandPreferences
+import dev.vhonta.uchiva.wear.data.InvitationPhone
+import dev.vhonta.uchiva.wear.data.LegacyInvitation
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -85,6 +88,46 @@ class PointQueueTest {
 
     private fun TestScope.queue(paused: () -> Boolean = { false }) =
         PointQueue(backgroundScope, phone, PendingWatchCommandStore(preferences), paused) { events += it }
+
+    @Test
+    fun activeGameOffersReplaceRememberedGamesAndRemainAvailableWithoutAnInvitation() = runTest {
+        val oldGame = game.copy(gameId = UUID.randomUUID().toString())
+        val state = WatchScoreboardState(backgroundScope, phone, object : InvitationPhone {
+            override suspend fun pending() = LegacyInvitation(null, null)
+            override suspend fun open(phoneId: String, id: String) = "missing"
+        }, PendingWatchCommandStore(preferences), object : ScoreboardCues {
+            override fun point(side: ScoringSide, switchHands: Boolean) = Unit
+            override fun switchHands() = Unit
+            override fun rollback() = Unit
+            override fun undo() = Unit
+        }, clock = { testScheduler.currentTime })
+        state.start()
+        runCurrent()
+        assertEquals("offers", phone.requests.last().first)
+        val active = JSONObject().put("gameId", game.gameId).put("competitionId", game.competitionId)
+            .put("competitionName", "Friday match").put("opponentName", "Alex")
+            .put("ownScore", 8).put("opponentScore", 6)
+        phone.reply(JSONObject().put("status", "ok").put("accountId", wearer)
+            .put("created", oldGame.json()).put("activeGames", JSONArray().put(active)))
+        runCurrent()
+        assertNull(state.created)
+        assertNull(state.invitation)
+        assertEquals(game, state.activeGames?.single()?.game)
+        state.select(game)
+        runCurrent()
+        assertEquals("snapshot", phone.requests.last().first)
+        phone.reply(JSONObject().put("status", "ok").put("snapshot", snapshot().json()))
+        runCurrent()
+        assertEquals(game, state.liveGame)
+        state.showOffers()
+        runCurrent()
+        phone.reply(JSONObject().put("status", "ok").put("accountId", wearer)
+            .put("created", oldGame.json()).put("activeGames", JSONArray()))
+        runCurrent()
+        assertNull(state.created)
+        assertTrue(state.activeGames?.isEmpty() == true)
+        state.stop()
+    }
 
     @Test
     fun twoWatchClaimRoundTripsAndStopsProjectingAfterTheScoreOrModeChanges() {
