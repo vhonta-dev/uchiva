@@ -18,10 +18,10 @@ Uchiva is an open-source platform for sports scoring, match tracking, and compet
 
 ## Operating Context
 
-- Uchiva spans the responsive web dashboard, the Android phone app, and the Wear OS app paired with Android.
+- Uchiva spans the responsive web dashboard, native Android and iPhone apps, and paired Wear OS and Apple Watch apps.
 - Before play, registered players organize a competition and add players to its roster. Games draw their players from that roster and can be played to 11 or 21.
-- During play, the scorer can use touch on Wear OS with a paired Android phone. The phone and web scoreboards support live scoring and display the next server, score, and rally history for the selected game.
-- After play, players can review the result, start a rematch, and compare head-to-head results on Android or the web.
+- During play, players can use touch on Wear OS or Apple Watch through their paired phones. The phone and web scoreboards support live scoring and display the next server, score, and rally history for the selected game.
+- After play, players can review the result, start a rematch, and compare head-to-head results on the web or either phone platform.
 
 ## Capabilities and Constraints
 
@@ -38,4 +38,4 @@ Uchiva is an open-source platform for sports scoring, match tracking, and compet
 
 ## Accessibility & Inclusion
 
-At the table, players may have a hand occupied and only a moment to glance at a screen. Wear OS supports touch scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Watch scoreboard requirements](openspec/specs/watch-game-scoreboard/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)
+At the table, players may have a hand occupied and only a moment to glance at a screen. Both watch platforms support touch scoring, haptic point confirmation, and switch-hands cues. Web workflows support desktop and phone browsers. [Watch scoreboard requirements](openspec/specs/watch-game-scoreboard/spec.md) · [Game analytics requirements](openspec/specs/game-analytics/spec.md)

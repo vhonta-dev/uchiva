@@ -1,0 +1,47 @@
+# Uchiva design system
+
+## Overview
+
+Uchiva should feel like a premium scoring instrument at the table. The scoreboard is the visual anchor during play, with stable, large scores and an immediately recognizable next server. Competition and analysis screens use quieter surfaces and clear hierarchy. Personality is concentrated in meaningful moments, such as a switch-hands cue and a confirmed victory.
+
+The identity is a navy field, an ice-white paddle and a rose ball. The consistent, optically balanced paddle silhouette scales from the watch launcher to the website and store artwork. The source for its geometry is `design/uchiva/brand.mjs`, which produces `design/uchiva/mark.svg` and the platform assets. Run `node design/uchiva/brand.mjs` with `rsvg-convert` installed when changing the mark or its colors. Run `node design/uchiva/store-graphic.mjs` after capturing the current phone and watch screens for the Play Store.
+
+## Colors
+
+Use `design/uchiva/tokens.json` as the shared palette and regenerate the CSS, Kotlin and Swift tokens together. Navy and cranberry carry the brand, while the light app surfaces make information readable indoors and in bright conditions. Watches use navy during active play and a low-luminance display in ambient mode.
+
+- Cranberry is the primary action color. Rose is the accent for small marks and watch cues.
+- The serving row uses the darker cranberry highlight and an explicit text label.
+- Status colors describe the game or competition state. Player identity and game status use independent visual roles.
+- Keep meaningful text readable in disabled, historical and losing-player states. Use text labels and shape as well as color for important distinctions.
+
+## Typography
+
+Use the native platform's legible sans-serif family for interface text. The shared body size is 16. Use proportional medium or semibold headings and clear secondary copy. Scores use heavy tabular numerals, with the largest practical size on each watch. Reserve the same digit positions throughout a game.
+
+## Layout
+
+A live score is the first thing a player should see. Keep scoring controls within easy reach, use the same positions throughout the rally, and place management actions and history in secondary regions. On watches, the wearer is always the upper row. Preserve clear space between the edge of a round display and score content. Forms and lists group related fields and provide a clear primary action, with an explicit route back to play.
+
+## Elevation & Depth
+
+Use flat, quiet surfaces and fine borders for product UI. The public showcase may use restrained shadows to separate actual device screenshots from the background.
+
+## Shapes
+
+Use the shared 8 and 12 radius scale for controls and cards on web. Respect native system shapes on phones and watches. Use circular avatars, labeled status pills and clean stroke-based control icons with consistent optical weight.
+
+## Components
+
+- **Live scoreboard** — Stable score and player positions, an explicit next-server indicator, readable pending or connection feedback, accessible corrections, and a distinct confirmed result state.
+- **Match setup** — Clear opponent, target and scoring mode selections, with one primary start action.
+- **Competition and player rows** — Compact, scannable information and an obvious next action.
+- **Motion** — A brief perimeter wave for switch-hands on watches. A short celebratory sequence only for the confirmed winner. Respect reduced motion, keep interaction available, and distinguish haptic feedback from existing point and error cues.
+
+## Do's and Don'ts
+
+- **Do** retain the navy, cranberry and rose identity across platforms.
+- **Do** prioritize player names and scores during play and use accessible semantic controls.
+- **Do** verify changes against smaller watch faces, phone widths, desktop layouts and fictional player screenshots.
+- **Don't** use decorative effects that obscure scores or interfere with scoring.
+- **Don't** use an ambiguous icon as the sole indication of a critical action or state.
