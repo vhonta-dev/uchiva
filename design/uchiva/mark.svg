@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <title>Uchiva</title>
+  <rect width="108" height="108" rx="20" fill="#15243e" />
+  <path d="M47 22 C58 22 67 31 67 43 C67 54 61 62 54 64 L54 79 Q54 82 51 82 H45 Q42 82 42 79 L42 64 C34 61 27 53 27 43 C27 31 36 22 47 22Z" transform="rotate(36 47 52)" fill="#f7f9ff" />
+  <path d="M82 28 A6 6 0 1 1 70 28 A6 6 0 1 1 82 28Z" fill="#ff5269" />
+</svg>
