@@ -37,8 +37,8 @@ export function GameHistory({
 
   const [first, second] = game.players;
   return (
-    <section aria-label="Game history" className="space-y-2 border-t pt-4">
-      <h2 className="font-semibold">Game history</h2>
+    <section aria-label="Game history" className="space-y-3 pt-2">
+      <h2 className="sr-only">Game history</h2>
       {history.isError || historyVersion === undefined ? (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <p role="status">Game history unavailable.</p>

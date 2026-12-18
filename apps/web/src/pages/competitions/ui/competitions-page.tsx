@@ -45,7 +45,7 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
       : `${first.displayName}, ${second.displayName} +${selectedPlayers.length - 2}`);
   const suggestion =
     matchup &&
-    `${matchup} · ${new Intl.DateTimeFormat(undefined, {
+    `${matchup} · ${new Intl.DateTimeFormat("en", {
       dateStyle: "medium",
     }).format(new Date())}`;
   const create = useMutation({
@@ -93,7 +93,7 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
         </p>
       ) : (
         <>
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="field">
             Competition name
             <input
               type="text"
@@ -113,10 +113,9 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
               {suggestion}
             </button>
           )}
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="field">
             First serve
             <select
-              className="min-h-11 rounded-md border bg-card px-3"
               value={firstServeStrategy}
               disabled={create.isPending}
               onChange={(event) => {
@@ -210,7 +209,15 @@ export function CompetitionsPage({ organizerId }: { organizerId: string }) {
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Competitions</h1>
-      <CreateCompetitionForm key={organizerId} organizerId={organizerId} />
+      <details
+        className="space-y-3"
+        open={competitions.data?.competitions.length === 0 || undefined}
+      >
+        <summary className="action cursor-pointer w-fit list-none">
+          New competition
+        </summary>
+        <CreateCompetitionForm key={organizerId} organizerId={organizerId} />
+      </details>
       {competitions.isPending ? (
         <Loading>Loading competitions…</Loading>
       ) : competitions.isError ? (
@@ -224,32 +231,40 @@ export function CompetitionsPage({ organizerId }: { organizerId: string }) {
         </p>
       ) : (
         <ul className="grid gap-3">
-          {competitions.data.competitions.map((competition) => (
-            <li key={competition.id}>
-              <Link
-                to={competitionHref(competition.id)}
-                className="panel block space-y-2 hover:border-primary focus-visible:outline-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 wrap-anywhere font-semibold">
-                    {competition.name}
-                  </span>
-                  <StatusBadge status={competition.status} />
-                </div>
-                <p className="wrap-anywhere text-sm text-muted-foreground">
-                  {competition.roster
-                    .map((player) => player.displayName)
-                    .join(", ")}
-                </p>
-                <time
-                  dateTime={competition.createdAt}
-                  className="block text-sm text-muted-foreground"
+          {[...competitions.data.competitions]
+            .sort(
+              (a, b) =>
+                Number(b.status === "open") - Number(a.status === "open"),
+            )
+            .map((competition) => (
+              <li key={competition.id}>
+                <Link
+                  to={competitionHref(competition.id)}
+                  className="panel block space-y-2 hover:border-primary focus-visible:outline-2"
                 >
-                  {new Date(competition.createdAt).toLocaleString()}
-                </time>
-              </Link>
-            </li>
-          ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere font-semibold">
+                      {competition.name}
+                    </span>
+                    <StatusBadge status={competition.status} />
+                  </div>
+                  <p className="wrap-anywhere text-sm text-muted-foreground">
+                    {competition.roster
+                      .map((player) => player.displayName)
+                      .join(", ")}
+                  </p>
+                  <time
+                    dateTime={competition.createdAt}
+                    className="block text-sm text-muted-foreground"
+                  >
+                    {new Date(competition.createdAt).toLocaleString("en", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </time>
+                </Link>
+              </li>
+            ))}
         </ul>
       )}
     </section>

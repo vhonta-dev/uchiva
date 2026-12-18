@@ -294,27 +294,6 @@ function PairStats({
         <>
           <RecordPanel data={data} names={names} />
           <Trends trends={data.trends} names={names} />
-          <DecisiveAndRuns data={data} names={names} />
-          <Tempo tempo={data.tempo} />
-          <section className="panel space-y-3">
-            <h2 className="text-lg font-semibold">Calendar</h2>
-            <p className="text-sm text-muted-foreground">
-              Game start times in {data.timeZone}. Each weekday or hour needs at
-              least three games.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <CalendarTable
-                label="Weekday"
-                buckets={data.calendar.weekdays}
-                bucketName={(index) => weekdays[index - 1] ?? String(index)}
-              />
-              <CalendarTable
-                label="Hour"
-                buckets={data.calendar.hours}
-                bucketName={(hour) => `${String(hour).padStart(2, "0")}:00`}
-              />
-            </div>
-          </section>
           <GameList
             viewerId={viewer.id}
             opponentId={opponent.id}
@@ -322,6 +301,32 @@ function PairStats({
             names={names}
             timeZone={data.timeZone}
           />
+          <details className="space-y-4">
+            <summary className="panel cursor-pointer font-semibold">
+              Detailed analytics
+            </summary>
+            <DecisiveAndRuns data={data} names={names} />
+            <Tempo tempo={data.tempo} />
+            <section className="panel space-y-3">
+              <h2 className="text-lg font-semibold">Calendar</h2>
+              <p className="text-sm text-muted-foreground">
+                Game start times in {data.timeZone}. Each weekday or hour needs
+                at least three games.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CalendarTable
+                  label="Weekday"
+                  buckets={data.calendar.weekdays}
+                  bucketName={(index) => weekdays[index - 1] ?? String(index)}
+                />
+                <CalendarTable
+                  label="Hour"
+                  buckets={data.calendar.hours}
+                  bucketName={(hour) => `${String(hour).padStart(2, "0")}:00`}
+                />
+              </div>
+            </section>
+          </details>
         </>
       )}
     </>
@@ -341,10 +346,9 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
           Head-to-head stats
         </h1>
         {selected && (
-          <label className="grid w-full gap-1 text-sm font-medium sm:w-56">
+          <label className="field w-full sm:w-56">
             Opponent
             <select
-              className="min-h-11 w-full rounded-lg border bg-card px-3"
               value={selected.id}
               onChange={(event) => setSelectedId(event.target.value)}
             >

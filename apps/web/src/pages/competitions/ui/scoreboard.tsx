@@ -20,6 +20,7 @@ import {
 } from "@/entities/competition";
 import { Avatar } from "@/entities/player";
 import { ApiError } from "@/shared/api/request";
+import { Icon } from "@/shared/ui/icon";
 import { RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
 import { useGameCorrection } from "../model/use-game-correction";
@@ -61,15 +62,6 @@ function GameClock({ game }: { game: CompetitionGame }) {
   );
 }
 
-function playerTint(name: string) {
-  return (
-    [...name].reduce(
-      (hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0,
-      0,
-    ) % 5
-  );
-}
-
 function Scoreboard({
   competition,
   game,
@@ -88,12 +80,14 @@ function Scoreboard({
   const [observedLive, setObservedLive] = useState(
     game.status === "in_progress",
   );
+  const [showHistory, setShowHistory] = useState(game.status !== "in_progress");
   const navigate = useNavigate();
   useScoreboardNavigation(competition, game, playerId);
   const refreshSaved = (saved: CompetitionGame) =>
     applyCompetitionWrite(client, competition.id, playerId, saved);
   useEffect(() => {
     if (game.status === "in_progress") setObservedLive(true);
+    else setShowHistory(true);
   }, [game.status]);
   const abandon = useMutation({
     mutationFn: () => abandonGame(competition.id, game.id),
@@ -214,12 +208,13 @@ function Scoreboard({
   return (
     <section aria-label="Scoreboard" className="panel space-y-4">
       <div className="space-y-2">
-        <p className="text-lg font-semibold">
+        <p className="text-sm font-medium text-muted-foreground">
           First to {game.target} · Win by 2
         </p>
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <GameClock game={game} />
+            {live && <StatusBadge status="in_progress" />}
             {game.status === "finished" && (
               <StatusBadge
                 status={game.status}
@@ -239,35 +234,27 @@ function Scoreboard({
             onClick={refresh}
             disabled={refreshing}
           >
-            <svg
-              aria-hidden="true"
+            <Icon
+              name="refresh"
               className={
                 refreshing ? "size-5 motion-safe:animate-spin" : "size-5"
               }
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5" />
-            </svg>
+            />
           </button>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-6">
-        {game.players.map((player) => {
+        {game.players.map((player, index) => {
           const name = displayName(competition, player.id);
           const member = competition.roster.find(({ id }) => id === player.id);
           const winner = game.winnerId === player.id;
-          const runnerUp = game.status === "finished" && !winner;
           return (
             <div
               key={player.id}
               className="uchiva-score-panel"
-              data-tint={playerTint(name)}
-              data-runner-up={runnerUp || undefined}
+              data-tint={index}
+              data-serving={nextServerId === player.id || undefined}
+              data-winner={winner || undefined}
             >
               <Avatar player={member ?? { displayName: name }} />
               <h2 className="uchiva-player-name">
@@ -345,7 +332,7 @@ function Scoreboard({
                 <button
                   type="button"
                   key={direction}
-                  className="flex h-16 min-w-0 flex-col items-center justify-center rounded-md border px-2 text-sm leading-5 font-medium hover:bg-secondary disabled:opacity-50"
+                  className="flex min-h-14 min-w-0 flex-col items-center justify-center rounded-md border border-input px-2 py-2 text-sm leading-5 font-medium hover:bg-secondary disabled:border-border disabled:opacity-50"
                   aria-label={target ? `${label}: ${target.label}` : label}
                   title={target?.label}
                   disabled={
@@ -588,12 +575,23 @@ function Scoreboard({
           </button>
         </div>
       )}
-      <GameHistory
-        competition={competition}
-        game={game}
-        viewerId={playerId}
-        refresh={refresh}
-      />
+      <details
+        className="border-t pt-2"
+        open={showHistory}
+        onToggle={(event) => setShowHistory(event.currentTarget.open)}
+      >
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold">
+          Game history
+        </summary>
+        {showHistory && (
+          <GameHistory
+            competition={competition}
+            game={game}
+            viewerId={playerId}
+            refresh={refresh}
+          />
+        )}
+      </details>
     </section>
   );
 }
