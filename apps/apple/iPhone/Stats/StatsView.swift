@@ -52,6 +52,7 @@ struct StatsView: View {
     let session: SessionStore
     let viewer: Player
     let open: (StatsGame, String) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var opponents: [Player]?
     @State private var selected = ""
     @State private var selectedRecord: HeadToHead?
@@ -83,26 +84,55 @@ struct StatsView: View {
             if loadedOpponent == selected, let record = selectedRecord?.record,
                let name = opponents?.first(where: { $0.id == selected })?.displayName {
                 Section("Head-to-head") {
-                    playerRecord(viewer.displayName, wins: record.wins.v, points: record.points.v,
-                                 rate: record.pointShare.v, streak: record.longestStreak.v)
-                    playerRecord(name, wins: record.wins.o, points: record.points.o,
-                                 rate: record.pointShare.o, streak: record.longestStreak.o)
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 8))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                    layout {
+                        playerRecord("\(viewer.displayName) (you)", wins: record.wins.v, points: record.points.v,
+                                     rate: record.pointShare.v, streak: record.longestStreak.v, side: 0)
+                        playerRecord(name, wins: record.wins.o, points: record.points.o,
+                                     rate: record.pointShare.o, streak: record.longestStreak.o, side: 1)
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                     if let streak = record.currentStreak {
                         LabeledContent("Current win streak", value: "\(streak.side == "v" ? viewer.displayName : name) · \(streak.length)")
                     }
                     if record.games < 5 { Text("Rates need at least five finished games.").font(.footnote) }
                     if let form = selectedRecord?.form, !form.isEmpty {
-                        Text(form.prefix(10).map { $0.winner == "v" ? "W" : "L" }.joined(separator: "  "))
-                            .font(.subheadline.monospaced())
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Recent form").font(.subheadline.weight(.semibold))
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 28), spacing: 4)], alignment: .leading, spacing: 4) {
+                                ForEach(Array(form.prefix(10).enumerated()), id: \.offset) { _, result in
+                                    let won = result.winner == "v"
+                                    Text(won ? "W" : "L")
+                                        .font(.caption.weight(.bold)).frame(minWidth: 28, minHeight: 28)
+                                        .foregroundStyle(Color(uchiva: won ? UchivaTokens.openText : UchivaTokens.abandonedText))
+                                        .background(Color(uchiva: won ? UchivaTokens.open : UchivaTokens.abandoned),
+                                                    in: RoundedRectangle(cornerRadius: 8))
+                                        .accessibilityLabel(won ? "Win" : "Loss")
+                                }
+                            }
                             .accessibilityLabel("Recent results, newest first")
-                            .accessibilityValue(form.prefix(10).map { $0.winner == "v" ? "Win" : "Loss" }.joined(separator: ", "))
+                        }
                     }
                 }
                 if let page {
                     Section("Finished games") {
                         ForEach(page.games) { game in
                             Button { open(game, name) } label: {
-                                LabeledContent(game.winner == "v" ? "Win" : "Loss", value: "\(game.points.v) – \(game.points.o)")
+                                HStack(spacing: 10) {
+                                    let won = game.winner == "v"
+                                    Text(won ? "Win" : "Loss").font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                        .foregroundStyle(Color(uchiva: won ? UchivaTokens.openText : UchivaTokens.abandonedText))
+                                        .background(Color(uchiva: won ? UchivaTokens.open : UchivaTokens.abandoned), in: Capsule())
+                                    Text("\(game.points.v) – \(game.points.o)")
+                                        .font(.headline.monospacedDigit())
+                                        .foregroundStyle(Color(uchiva: UchivaTokens.text))
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption)
+                                        .foregroundStyle(Color(uchiva: UchivaTokens.mutedText)).accessibilityHidden(true)
+                                }
                             }
                         }
                         HStack {
@@ -140,13 +170,22 @@ struct StatsView: View {
         }
     }
 
-    private func playerRecord(_ name: String, wins: Int, points: Int, rate: Double?, streak: Int) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private func playerRecord(_ name: String, wins: Int, points: Int, rate: Double?, streak: Int, side: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(name).font(.headline)
-            Text("\(wins) wins · \(points) points · Longest streak \(streak)").font(.subheadline)
-            if let rate { Text("Point share \(rate.formatted(.percent.precision(.fractionLength(1))))").font(.footnote) }
+            Text("\(wins) \(wins == 1 ? "win" : "wins")")
+                .font(.title.weight(.bold).monospacedDigit())
+                .foregroundStyle(Color(uchiva: side == 0 ? UchivaTokens.action : UchivaTokens.finishedText))
+            Text("\(points) points").font(.subheadline)
+            if let rate { Text("\(rate.formatted(.percent.precision(.fractionLength(1)))) point share").font(.subheadline) }
+            else { Text("Not enough games yet").font(.footnote) }
+            Text("Longest streak \(streak)").font(.footnote)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uchiva: UchivaTokens.playerTints[side]), in: RoundedRectangle(cornerRadius: 12))
     }
+
 
     private func loadOpponents() async {
         struct Result: Decodable { let opponents: [Player] }
@@ -227,6 +266,12 @@ struct StatsGameView: View {
                 Button("Open saved scoreboard", action: open)
             }
             Section("Rally progression") {
+                if !game.progression.isEmpty {
+                    ScoreProgressionChart(
+                        players: [("v", viewer), ("o", opponent)],
+                        rows: game.progression.map { ["v": $0.vScore, "o": $0.oScore] }
+                    )
+                }
                 ForEach(game.progression, id: \.index) { rally in
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Rally \(rally.index) · \(rally.vScore) – \(rally.oScore)").font(.headline)

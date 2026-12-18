@@ -4,7 +4,6 @@ import UchivaCore
 struct CompetitionListView: View {
     let store: CompetitionStore
     let pick: (String) -> Void
-    let create: () -> Void
 
     var body: some View {
         List {
@@ -12,16 +11,18 @@ struct CompetitionListView: View {
                 if summaries.isEmpty {
                     ContentUnavailableView("No competitions", systemImage: "trophy")
                 }
-                ForEach(summaries) { competition in
+                ForEach(summaries.filter(\.isOpen) + summaries.filter { !$0.isOpen }) { competition in
                     Button { pick(competition.id) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(competition.name).font(.headline).foregroundStyle(.primary)
+                                Text(competition.name).font(.headline).foregroundStyle(Color(uchiva: UchivaTokens.text))
                                 Text(competition.roster.map(\.displayName).joined(separator: ", "))
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
                             }
                             Spacer()
                             StatusPill(label: competition.isOpen ? "Open" : "Ended", live: competition.isOpen)
+                            Image(systemName: "chevron.right").font(.caption)
+                                .foregroundStyle(Color(uchiva: UchivaTokens.mutedText)).accessibilityHidden(true)
                         }
                     }
                 }
@@ -34,7 +35,6 @@ struct CompetitionListView: View {
             }
         }
         .navigationTitle("Competitions")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("New competition", systemImage: "plus", action: create) } }
         .task { await store.list() }
         .refreshable { await store.list() }
     }
@@ -130,6 +130,13 @@ struct CompetitionDetailView: View {
     var body: some View {
         List {
             if let competition = store.saved[id] {
+                let games = competition.games ?? []
+                let active = games.filter { $0.status == .live }
+                if !active.isEmpty {
+                    Section("Live games") {
+                        ForEach(active) { game in gameRow(game, competition: competition) }
+                    }
+                }
                 Section {
                     HStack {
                         Text("First serve")
@@ -150,20 +157,13 @@ struct CompetitionDetailView: View {
                         }
                     }
                 }
-                Section("Games") {
-                    ForEach(competition.games ?? []) { game in
-                        Button {
-                            openGame(GameReference(competitionId: id, gameId: game.id))
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(game.players.map { competition.playerName($0.id) }.joined(separator: " · "))
-                                    .font(.headline).foregroundStyle(.primary)
-                                Text(game.players.map { String($0.score) }.joined(separator: " – ") + " · " + game.result(in: competition))
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
+                Section("Game history") {
+                    ForEach(games.filter { $0.status != .live }) { game in
+                        gameRow(game, competition: competition)
                     }
-                    if competition.games?.isEmpty != false { Text("No games yet").foregroundStyle(.secondary) }
+                    if games.allSatisfy({ $0.status == .live }) {
+                        Text(games.isEmpty ? "No games yet" : "No finished or abandoned games yet").foregroundStyle(.secondary)
+                    }
                 }
                 if competition.isOpen, competition.organizer?.id == viewer.id {
                     Section {
@@ -195,6 +195,26 @@ struct CompetitionDetailView: View {
             Text("Unfinished games will be marked abandoned. Their scores will be saved.")
         }
     }
+
+    private func gameRow(_ game: CompetitionGame, competition: Competition) -> some View {
+        Button {
+            openGame(GameReference(competitionId: id, gameId: game.id))
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(game.players.map { competition.playerName($0.id) }.joined(separator: " · "))
+                        .font(.headline).foregroundStyle(Color(uchiva: UchivaTokens.text))
+                    StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
+                }
+                Spacer()
+                Text(game.players.map { String($0.score) }.joined(separator: " – "))
+                    .font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(.primary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
 }
 
 private struct GameSetup: View {
@@ -275,13 +295,23 @@ private struct GameSetup: View {
 struct StatusPill: View {
     let label: String
     let live: Bool
+    var gameStatus: CompetitionGame.Status? = nil
+
+    private var colors: (foreground: UInt32, background: UInt32) {
+        switch gameStatus {
+        case .live: (UchivaTokens.liveText, UchivaTokens.live)
+        case .finished: (UchivaTokens.finishedText, UchivaTokens.finished)
+        case .abandoned: (UchivaTokens.abandonedText, UchivaTokens.abandoned)
+        case nil: live ? (UchivaTokens.openText, UchivaTokens.open) : (UchivaTokens.endedText, UchivaTokens.ended)
+        }
+    }
 
     var body: some View {
         Text(label)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .foregroundStyle(Color(uchiva: live ? UchivaTokens.openText : UchivaTokens.endedText))
-            .background(Color(uchiva: live ? UchivaTokens.open : UchivaTokens.ended), in: Capsule())
+            .foregroundStyle(Color(uchiva: colors.foreground))
+            .background(Color(uchiva: colors.background), in: Capsule())
     }
 }

@@ -3,6 +3,8 @@ package dev.vhonta.uchiva.mobile
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +18,10 @@ class MainActivity : ComponentActivity() {
     private val model by viewModels<UchivaViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE),
+        )
         super.onCreate(savedInstanceState)
         if (model.session.pending == null) {
             model.session.pending = savedInstanceState?.getStringArray("oauthPending")?.takeIf { it.size == 4 }?.let {

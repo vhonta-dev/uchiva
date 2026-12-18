@@ -30,7 +30,15 @@ private val colors = lightColorScheme(
     surfaceVariant = Color(UchivaTokens.secondary),
     surfaceContainerLow = Color(UchivaTokens.card),
     surfaceContainerHighest = Color(UchivaTokens.card),
-    outline = Color(UchivaTokens.mutedText),
+    secondary = Color(UchivaTokens.mutedText),
+    onSecondary = Color(UchivaTokens.card),
+    secondaryContainer = Color(UchivaTokens.secondary),
+    onSecondaryContainer = Color(UchivaTokens.text),
+    error = Color(UchivaTokens.danger),
+    onError = Color(UchivaTokens.card),
+    errorContainer = Color(UchivaTokens.abandoned),
+    onErrorContainer = Color(UchivaTokens.abandonedText),
+    outline = Color(UchivaTokens.controlBorder),
     outlineVariant = Color(UchivaTokens.border),
 )
 

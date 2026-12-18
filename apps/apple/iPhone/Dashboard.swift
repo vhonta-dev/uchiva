@@ -30,12 +30,31 @@ struct Dashboard: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            rootPage
-                .toolbar { ToolbarItem(placement: .topBarLeading) { menu } }
-                .toolbarBackground(Color(uchiva: UchivaTokens.header), for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
-                .toolbarColorScheme(.dark, for: .navigationBar)
-                .navigationDestination(for: Route.self, destination: destination)
+            TabView(selection: $page) {
+                CompetitionListView(store: competitions, pick: { path.append(.competition($0)) })
+                    .tabItem { Label("Competitions", systemImage: "trophy") }
+                    .tag(Page.competitions)
+                PlayersView(directory: directory, player: player)
+                    .tabItem { Label("Players", systemImage: "person.2") }
+                    .tag(Page.players)
+                StatsView(session: session, viewer: player) { path.append(.statsGame($0, opponent: $1)) }
+                    .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
+                    .tag(Page.stats)
+            }
+            .navigationTitle(pageTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { menu }
+                if page == .competitions {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("New competition", systemImage: "plus") { creating = true }
+                    }
+                }
+            }
+            .toolbarBackground(Color(uchiva: UchivaTokens.panel), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.light, for: .navigationBar)
+            .navigationDestination(for: Route.self, destination: destination)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { invitationNotice }
         .sheet(isPresented: $creating) {
@@ -48,18 +67,11 @@ struct Dashboard: View {
         }
     }
 
-    @ViewBuilder private var rootPage: some View {
+    private var pageTitle: String {
         switch page {
-        case .competitions:
-            CompetitionListView(
-                store: competitions,
-                pick: { path.append(.competition($0)) },
-                create: { creating = true }
-            )
-        case .stats:
-            StatsView(session: session, viewer: player) { path.append(.statsGame($0, opponent: $1)) }
-        case .players:
-            PlayersView(directory: directory, player: player)
+        case .competitions: "Competitions"
+        case .stats: "Stats"
+        case .players: "Players"
         }
     }
 
@@ -87,27 +99,15 @@ struct Dashboard: View {
 
     private var menu: some View {
         Menu {
-            Button("Competitions", systemImage: "trophy") { select(.competitions) }
-            Button("Stats", systemImage: "chart.bar.xaxis") { select(.stats) }
-            Button("Players", systemImage: "person.2") { select(.players) }
-            Divider()
             if let deletion = try? session.api.url("/delete-account") { Link("Delete account", destination: deletion) }
             if let privacy = try? session.api.url("/privacy") { Link("Privacy policy", destination: privacy) }
             Button("Sign out", role: .destructive) { Task { await session.signOut() } }
         } label: {
-            HStack(spacing: 5) {
-                Image("UchivaMark").resizable().scaledToFit().frame(width: 26, height: 26)
-                Image(systemName: "line.3.horizontal")
-            }
-            .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
-            .accessibilityLabel("Navigation menu")
+            Image(systemName: "person.crop.circle")
+                .foregroundStyle(Color(uchiva: UchivaTokens.text))
+                .accessibilityLabel("Account menu")
         }
         .disabled(session.busy)
-    }
-
-    private func select(_ destination: Page) {
-        path.removeAll()
-        page = destination
     }
 
     @ViewBuilder private var invitationNotice: some View {

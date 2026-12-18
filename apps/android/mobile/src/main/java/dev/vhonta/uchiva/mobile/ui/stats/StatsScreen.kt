@@ -1,6 +1,14 @@
 package dev.vhonta.uchiva.mobile.ui.stats
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import dev.vhonta.uchiva.mobile.R
+import dev.vhonta.uchiva.shared.theme.UchivaTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.data.stats.PairStats
 import dev.vhonta.uchiva.mobile.data.stats.PlayerRecord
 import dev.vhonta.uchiva.mobile.data.stats.StatsGame
-import dev.vhonta.uchiva.mobile.ui.theme.playerTint
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -89,9 +96,20 @@ internal fun StatsScreen(
 private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
     Text("${record.games} finished · ${record.excludedGames} excluded", style = MaterialTheme.typography.bodyMedium)
     Text("Head-to-head record", style = MaterialTheme.typography.titleLarge)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlayerRecordCard("$viewer (you)", record.viewer, Modifier.weight(1f), playerTint(viewer))
-        PlayerRecordCard(opponent, record.opponent, Modifier.weight(1f), playerTint(opponent))
+    val viewerTint = Color(UchivaTokens.playerTints[0])
+    val opponentTint = Color(UchivaTokens.playerTints[1])
+    val viewerInk = Color(UchivaTokens.action)
+    val opponentInk = Color(UchivaTokens.finishedText)
+    if (LocalDensity.current.fontScale >= 1.4f) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayerRecordCard("$viewer (you)", record.viewer, Modifier.fillMaxWidth(), viewerTint, viewerInk)
+            PlayerRecordCard(opponent, record.opponent, Modifier.fillMaxWidth(), opponentTint, opponentInk)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayerRecordCard("$viewer (you)", record.viewer, Modifier.weight(1f), viewerTint, viewerInk)
+            PlayerRecordCard(opponent, record.opponent, Modifier.weight(1f), opponentTint, opponentInk)
+        }
     }
     record.currentStreak?.let {
         Text("Current streak: ${if (it.viewerWon) viewer else opponent} won ${it.length} in a row.")
@@ -100,11 +118,11 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
         Text("Recent form", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             record.form.forEach { won ->
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(30.dp).background(Color(if (won) UchivaTokens.open else UchivaTokens.abandoned), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                     Text(
                         if (won) "W" else "L",
                         Modifier.clearAndSetSemantics { contentDescription = if (won) "Win" else "Loss" },
-                        color = if (won) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                        color = Color(if (won) UchivaTokens.openText else UchivaTokens.abandonedText),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -114,11 +132,11 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
 }
 
 @Composable
-private fun PlayerRecordCard(name: String, record: PlayerRecord, modifier: Modifier, tint: Color) {
+private fun PlayerRecordCard(name: String, record: PlayerRecord, modifier: Modifier, tint: Color, ink: Color) {
     Card(modifier, colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = tint)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
-            Text("${record.wins} ${if (record.wins == 1) "win" else "wins"}", style = MaterialTheme.typography.headlineSmall)
+            Text("${record.wins} ${if (record.wins == 1) "win" else "wins"}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = ink)
             Text("${record.points} points")
             Text(record.pointShare?.let { "${NumberFormat.getPercentInstance().apply {
                 maximumFractionDigits = 1
@@ -143,7 +161,7 @@ private fun GamesPanel(state: StatsScreenState, zone: String, viewer: String, op
                     Text(score(game.viewerScore, game.opponentScore), style = MaterialTheme.typography.titleMedium)
                     Text("${if (game.viewerWon) viewer else opponent} won · ${formatDate(game.createdAt, zone)}")
                 }
-                Text("›", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -189,7 +207,7 @@ private fun StatsGameDetail(
 @Composable
 private fun RallyChart(game: StatsGame, viewer: String, opponent: String) {
     val viewerColor = MaterialTheme.colorScheme.primary
-    val opponentColor = Color(0xFF254A87)
+    val opponentColor = Color(UchivaTokens.finishedText)
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     Canvas(Modifier.fillMaxWidth().height(150.dp).clearAndSetSemantics {
         contentDescription = "Cumulative scores by rally. The full scores and times are listed in rally history."

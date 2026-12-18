@@ -18,7 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -38,10 +43,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.apiOrigin
 import dev.vhonta.uchiva.mobile.data.network.applicationSessions
@@ -76,6 +82,7 @@ internal fun UchivaScreen(model: UchivaViewModel) {
     val liveId = current?.summary?.id?.takeIf { viewingGame && competitions.foreground && current.summary.isOpen }
     val scroll = rememberScrollState()
     val statsGameId = model.stats.game?.id.takeIf { page == UchivaViewModel.Page.Stats }
+    val showTabs = profile != null && !viewingGame && statsGameId == null
     LaunchedEffect(page, statsGameId) { scroll.scrollTo(0) }
     LaunchedEffect(profile?.id, competitions.foreground) {
         if (profile == null || !competitions.foreground) return@LaunchedEffect
@@ -97,9 +104,33 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Image(painterResource(R.drawable.uchiva_mark), null, Modifier.size(32.dp))
-                        Text("Uchiva", style = MaterialTheme.typography.headlineSmall)
+                        Text("Uchiva", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    if (profile != null) PhoneNavigation(model, openPrivacyPolicy, openDeletionPage)
+                    if (profile != null) PhoneNavigation(model, openPrivacyPolicy, openDeletionPage, !showTabs)
+                }
+            }
+        },
+        bottomBar = {
+            if (showTabs) {
+                NavigationBar(containerColor = Color(UchivaTokens.card)) {
+                    for ((destination, icon, label) in listOf(
+                        Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, "Competitions"),
+                        Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, "Players"),
+                        Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, "Stats"),
+                    )) {
+                        NavigationBarItem(
+                            selected = page == destination,
+                            onClick = { model.show(destination) },
+                            enabled = !model.busy,
+                            icon = { Icon(painterResource(icon), null) },
+                            label = { Text(label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color(UchivaTokens.action),
+                                selectedTextColor = Color(UchivaTokens.action),
+                                indicatorColor = Color(UchivaTokens.playerTints[0]),
+                            ),
+                        )
+                    }
                 }
             }
         },
@@ -125,11 +156,22 @@ internal fun UchivaScreen(model: UchivaViewModel) {
             when {
                 account == null -> {
                     val retry = model.session.canRetryProfile
-                    Button(
-                        onClick = if (retry) model::retryProfile else model::signIn,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        enabled = !model.busy,
-                    ) { Text(if (retry) "Retry loading profile" else "Sign in") }
+                    Card(Modifier.fillMaxWidth().padding(top = 40.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text("Sign in to Uchiva", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Keep score and follow your competitions.", textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(
+                                onClick = if (retry) model::retryProfile else model::signIn,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !model.busy,
+                            ) { Text(if (retry) "Retry loading profile" else "Sign in") }
+                        }
+                    }
                 }
                 profile == null -> Registration(account.email, model.busy, model::register)
                 page == UchivaViewModel.Page.Players -> Directory(
@@ -165,24 +207,41 @@ private fun PhoneNavigation(
     model: UchivaViewModel,
     openPrivacyPolicy: () -> Unit,
     openDeletionPage: () -> Unit,
+    showSections: Boolean,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { expanded = true },
             enabled = !model.busy,
-            modifier = Modifier.semantics { contentDescription = "Navigation menu" },
+            modifier = Modifier.semantics { contentDescription = if (showSections) "Navigation menu" else "Account menu" },
         ) {
-            Text("☰", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            Icon(painterResource(if (showSections) R.drawable.ic_menu else R.drawable.ic_account), null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text("Competitions") },
-                onClick = {
-                    expanded = false
-                    model.show(UchivaViewModel.Page.Competitions)
-                },
-            )
+            if (showSections) {
+                DropdownMenuItem(
+                    text = { Text("Competitions") },
+                    onClick = {
+                        expanded = false
+                        model.show(UchivaViewModel.Page.Competitions)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Stats") },
+                    onClick = {
+                        expanded = false
+                        model.show(UchivaViewModel.Page.Stats)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Players") },
+                    onClick = {
+                        expanded = false
+                        model.show(UchivaViewModel.Page.Players)
+                    },
+                )
+            }
             if (applicationSessions) {
                 DropdownMenuItem(
                     text = { Text("Sign out") },
@@ -192,20 +251,6 @@ private fun PhoneNavigation(
                     },
                 )
             }
-            DropdownMenuItem(
-                text = { Text("Stats") },
-                onClick = {
-                    expanded = false
-                    model.show(UchivaViewModel.Page.Stats)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Players") },
-                onClick = {
-                    expanded = false
-                    model.show(UchivaViewModel.Page.Players)
-                },
-            )
             DropdownMenuItem(
                 text = { Text("Delete account") },
                 onClick = {
