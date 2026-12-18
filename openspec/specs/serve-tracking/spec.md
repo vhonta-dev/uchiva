@@ -44,11 +44,12 @@ The system SHALL assign one of the two players as first server when it creates a
 #### Scenario: Two games are created close together
 
 - **WHEN** the same pair creates two games concurrently under Alternate
-- **THEN** the assignments alternate in saved creation order
+- **THEN** only one new game is saved and its first server is assigned according to the saved competition strategy
+- **AND** a later eligible game alternates from the latest saved assignment
 
 ### Requirement: Indicate the next server on live scoreboards
 
-Web, Android phone, and Wear OS scoreboards SHALL mark the player serving the next rally when the live game's first server is known. The indication SHALL be accessible without relying on color alone. Wear OS SHALL use a rose ball marker with a subtle local glow and update it from its displayed score, including queued points.
+Web, Android phone, Wear OS and Apple Watch scoreboards SHALL mark the player serving the next rally when the live game's first server is known. The indication SHALL be accessible without relying on color alone. Both watches SHALL highlight the serving player's row using contrasting Uchiva colors and a visible serve label, with stable player name and score positions.
 
 #### Scenario: Rotate service before deuce
 

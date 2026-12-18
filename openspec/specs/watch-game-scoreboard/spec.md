@@ -8,16 +8,16 @@ Give paired players access to the exact phone-created game and its current score
 
 ### Requirement: Discover and view a paired game
 
-After a successful phone start, Wear OS SHALL offer the exact saved game on the starter’s paired watch. The opponent SHALL be able to open the game on their watch from the phone’s authorized invitation. A watch viewer SHALL see both names, scores and current result.
+Wear OS SHALL offer the signed-in wearer’s active games from the server. An authorized invitation SHALL continue to offer a handoff to phone while pending. A watch viewer SHALL see both names, scores and current result.
 
 #### Scenario: Creator receives no invitation
 
 - **WHEN** a phone creates a game or rematch
-- **THEN** its paired watch offers View game for the saved IDs without requiring a self-invitation
+- **THEN** its paired watch offers Resume game for the saved IDs without requiring a self-invitation
 
 #### Scenario: Opponent opens an invitation
 
-- **WHEN** an invited player chooses View game on their paired watch
+- **WHEN** an invited player chooses Resume game on their paired watch
 - **THEN** the watch opens that game and the existing Open on phone action remains available
 
 #### Scenario: Reconnect or switch accounts
@@ -51,7 +51,7 @@ While a live game the wearer can score or follow is selected, Wear OS SHALL keep
 
 #### Scenario: Wrist lowered between rallies
 
-- **WHEN** the scorer lowers their wrist for a rally, then taps the watch without raising the wrist far
+- **WHEN** the watch accepts taps for scoring and the scorer lowers their wrist for a rally, then taps the watch without raising the wrist far
 - **THEN** the tap records a point and does not only wake the screen
 
 #### Scenario: Watch screen turned off by the system
@@ -75,7 +75,7 @@ Wear OS SHALL confirm each scoring outcome with a vibration pattern the player c
 
 #### Scenario: Two quick points
 
-- **WHEN** the scorer taps for one rally and swipes for the next
+- **WHEN** the scorer in a one-scorer game taps for one rally and swipes for the next
 - **THEN** the watch plays one short pulse, then two short pulses
 
 #### Scenario: A queued point is rejected
@@ -94,7 +94,7 @@ Wear OS SHALL record a point only for a clear gesture. After each recorded point
 
 #### Scenario: Double tap by mistake
 
-- **WHEN** the scorer taps twice within one second
+- **WHEN** the scorer taps twice within one second on a watch that accepts taps for scoring
 - **THEN** the watch records one point and plays one confirmation
 
 #### Scenario: Sloppy gesture
@@ -170,17 +170,17 @@ A participant's watch SHALL follow a direct rematch saved after its source score
 
 ### Requirement: Operate the manual watch scoreboard
 
-Wear OS SHALL make the whole first page of a live game one scoring surface for the player who scores it. A single tap anywhere SHALL award one point to the watch wearer, and a right-to-left horizontal swipe SHALL award one point to the opponent. Both names and scores SHALL stay visible, and the page SHALL show no aiming targets. Undo, Redo and Finish SHALL stay on the second page. The watch SHALL reconcile saved changes from every client and give other viewers read-only scores.
+Wear OS SHALL make the whole first page of a live game one scoring surface for an eligible scorer. In one-scorer mode, a tap anywhere SHALL award a point to the wearer and a right-to-left horizontal swipe SHALL award a point to the opponent. Both names and scores SHALL stay visible, and the page SHALL show no aiming targets. Undo, Redo and Finish SHALL stay on the second page. The watch SHALL reconcile saved changes from every client and give other viewers read-only scores.
 
 #### Scenario: Swipe between points and game actions
 
 - **WHEN** either player opens a game on a round watch
-- **THEN** the first page shows the scorer's name and score in the top row and their opponent's in the bottom row
+- **THEN** the first page shows the wearer's name and score in the top row and the opponent's in the bottom row
 - **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
 
 #### Scenario: Score without looking
 
-- **WHEN** the scorer taps anywhere on the first page, then swipes right to left anywhere on it
+- **WHEN** the one-scorer mode is active and the scorer taps anywhere on the first page, then swipes right to left anywhere on it
 - **THEN** the wearer's score increases by one, then the opponent's increases by one, each as soon as the gesture ends
 
 #### Scenario: Swipe in the wrong direction
@@ -195,17 +195,17 @@ Wear OS SHALL make the whole first page of a live game one scoring surface for t
 
 #### Scenario: Phone unreachable or result uncertain
 
-- **WHEN** the paired phone disconnects while a point is unconfirmed
+- **WHEN** the paired phone disconnects while a point in a one-scorer game is unconfirmed
 - **THEN** the watch shows how many points are waiting, keeps accepting scoring gestures while the queue has room and the game is live, and reconciles the queued points in order when the phone reconnects
 
 #### Scenario: Return from the management page
 
-- **WHEN** the management page stays open without input for 8 seconds during a live game
-- **THEN** the watch returns to the first page so the next tap scores instead of pressing a management action
+- **WHEN** the management page stays open without input for 8 seconds during a live game outside deliberate gesture selection or confirmation
+- **THEN** the watch returns to the first page so the next eligible scoring gesture reaches the points page
 
 #### Scenario: Read-only viewer
 
-- **WHEN** a participant who does not score the game opens it
+- **WHEN** a participant who does not score a one-scorer game opens it
 - **THEN** the score refreshes, gestures on the first page do nothing, and the management page offers Score from this watch for a game in progress
 
 ### Requirement: Provide switch-hands feedback on the watch
@@ -283,12 +283,12 @@ Wear OS SHALL present the two players on one continuous Uchiva navy scoreboard. 
 #### Scenario: Open a game on a round watch
 
 - **WHEN** a player opens a game on Wear OS
-- **THEN** the scoreboard shows the scorer in the top row and the opponent in the bottom row
+- **THEN** the scoreboard shows the wearer in the top row and the opponent in the bottom row
 - **AND** swiping up opens the management page and swiping down returns to the points
 
 #### Scenario: Touch either row or the surrounding face
 
-- **WHEN** the scorer taps either row or the space around it, then swipes right to left after the point lockout
+- **WHEN** a single scorer taps either row or the space around it, then swipes right to left after the point lockout
 - **THEN** the tap adds a point for the wearer and the swipe adds a point for the opponent
 
 ### Requirement: Undo the last rally with a hold
@@ -318,7 +318,7 @@ On the live watch face, the scorer SHALL be able to hold one finger still and re
 
 ### Requirement: Discover an authorized game on Apple Watch
 
-The Apple Watch app SHALL use the paired iPhone's registered player to offer the games that player started, their eligible game invitations, and any game with waiting score actions. The watch SHALL show how to connect or sign in when it lacks a ready phone session.
+The Apple Watch app SHALL use the paired iPhone's registered player to offer that player’s server-confirmed active games, their eligible invitation handoff, and games with waiting score actions. The watch SHALL show how to connect or sign in when it lacks a ready phone session.
 
 #### Scenario: The wearer started the game
 
@@ -332,11 +332,11 @@ The Apple Watch app SHALL use the paired iPhone's registered player to offer the
 
 ### Requirement: Use one accessible Apple Watch scoring surface
 
-Apple Watch SHALL show the wearer's name and score above the opponent's on one continuous live face. An eligible scorer SHALL be able to tap anywhere for their own point, swipe right to left for the opponent, and navigate up to management and down to the score. Scores, serve state, and available actions SHALL be accessible with VoiceOver.
+Apple Watch SHALL show the wearer's name and score above the opponent's on one continuous live face. In one-scorer mode, the scorer SHALL be able to tap anywhere for their own point or swipe right to left for the opponent. The wearer SHALL be able to navigate up to management and down to the score. Scores, serve state, and available actions SHALL be accessible with VoiceOver.
 
 #### Scenario: Score without aiming at a row
 
-- **WHEN** the eligible scorer taps either row or its surrounding space, then swipes right to left after the point lockout
+- **WHEN** the single scorer taps either row or its surrounding space, then swipes right to left after the point lockout
 - **THEN** the watch awards one point to the wearer and one to the opponent, with distinct tactile confirmation
 
 #### Scenario: Reject accidental input
@@ -348,12 +348,12 @@ Apple Watch SHALL show the wearer's name and score above the opponent's on one c
 
 - **WHEN** a player swipes up from the score
 - **THEN** the watch presents labeled eligible actions and connection status, including Undo and Redo when available
-- **AND** during a live game it returns to the score after eight seconds without interaction when accessibility interaction is inactive
+- **AND** during a live game it returns to the score after eight seconds without interaction when accessibility interaction is inactive and no deliberate selection or confirmation is open
 
 #### Scenario: View as a non-scorer
 
 - **WHEN** the player opens a game they can view but cannot currently score
-- **THEN** taps and scoring swipes are ignored and the management page offers takeover only to an eligible participant
+- **THEN** taps and scoring swipes are ignored and the management page offers one-scorer takeover only to an eligible participant
 
 ### Requirement: Undo the exact last rally on Apple Watch
 
@@ -381,7 +381,7 @@ Apple Watch SHALL show each eligible point immediately after recording it locall
 
 #### Scenario: A queue fills or the displayed score reaches a win
 
-- **WHEN** 40 points are waiting or a pending point takes the displayed game to a win
+- **WHEN** 40 points are waiting in a one-scorer game or a pending point takes the displayed game to a win
 - **THEN** the watch pauses point input and explains that it is waiting for saves
 - **AND** an eligible live game can accept points again after reconciliation frees space or rolls back the projected win
 
@@ -430,3 +430,132 @@ Apple Watch SHALL offer Rematch beneath an eligible confirmed winning result and
 - **WHEN** another device saves a dismissal or starts a direct rematch while a participant is viewing the source result
 - **THEN** the watch follows the confirmed dismissal or successor when it reconciles
 - **AND** a spectator or a player reviewing an already known result can continue viewing that result
+
+### Requirement: Choose how to score a point on this watch
+
+In two-watch scoring, Wear OS and Apple Watch SHALL offer **Tap to score** and **Swipe left to score** as large selectable rows with a recognizable selected state from the management page. The selection view SHALL stay open until the user deliberately exits it. Tap SHALL be the initial choice. The selected gesture SHALL award one point to the wearer anywhere on the live face. The watch SHALL store the preference locally and expose an accessible action to score for the wearer.
+
+#### Scenario: Players choose different gestures
+
+- **WHEN** one player chooses Tap and the other chooses Swipe for the same two-watch game
+- **THEN** a tap scores only for the tap user's own side and a right-to-left swipe scores only for the swipe user's own side
+- **AND** the unused gesture awards no point and vertical page navigation and hold-to-undo remain available
+
+#### Scenario: Reopen a game or start another
+
+- **WHEN** a player restarts the watch app or opens another two-watch game
+- **THEN** the same watch uses its saved choice without changing the other watch or syncing the setting to the phone
+
+#### Scenario: Switch scoring mode
+
+- **WHEN** the organizer switches the game to one scorer
+- **THEN** the single scorer's watch uses tap for the wearer and swipe for the opponent
+- **AND** the saved two-watch preference applies again when the wearer returns to two-watch scoring
+
+### Requirement: Reconcile a two-watch point claim
+
+Each watch SHALL display both scores and distinguish its own pending claim from the saved game. A watch SHALL keep at most one unresolved claim for a two-watch game and refresh the confirmed game before accepting a new claim.
+
+#### Scenario: One claim is waiting
+
+- **WHEN** a watch records an eligible point and has not learned whether it saved
+- **THEN** it shows the pending point and an indication that it is waiting, and pauses further scoring on that watch
+- **AND** a temporary disconnect or restart keeps that claim for the same signed-in player and game
+
+#### Scenario: Both players submit a claim from the same score
+
+- **WHEN** a competing claim is rejected because the next rally was already recorded
+- **THEN** the losing watch removes its pending point, shows the confirmed score, and explains that a point was already saved
+- **AND** it does not automatically award its point at the new score
+
+#### Scenario: A watch reconnects after a mode change
+
+- **WHEN** the watch refreshes after the organizer switches modes
+- **THEN** it shows the saved score and current role
+- **AND** it reconciles any claim that already saved and flags an uncommitted claim for review without applying it under the new mode
+
+### Requirement: Correct the current rally on either watch
+
+In two-watch scoring, the live-face hold and release SHALL undo only the wearer's own eligible point. Management SHALL offer labeled Undo and Redo for the points the current player can correct, including either player's eligible point for the organizer.
+
+#### Scenario: Undo a local point
+
+- **WHEN** a player holds and releases with their point still pending and never sent
+- **THEN** the watch removes that point locally and updates the displayed score
+- **AND** the player can use the configured gesture to enter a point again
+
+#### Scenario: Check an uncertain point
+
+- **WHEN** a player holds and releases after their point was sent but its outcome is unknown
+- **THEN** the watch checks whether that exact point saved before requesting an undo
+- **AND** if the point was rejected or is no longer the latest eligible point, the watch explains that it could not undo it
+
+#### Scenario: Use a labeled correction
+
+- **WHEN** a player opens management after a saved undo, a newer rally, or a mode change
+- **THEN** Undo and Redo reflect the latest authorized targets and identify the affected player
+- **AND** only the organizer can redo an eligible undo performed by the organizer to correct the other's point
+
+### Requirement: Manage two-watch scoring from the watch
+
+A watch SHALL show the saved scoring mode and available actions for the wearer. An eligible organizer SHALL be able to select **Switch to one scorer** or explicitly re-enable two-watch scoring through the paired phone.
+
+#### Scenario: The other player's watch stops scoring
+
+- **WHEN** the organizer requests a switch to one scorer on their watch
+- **THEN** the watch waits for a confirmed result before enabling scoring for either player
+- **AND** the other watch shows the updated mode and stops accepting scoring gestures when it reconciles
+
+#### Scenario: The watch does not know whether takeover saved
+
+- **WHEN** the paired phone disconnects before confirming the organizer's mode change
+- **THEN** the watch shows the pending mode change and reconciles the saved mode before accepting scoring gestures under it
+
+### Requirement: Discover active games from the server
+
+Both paired watch platforms SHALL discover the signed-in wearer's authorized live games via the paired phone and server. They SHALL prioritize an active game over remembered game references and historical invitations. A wearer with overlapping legacy games SHALL be offered each live game. Discovery SHALL work independently of invitation acknowledgement and game creation platform.
+
+#### Scenario: A watch opens after a game was created elsewhere
+
+- **WHEN** the paired phone is signed in and the wearer has an active game created from web or another client
+- **THEN** the watch presents Resume game even if the invitation was dismissed or the paired phone remembers an abandoned game
+
+#### Scenario: The selected game ends
+
+- **WHEN** a selected game's saved result becomes terminal
+- **THEN** the watch presents the result and an explicit path to current games
+- **AND** opening game selection checks for active games without reoffering stale historical game references as active
+
+#### Scenario: An existing account has multiple live games
+
+- **WHEN** an account has overlapping saved live games
+- **THEN** the watch offers the identifiable games so the wearer can choose one and resolve the others
+
+#### Scenario: An earlier score change is pending
+
+- **WHEN** the watch discovers a different active game while an action for a prior game is uncertain
+- **THEN** pending actions retain their original game and account identities and are reconciled independently
+
+### Requirement: Choose a watch scoring gesture comfortably
+
+Both watches SHALL present Tap to score and Swipe left to score as large selectable rows with a recognizable selected state during two-watch scoring. Choosing a preference SHALL save it immediately with no scoring side effect. Automatic navigation to the scoring face SHALL pause during deliberate selection.
+
+#### Scenario: Select a gesture on a small watch
+
+- **WHEN** the wearer opens gesture selection and chooses either gesture
+- **THEN** both options are readable and touchable, the chosen gesture is visibly selected and persisted, and no point is submitted
+
+### Requirement: Maintain a consistent watch scoreboard
+
+Both watches SHALL show the wearer in the top row and the opponent in the bottom row in either scoring mode. When serve or scoring permission changes, names and scores SHALL keep their positions. The score face SHALL communicate when scoring is controlled by the opponent and prioritize important reconciliation feedback.
+
+#### Scenario: Another player takes over scoring
+
+- **WHEN** a saved scoring change makes the watch read-only
+- **THEN** the score face identifies that the opponent is scoring and ignores point gestures
+- **AND** changing who scores does not rearrange player rows
+
+#### Scenario: A queued point is rejected or a switch-hands cue occurs
+
+- **WHEN** the watch receives simultaneous status and scoring feedback
+- **THEN** the watch shows the most important feedback in a dedicated status area without covering either score
