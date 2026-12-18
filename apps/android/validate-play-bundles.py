@@ -137,6 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description="Validate the two Uchiva Play app bundles.")
     parser.add_argument("--bundletool", default=os.environ.get("BUNDLETOOL_JAR"), help="Path to Google's bundletool JAR")
     parser.add_argument("--sequence", type=int, help="Override the release sequence from gradle.properties")
+    parser.add_argument("--version-name", help="Override the displayed version from gradle.properties")
     parser.add_argument("--unsigned", action="store_true", help="Validate deliberately unsigned local builds")
     parser.add_argument("--apk-build-tools", type=Path, help="Android Build Tools directory for verifying matching release APKs")
     args = parser.parse_args()
@@ -149,7 +150,7 @@ def main():
         if line.startswith(("uchivaVersionName=", "uchivaReleaseSequence="))
     )
     sequence = args.sequence if args.sequence is not None else int(properties["uchivaReleaseSequence"])
-    version_name = properties["uchivaVersionName"]
+    version_name = args.version_name if args.version_name is not None else properties["uchivaVersionName"]
     mobile = verify_bundle("mobile", 26, 2 * sequence - 1, version_name, args)
     wear = verify_bundle("wear", 30, 2 * sequence, version_name, args)
     if not args.unsigned:
