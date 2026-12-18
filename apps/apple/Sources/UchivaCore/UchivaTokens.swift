@@ -11,7 +11,7 @@ public enum UchivaTokens {
     public static let action: UInt32 = 0xAD233D
     public static let actionText: UInt32 = 0xFFFFFF
     public static let rose: UInt32 = 0xFF5269
-    public static let servingRow: UInt32 = 0x663149
+    public static let servingRow: UInt32 = 0x943B54
     public static let open: UInt32 = 0xE3F4EA
     public static let openText: UInt32 = 0x15583B
     public static let live: UInt32 = 0xFFF0CF
