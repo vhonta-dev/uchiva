@@ -24,6 +24,8 @@ internal object UchivaTokens {
     const val endedText = 0xFF5F377F
     const val abandoned = 0xFFFCE8EC
     const val abandonedText = 0xFF8C2039
+    const val controlBorder = 0xFF75849A
+    const val danger = 0xFFA12525
     const val typeBody = 16
     const val typePlayer = 26
     const val typeTimer = 30

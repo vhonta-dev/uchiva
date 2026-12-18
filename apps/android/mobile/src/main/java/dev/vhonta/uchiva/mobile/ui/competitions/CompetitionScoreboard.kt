@@ -5,11 +5,11 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -69,7 +68,6 @@ import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
 import dev.vhonta.uchiva.mobile.ui.theme.StatusBadge
 import dev.vhonta.uchiva.mobile.ui.theme.badge
-import dev.vhonta.uchiva.mobile.ui.theme.playerTint
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import kotlinx.coroutines.delay
@@ -120,7 +118,7 @@ internal fun CompetitionScoreboard(
         if (game.status == CompetitionGameStatus.InProgress) sawLive = true
     }
 
-    Text("First to ${game.target} · Win by 2", style = MaterialTheme.typography.titleMedium)
+    Text("First to ${game.target} · Win by 2", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -133,6 +131,7 @@ internal fun CompetitionScoreboard(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             GameClock(game)
+            if (live) StatusBadge(game.status.badge)
             if (game.status != CompetitionGameStatus.InProgress) {
                 val label = if (game.status == CompetitionGameStatus.Finished) {
                     "${summary.scoringPlayer(requireNotNull(game.winnerId)).displayName} wins"
@@ -249,7 +248,11 @@ internal fun CompetitionScoreboard(
             }
         }
     }
-    ScoreboardHistory(state, summary, game, profile.id)
+    var showHistory by rememberSaveable(game.id) { mutableStateOf(!live) }
+    TextButton(onClick = { showHistory = !showHistory }) {
+        Text(if (showHistory) "Hide game history" else "Show game history")
+    }
+    if (showHistory) ScoreboardHistory(state, summary, game, profile.id)
     if (confirmAbandon && canAbandon) {
         AlertDialog(
             onDismissRequest = { confirmAbandon = false },
@@ -313,12 +316,12 @@ private fun GameClock(game: CompetitionGame) {
 private fun SurfaceClock(time: String, running: Boolean) {
     val state = if (running) "running" else "stopped"
     Surface(
-        color = Color(if (running) UchivaTokens.live else UchivaTokens.abandoned),
-        contentColor = Color(if (running) UchivaTokens.liveText else UchivaTokens.abandonedText),
+        color = Color(UchivaTokens.secondary),
+        contentColor = Color(UchivaTokens.text),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.semantics { contentDescription = "Elapsed game time, $state: $time" },
     ) {
-        Text(time, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = UchivaTokens.typeTimer.sp, fontWeight = FontWeight.Bold)
+        Text(time, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
     }
 }
 
@@ -342,15 +345,14 @@ private fun ScorePanel(
         else -> null
     }
     val won = game.status == CompetitionGameStatus.Finished && game.winnerId == player.id
-    val dimmed = game.status == CompetitionGameStatus.Finished && !won
-    val opacity by animateFloatAsState(
-        targetValue = if (dimmed) 0.42f else 1f,
-        animationSpec = tween(450),
-        label = "Runner-up fade",
-    )
+    val tint = UchivaTokens.playerTints[if (game.scores.firstOrNull()?.playerId == player.id) 0 else 1]
     Card(
-        modifier = modifier.alpha(opacity),
-        colors = CardDefaults.cardColors(containerColor = playerTint(player.displayName)),
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(tint)),
+        border = BorderStroke(
+            1.dp,
+            if (server == player.id || won) Color(UchivaTokens.action) else Color(UchivaTokens.border),
+        ),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(UchivaTokens.spaceMedium.dp),
@@ -380,6 +382,7 @@ private fun ScorePanel(
                 if (won) VictoryHalo(Modifier.matchParentSize(), animateWinner, onCelebrated)
                 Text(
                     score.points.toString(), fontSize = UchivaTokens.typeScore.sp, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
                     modifier = if (won) Modifier.semantics { contentDescription = "Winner, ${score.points} points" } else Modifier,
                 )
             }

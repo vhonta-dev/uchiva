@@ -71,13 +71,34 @@ private struct PhoneShell: View {
                         TextField("Display name", text: $displayName)
                             .textFieldStyle(.roundedBorder)
                             .textContentType(.nickname)
-                        Button("Create profile") { Task { await session.register(displayName) } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button {
+                            Task { await session.register(displayName) }
+                        } label: {
+                            Text("Create profile").foregroundStyle(Color(uchiva: UchivaTokens.actionText))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Button("Cancel", role: .cancel) { Task { await session.signOut() } }
                     } else {
-                        Button("Sign in") { Task { await session.signIn() } }
+                        VStack(alignment: .center, spacing: 14) {
+                            Text("Sign in to Uchiva").font(.title2.weight(.semibold))
+                            Text("Keep score and follow your competitions.")
+                                .foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
+                                .multilineTextAlignment(.center)
+                            Button {
+                                Task { await session.signIn() }
+                            } label: {
+                                Text("Sign in").foregroundStyle(Color(uchiva: UchivaTokens.actionText)).frame(maxWidth: .infinity)
+                            }
                             .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                        .background(Color(uchiva: UchivaTokens.card), in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.top, 40)
                     }
                     if let privacy = try? session.api.url("/privacy") {
                         Link("Privacy policy", destination: privacy).font(.footnote)
@@ -102,7 +123,7 @@ private struct PhoneShell: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
-        .background(Color(uchiva: UchivaTokens.header).ignoresSafeArea(edges: .top))
+        .foregroundStyle(Color(uchiva: UchivaTokens.text))
+        .background(Color(uchiva: UchivaTokens.panel).ignoresSafeArea(edges: .top))
     }
 }

@@ -48,13 +48,13 @@ internal fun Directory(
                 PlayerAvatar(directory::avatar, profile, 44.dp)
                 Text(profile.displayName, style = MaterialTheme.typography.titleMedium)
             }
-            OutlinedButton(onClick = { editingProfile = true }, enabled = !busy) { Text("Edit profile") }
-            Button(
+            Button(onClick = { editingProfile = true }, enabled = !busy) { Text("Edit profile") }
+            OutlinedButton(
                 enabled = !busy,
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             ) { Text("Choose profile photo") }
             if (profile.avatarUrl != null) {
-                OutlinedButton(onClick = { saveAvatar(null) }, enabled = !busy) { Text("Remove photo") }
+                TextButton(onClick = { saveAvatar(null) }, enabled = !busy) { Text("Remove photo", color = MaterialTheme.colorScheme.error) }
             }
         }
     }

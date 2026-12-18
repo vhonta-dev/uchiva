@@ -19,7 +19,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,10 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.competitions.Competition
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameSetup
@@ -70,22 +76,13 @@ internal fun Competitions(
     refresh: () -> Unit,
 ) {
     Text("Competitions", style = MaterialTheme.typography.titleLarge)
-    directory.players?.let {
-        CreateCompetitionForm(
-            it,
-            profile.id,
-            directory.friendships.orEmpty().filterValues { status -> status == FriendshipStatus.Friends }.keys,
-            state.busy,
-            state::createCompetition,
-        )
-    }
     OutlinedButton(
         onClick = refresh,
         enabled = !state.busy,
     ) { Text("Refresh competitions") }
     state.competitions?.let { competitions ->
         if (competitions.isEmpty()) Text("Create a competition to invite players and start scoring games.")
-        competitions.forEach { competition ->
+        competitions.sortedByDescending { it.isOpen }.forEach { competition ->
             Card(
                 onClick = { state.openCompetition(competition.id) },
                 enabled = !state.busy,
@@ -99,6 +96,15 @@ internal fun Competitions(
                 }
             }
         }
+    }
+    directory.players?.let {
+        CreateCompetitionForm(
+            it,
+            profile.id,
+            directory.friendships.orEmpty().filterValues { status -> status == FriendshipStatus.Friends }.keys,
+            state.busy,
+            state::createCompetition,
+        )
     }
 }
 
@@ -202,7 +208,7 @@ internal fun CompetitionDetailScreen(
             modifier = Modifier.semantics { contentDescription = "Back to competitions" },
             enabled = !state.busy,
         ) {
-            Text("←", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            Icon(painterResource(R.drawable.ic_back), null)
         }
         TextButton(onClick = state::refreshCompetition, enabled = !state.refreshingCompetition) { Text("Refresh") }
     }
@@ -214,8 +220,17 @@ internal fun CompetitionDetailScreen(
         Text(summary.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         StatusBadge(summary.badge)
     }
-    if (summary.isOpen && summary.organizer?.id == profile.id) {
-        EndCompetition(competition, state.busy, state::endCompetition)
+    val games = remember(competition.games) {
+        competition.games.sortedWith(
+            compareByDescending<CompetitionGame> { it.createdAt }.thenByDescending { it.id },
+        )
+    }
+    val (active, history) = games.partition { it.status == CompetitionGameStatus.InProgress }
+    if (active.isNotEmpty()) {
+        Text("Live games", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        active.forEach { game ->
+            CompetitionGameCard(game, summary, loadAvatar, !state.busy) { state.openCompetitionGame(game.id) }
+        }
     }
     if (summary.isOpen) {
         if (summary.roster.any { it.id == profile.id }) {
@@ -242,32 +257,39 @@ internal fun CompetitionDetailScreen(
             }
         }
     }
-    Text("Games", style = MaterialTheme.typography.titleMedium)
-    val games = remember(competition.games) {
-        competition.games.sortedWith(
-            compareByDescending<CompetitionGame> { it.createdAt }.thenByDescending { it.id },
-        )
+    Text("Game history", style = MaterialTheme.typography.titleMedium)
+    if (history.isEmpty()) Text(if (games.isEmpty()) "No games yet." else "No finished or abandoned games yet.")
+    history.forEach { game ->
+        CompetitionGameCard(game, summary, loadAvatar, !state.busy) { state.openCompetitionGame(game.id) }
     }
-    if (games.isEmpty()) Text("No games yet.")
-    games.forEach { game ->
-        Card(
-            onClick = { state.openCompetitionGame(game.id) },
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                game.scores.forEach { score ->
-                    val player = summary.scoringPlayer(score.playerId)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlayerAvatar(loadAvatar, player)
-                        Text(player.displayName, Modifier.weight(1f))
-                        Text(score.points.toString(), style = MaterialTheme.typography.titleMedium)
-                    }
+    if (summary.isOpen && summary.organizer?.id == profile.id) {
+        EndCompetition(competition, state.busy, state::endCompetition)
+    }
+}
+
+@Composable
+private fun CompetitionGameCard(
+    game: CompetitionGame,
+    summary: CompetitionSummary,
+    loadAvatar: suspend (String) -> Bitmap?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            game.scores.forEach { score ->
+                val player = summary.scoringPlayer(score.playerId)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerAvatar(loadAvatar, player)
+                    Text(player.displayName, Modifier.weight(1f))
+                    Text(score.points.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
-                StatusBadge(game.status.badge)
-                Text("First to ${game.target}")
-                if (game.status == CompetitionGameStatus.Finished) Text(summary.result(game))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusBadge(game.status.badge)
+                Text("First to ${game.target}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (game.status == CompetitionGameStatus.Finished) Text(summary.result(game))
         }
     }
 }
@@ -330,8 +352,13 @@ private fun CompetitionGameForm(
             Text("Scoring", style = MaterialTheme.typography.labelLarge)
             ScoringMode.entries.forEach { option ->
                 OutlinedButton(
-                    onClick = { modeOverride = option }, modifier = Modifier.fillMaxWidth(),
+                    onClick = { modeOverride = option }, modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
                     enabled = !busy,
+                    border = BorderStroke(1.dp, if (mode == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (mode == option) Color(UchivaTokens.playerTints[0]) else Color.Transparent,
+                        contentColor = if (mode == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ),
                 ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
             }
             Button(
@@ -390,13 +417,10 @@ private fun CompetitionPicker(
 @Composable
 private fun EndCompetition(competition: Competition, busy: Boolean, end: () -> Unit) {
     var confirm by rememberSaveable(competition.summary.id) { mutableStateOf(false) }
-    Button(
+    TextButton(
         onClick = { confirm = true },
         enabled = !busy,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError,
-        ),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
     ) { Text("End competition") }
     if (confirm) {
         val unfinished = competition.games.count { it.status == CompetitionGameStatus.InProgress }

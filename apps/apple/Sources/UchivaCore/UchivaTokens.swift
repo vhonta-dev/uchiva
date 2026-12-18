@@ -22,6 +22,8 @@ public enum UchivaTokens {
     public static let endedText: UInt32 = 0x5F377F
     public static let abandoned: UInt32 = 0xFCE8EC
     public static let abandonedText: UInt32 = 0x8C2039
+    public static let controlBorder: UInt32 = 0x75849A
+    public static let danger: UInt32 = 0xA12525
     public static let typeBody = 16
     public static let typePlayer = 26
     public static let typeTimer = 30
