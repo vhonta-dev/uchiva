@@ -34,6 +34,7 @@ internal data class StatsGame(
 )
 
 internal data class StatsGamePage(val games: List<StatsGame>, val nextCursor: String?)
+internal data class StatsTrend(val period: String, val games: Int, val viewerWins: Int, val opponentWins: Int, val viewerPoints: Int, val opponentPoints: Int)
 
 internal data class PairStats(
     val timeZone: String,
@@ -44,4 +45,6 @@ internal data class PairStats(
     val currentStreak: WinStreak?,
     val form: List<Boolean>,
     val firstPage: StatsGamePage,
+    val weeks: List<StatsTrend> = emptyList(),
+    val months: List<StatsTrend> = emptyList(),
 )

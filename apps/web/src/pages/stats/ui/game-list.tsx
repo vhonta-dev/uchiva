@@ -45,9 +45,7 @@ function GameDetails({
             turningPoint={game.turningPoint}
           />
           <p className="text-sm">
-            {game.turningPoint
-              ? `${names[game.winner]} stayed ahead from rally ${game.turningPoint}.`
-              : "No turning point recorded."}{" "}
+            {game.progression.length === 0 && "No rally history recorded. "}
             Lead changes {game.leadChanges} · Target {game.target}
             {game.deuce && " · Deuce"}
           </p>

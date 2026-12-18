@@ -17,6 +17,12 @@ internal class StatsApiClient(private val token: String) {
         val points = record.getJSONObject("points")
         val share = record.getJSONObject("pointShare")
         val streaks = record.getJSONObject("longestStreak")
+        val trends = data.optJSONObject("trends")
+        fun periods(key: String) = trends?.optJSONArray(key)?.objects { period ->
+            val periodWins = period.getJSONObject("wins")
+            val periodPoints = period.getJSONObject("points")
+            StatsTrend(period.getString("period"), period.getInt("games"), periodWins.getInt("v"), periodWins.getInt("o"), periodPoints.getInt("v"), periodPoints.getInt("o"))
+        }.orEmpty()
         fun player(side: String) = PlayerRecord(
             wins.getInt(side), points.getInt(side), share.getDoubleOrNull(side), streaks.getInt(side),
         )
@@ -28,6 +34,7 @@ internal class StatsApiClient(private val token: String) {
             },
             data.getJSONArray("form").objects { it.getString("winner") == "v" },
             data.gamePage(),
+            periods("weeks"), periods("months"),
         )
     }
 

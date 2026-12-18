@@ -24,6 +24,12 @@
   --uchiva-abandoned-text: #8c2039;
   --uchiva-control-border: #75849a;
   --uchiva-danger: #a12525;
+  --uchiva-chart-first: #ad233d;
+  --uchiva-chart-second: #254a87;
+  --uchiva-chart-axis: #4a5971;
+  --uchiva-chart-grid: #e2e8f1;
+  --uchiva-chart-tie: #75849a;
+  --uchiva-chart-selection: #edf2f9;
   --uchiva-type-body: 16px;
   --uchiva-type-player: 26px;
   --uchiva-type-timer: 30px;

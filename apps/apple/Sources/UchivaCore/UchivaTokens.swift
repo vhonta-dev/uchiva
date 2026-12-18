@@ -24,6 +24,12 @@ public enum UchivaTokens {
     public static let abandonedText: UInt32 = 0x8C2039
     public static let controlBorder: UInt32 = 0x75849A
     public static let danger: UInt32 = 0xA12525
+    public static let chartFirst: UInt32 = 0xAD233D
+    public static let chartSecond: UInt32 = 0x254A87
+    public static let chartAxis: UInt32 = 0x4A5971
+    public static let chartGrid: UInt32 = 0xE2E8F1
+    public static let chartTie: UInt32 = 0x75849A
+    public static let chartSelection: UInt32 = 0xEDF2F9
     public static let typeBody = 16
     public static let typePlayer = 26
     public static let typeTimer = 30

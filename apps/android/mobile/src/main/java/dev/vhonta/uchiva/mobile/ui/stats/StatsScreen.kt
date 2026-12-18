@@ -1,6 +1,5 @@
 package dev.vhonta.uchiva.mobile.ui.stats
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -33,10 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -81,6 +76,7 @@ internal fun StatsScreen(
             if (record.games == 0) Text("No finished games with ${opponent.name} yet.")
             else {
                 RecordPanel(record, viewer, opponent.name)
+                WinTrends(record.weeks, record.months, viewer, opponent.name)
                 GamesPanel(state, record.timeZone, viewer, opponent.name)
             }
         }
@@ -98,8 +94,8 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
     Text("Head-to-head record", style = MaterialTheme.typography.titleLarge)
     val viewerTint = Color(UchivaTokens.playerTints[0])
     val opponentTint = Color(UchivaTokens.playerTints[1])
-    val viewerInk = Color(UchivaTokens.action)
-    val opponentInk = Color(UchivaTokens.finishedText)
+    val viewerInk = Color(UchivaTokens.chartFirst)
+    val opponentInk = Color(UchivaTokens.chartSecond)
     if (LocalDensity.current.fontScale >= 1.4f) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PlayerRecordCard("$viewer (you)", record.viewer, Modifier.fillMaxWidth(), viewerTint, viewerInk)
@@ -189,8 +185,7 @@ private fun StatsGameDetail(
     Text("$viewer  ${score(game.viewerScore, game.opponentScore)}  $opponent", style = MaterialTheme.typography.titleLarge)
     Text("$winner won · ${formatDate(game.createdAt, zone)}")
     if (game.rallies.isNotEmpty()) {
-        RallyChart(game, viewer, opponent)
-        game.turningPoint?.let { Text("$winner stayed ahead from rally $it.") }
+        RallyProgression(game.rallies.map { RallyScore(it.viewerScore, it.opponentScore) }, viewer, opponent, game.turningPoint)
     }
     Text("Lead changes: ${game.leadChanges}")
     Text("Largest leads: $viewer ${game.viewerBiggestLead}, $opponent ${game.opponentBiggestLead}")
@@ -201,44 +196,6 @@ private fun StatsGameDetail(
         val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withZone(ZoneId.of(zone))
             .format(Instant.parse(rally.at))
         Text("Rally ${rally.index} · $viewer ${rally.viewerScore}, $opponent ${rally.opponentScore} · $time")
-    }
-}
-
-@Composable
-private fun RallyChart(game: StatsGame, viewer: String, opponent: String) {
-    val viewerColor = MaterialTheme.colorScheme.primary
-    val opponentColor = Color(UchivaTokens.finishedText)
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().height(150.dp).clearAndSetSemantics {
-        contentDescription = "Cumulative scores by rally. The full scores and times are listed in rally history."
-    }) {
-        val maximum = maxOf(game.viewerScore, game.opponentScore, 1)
-        val padding = 6.dp.toPx()
-        val width = size.width - padding * 2f
-        val height = size.height - padding * 2f
-        val bottom = size.height - padding
-        repeat(5) {
-            val y = padding + height * it / 4f
-            drawLine(gridColor, Offset(padding, y), Offset(padding + width, y))
-        }
-        fun drawSeries(color: Color, score: (Int) -> Int) {
-            val path = Path().apply { moveTo(padding, bottom) }
-            var previousY = bottom
-            game.rallies.indices.forEach { index ->
-                val x = padding + width * (index + 1) / game.rallies.size
-                val y = bottom - height * score(index) / maximum
-                path.lineTo(x, previousY)
-                path.lineTo(x, y)
-                previousY = y
-            }
-            drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
-        }
-        drawSeries(viewerColor) { game.rallies[it].viewerScore }
-        drawSeries(opponentColor) { game.rallies[it].opponentScore }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(viewer, color = viewerColor)
-        Text(opponent, color = opponentColor)
     }
 }
 

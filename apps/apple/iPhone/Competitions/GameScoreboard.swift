@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UchivaCore
 
@@ -231,6 +230,7 @@ struct GameScoreboard: View {
         RallyPanel(
             players: game.players.map { ($0.id, competition.playerName($0.id)) },
             rows: history?.rallies.map(\.scores),
+            finished: game.status == .finished,
             problem: historyError,
             retry: { Task { await loadHistory() } }
         )
@@ -268,6 +268,7 @@ struct GameScoreboard: View {
 struct RallyPanel: View {
     let players: [(id: String, name: String)]
     let rows: [[String: Int]]?
+    let finished: Bool
     let problem: String?
     let retry: () -> Void
 
@@ -275,7 +276,7 @@ struct RallyPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Rally history").font(.headline).accessibilityAddTraits(.isHeader)
             if let rows, !rows.isEmpty {
-                ScoreProgressionChart(players: players, rows: rows)
+                ScoreProgressionChart(players: players, rows: rows, finished: finished)
                 DisclosureGroup("Rally scores") {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, scores in
                         let score = players.map { "\($0.name) \(scores[$0.id] ?? 0)" }.joined(separator: ", ")
@@ -295,40 +296,6 @@ struct RallyPanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uchiva: UchivaTokens.card), in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
-struct ScoreProgressionChart: View {
-    let players: [(id: String, name: String)]
-    let rows: [[String: Int]]
-
-    private func ink(_ index: Int) -> Color {
-        Color(uchiva: index == 0 ? UchivaTokens.action : UchivaTokens.finishedText)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Chart {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, scores in
-                    ForEach(players.map(\.id), id: \.self) { id in
-                        LineMark(x: .value("Rally", index + 1), y: .value("Points", scores[id] ?? 0))
-                            .interpolationMethod(.stepEnd)
-                            .foregroundStyle(by: .value("Player", id))
-                    }
-                }
-            }
-            .chartForegroundStyleScale(domain: players.map(\.id), range: players.indices.map(ink))
-            .chartLegend(.hidden)
-            .frame(height: 154)
-            .accessibilityHidden(true)
-            HStack(spacing: 12) {
-                ForEach(Array(players.enumerated()), id: \.offset) { index, player in
-                    Label(player.name, systemImage: "circle.fill")
-                        .foregroundStyle(ink(index))
-                        .font(.caption.weight(.medium))
-                }
-            }
-        }
     }
 }
 
