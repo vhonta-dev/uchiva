@@ -100,6 +100,7 @@ class PointQueueTest {
             override fun switchHands() = Unit
             override fun rollback() = Unit
             override fun undo() = Unit
+            override fun victory() = Unit
         }, clock = { testScheduler.currentTime })
         state.start()
         runCurrent()
@@ -126,6 +127,54 @@ class PointQueueTest {
         runCurrent()
         assertNull(state.created)
         assertTrue(state.activeGames?.isEmpty() == true)
+        state.stop()
+    }
+
+    @Test
+    fun celebratesOnlyANewConfirmedWinForTheWearer() = runTest {
+        var celebrations = 0
+        val state = WatchScoreboardState(backgroundScope, phone, object : InvitationPhone {
+            override suspend fun pending() = LegacyInvitation(null, null)
+            override suspend fun open(phoneId: String, id: String) = "missing"
+        }, PendingWatchCommandStore(preferences), object : ScoreboardCues {
+            override fun point(side: ScoringSide, switchHands: Boolean) = Unit
+            override fun switchHands() = Unit
+            override fun rollback() = Unit
+            override fun undo() = Unit
+            override fun victory() { celebrations++ }
+        }, clock = { testScheduler.currentTime })
+        state.start()
+        runCurrent()
+        phone.reply(JSONObject().put("status", "ok").put("accountId", wearer).put("created", game.json()))
+        runCurrent()
+        state.select(game)
+        runCurrent()
+        val live = snapshot().copy(players = listOf(WatchPlayer(wearer, "Pat", 10), WatchPlayer(opponent, "Sam", 6)))
+        fun reply(saved: WatchSnapshot) {
+            phone.reply(JSONObject().put("status", "ok").put("snapshot", saved.json()))
+            runCurrent()
+        }
+        reply(live)
+        assertFalse(state.victoryVisible)
+        val win = live.copy(
+            revision = 4, players = listOf(WatchPlayer(wearer, "Pat", 11), WatchPlayer(opponent, "Sam", 6)),
+            result = "Pat wins", winnerId = wearer, canScore = false,
+        )
+        advanceTimeBy(4_000)
+        runCurrent()
+        reply(win)
+        assertTrue(state.victoryVisible)
+        advanceTimeBy(120)
+        runCurrent()
+        assertEquals(1, celebrations)
+        advanceTimeBy(4_000)
+        runCurrent()
+        reply(win)
+        assertFalse(state.victoryVisible)
+        assertEquals(1, celebrations)
+        assertFalse(win.copy(winnerId = opponent).confirmedWearerWin)
+        assertFalse(win.copy(result = "Game abandoned", winnerId = null).confirmedWearerWin)
+        assertTrue(win.copy(winnerId = null).confirmedWearerWin)
         state.stop()
     }
 

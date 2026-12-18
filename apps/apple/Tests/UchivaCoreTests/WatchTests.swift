@@ -37,6 +37,24 @@ private func snapshot(
     return try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
 }
 
+@Test func onlyTheConfirmedWinnerGetsTheCelebration() throws {
+    let source = try snapshot(11, 6)
+    var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+    func decode() throws -> WatchSnapshot {
+        try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    #expect(!(try decode()).confirmedWearerWin)
+    json["result"] = "Maya wins"
+    json["winnerId"] = "maya"
+    #expect(try decode().confirmedWearerWin)
+    json["winnerId"] = "eli"
+    #expect(!(try decode()).confirmedWearerWin)
+    json.removeValue(forKey: "winnerId")
+    #expect(try decode().confirmedWearerWin)
+    json["result"] = "Game abandoned"
+    #expect(!(try decode()).confirmedWearerWin)
+}
+
 @Test func twoWatchKeepsOneClaimAndProjectsItOnlyAgainstItsOriginalScore() throws {
     var queue = WatchOutbox(account: account, selected: game)
     let first = QueuedWatchAction(game: game, command: .init(

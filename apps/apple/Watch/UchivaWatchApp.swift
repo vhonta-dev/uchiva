@@ -88,6 +88,9 @@ private struct WatchRoot: View {
                 }
                 if let feedback = store.feedback { Text(feedback).font(.caption) }
                 if store.status != nil { Button("Check connection", action: store.kick) }
+                Button(action: store.toggleVictoryHaptics) {
+                    LabeledContent("Victory haptics", value: store.victoryHaptics ? "On" : "Off")
+                }
             }
             .padding(.horizontal, 10)
         }

@@ -35,6 +35,8 @@ internal class WatchCueOutput(context: Context) : ScoreboardCues {
 
     override fun undo() = play(HapticPatterns.undo(amplitudeControl))
 
+    override fun victory() = play(HapticPatterns.victory(amplitudeControl))
+
     override fun rollback() = play(HapticPatterns.rollback(amplitudeControl))
 
     // Without amplitude control, the patterns use the default amplitude, which still turns each pulse on.

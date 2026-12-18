@@ -122,6 +122,17 @@ public struct WatchSnapshot: Codable, Sendable {
     public let modeVersion: Int?
     public let canChangeScoringMode: Bool?
     public let canAbandon: Bool?
+    public let winnerId: String?
+
+    public var confirmedWearerWin: Bool {
+        guard let result else { return false }
+        if let winnerId { return winnerId == game.accountId }
+        // Older phones omit the winner ID. Use the confirmed result and winning score.
+        guard let wearer = players.first(where: { $0.id == game.accountId }),
+              let opponent = players.first(where: { $0.id != game.accountId }) else { return false }
+        return result == "\(wearer.name) wins" && wearer.score > opponent.score &&
+            ScoringRules.hasWinner([wearer.score, opponent.score], target: target)
+    }
 
     public var twoWatch: Bool { scoringMode == .twoWatch }
 

@@ -155,6 +155,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
             item { ScoreButton("Resume score change", enabled = !state.busy) { state.select(pending) } }
         }
         state.feedback?.let { feedback -> item { StatusText(feedback) } }
+        item { ScoreButton("Victory haptics", enabled = true, detail = if (state.victoryHaptics) "On" else "Off", onClick = state::toggleVictoryHaptics) }
     }
 }
 
@@ -257,13 +258,13 @@ private fun LiveBackHandler(enabled: Boolean, onBack: () -> Unit) {
 private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
     val players = snapshot.playersInDisplayOrder()
     val scores = players.map { it.score.toString() }
-    Box(Modifier.fillMaxSize().scoreFace(ambient = false)) {
+    Box(Modifier.fillMaxSize().scoreFace(ambient = state.ambient).victoryCue(state.victoryVisible && snapshot.confirmedWearerWin && !state.ambient)) {
         Column(
             Modifier.align(Alignment.Center).fillMaxWidth(0.78f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                snapshot.result.orEmpty(), color = ScoreInk, textAlign = TextAlign.Center,
+                snapshot.result.orEmpty(), color = if (snapshot.confirmedWearerWin) ServeRose else ScoreInk, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 19.sp),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -400,7 +401,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             Modifier.fillMaxSize().scoreFace(ambient)
-                .scoreboardCues(state.switchHandsVisible && !ambient)
+                .scoreboardCues(state.switchHandsVisible && !ambient, state.switchHandsSequence)
                 .then(scoring)
                 .semantics {
                     if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
@@ -419,7 +420,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 state.connection != null -> state.connection
                 !snapshot.canScore -> "Opponent is scoring"
                 snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe left to score" else "Tap to score"
-                else -> null
+                else -> "Tap: you\nSwipe left: opponent"
             }
             Column(
                 Modifier.fillMaxSize().padding(top = if (compact) 17.dp else 30.dp, bottom = 6.dp),
@@ -604,6 +605,7 @@ private fun ManagementPage(
             item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
         }
         item { ScoreButton("Games", enabled = !state.busy, onClick = state::showOffers) }
+        item { ScoreButton("Victory haptics", enabled = true, detail = if (state.victoryHaptics) "On" else "Off", onClick = state::toggleVictoryHaptics) }
         snapshot?.result?.let { result -> item { StatusText(result) } }
         if (connection != null) item { StatusText(connection) }
         state.feedback?.let { feedback -> item { StatusText(feedback) } }

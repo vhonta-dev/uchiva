@@ -54,6 +54,14 @@ struct WatchGameView: View {
         }
         .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
         .background(Color(uchiva: UchivaTokens.header).ignoresSafeArea())
+        .overlay {
+            if !management && store.switchCue && interactive {
+                SwitchHandsWave(startedAt: reduceMotion ? nil : store.switchWaveAt)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .onChange(of: interactive) { _, value in
             if !value { resetGesture() }
         }
@@ -81,16 +89,6 @@ struct WatchGameView: View {
             .padding(.horizontal, 7)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
-            .overlay {
-                if store.switchCue && !dimmed {
-                    RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(Color(uchiva: UchivaTokens.rose), lineWidth: 3)
-                        .allowsHitTesting(false)
-                        .transition(reduceMotion ? .identity : .opacity)
-                        .accessibilityLabel("Switch hands")
-                }
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: store.switchCue)
             .gesture(scoringGesture(width: geometry.size.width))
             .accessibilityElement(children: .combine)
             .accessibilityActions {
@@ -150,6 +148,7 @@ struct WatchGameView: View {
         if snapshot.result == nil {
             if !snapshot.canScore { return "Opponent is scoring" }
             if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
+            return "Tap: you\nSwipe left: opponent"
         }
         return nil
     }
@@ -157,8 +156,10 @@ struct WatchGameView: View {
     private func final(_ result: String) -> some View {
         VStack(spacing: 5) {
             Text(result).font(.headline).multilineTextAlignment(.center)
+                .foregroundStyle(Color(uchiva: snapshot.confirmedWearerWin ? UchivaTokens.rose : UchivaTokens.headerText))
             Text(ordered.map { String($0.score) }.joined(separator: " – "))
-                .font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit()
+                .font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.65)
             Text(ordered.map(\.name).joined(separator: " · ")).font(.caption2).lineLimit(2)
             let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
             if otherGames.count == 1, let activeGame = otherGames.first {
@@ -182,6 +183,11 @@ struct WatchGameView: View {
         }
         .padding(.horizontal, 7)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if let startedAt = store.victoryAt, snapshot.confirmedWearerWin, interactive && !reduceMotion {
+                VictoryBurst(startedAt: startedAt).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
             if value.translation.height < -24 && abs(value.translation.width) < -value.translation.height {
                 showManagement()
@@ -250,6 +256,9 @@ struct WatchGameView: View {
                 }
                 Button("Back to score") { management = false }
                 Button("Games", action: store.leave)
+                Button(action: store.toggleVictoryHaptics) {
+                    LabeledContent("Victory haptics", value: store.victoryHaptics ? "On" : "Off")
+                }
             }
             .padding(.horizontal, 8)
         }
