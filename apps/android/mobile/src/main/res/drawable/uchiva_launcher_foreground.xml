@@ -3,10 +3,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.84" android:scaleY="0.84">
-        <group android:pivotX="47" android:pivotY="52" android:rotation="36">
-            <path android:fillColor="#f7f9ff" android:pathData="M47 22 C58 22 67 31 67 43 C67 54 61 62 54 64 L54 79 Q54 82 51 82 H45 Q42 82 42 79 L42 64 C34 61 27 53 27 43 C27 31 36 22 47 22Z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.63" android:scaleY="0.63">
+        <group android:pivotX="52" android:pivotY="54" android:rotation="42">
+            <path android:fillColor="#f7f9ff" android:pathData="M52 17C61.352 17 69.15 21.47 73.695 28.351C57.548 38.334 39.684 45.642 26.245 46.9C26.082 45.642 26 44.342 26 43C26 28.5 37 17 52 17Z M76.739 34.737C77.561 37.326 78 40.103 78 43C78 54.5 72 63 60 67L62 83Q62.4 87 58.2 87H45.8Q41.6 87 42 83L44 67C36.297 64.432 31.067 60.011 28.308 54.131C43.198 52.135 60.119 45.418 76.739 34.737Z" />
         </group>
-        <path android:fillColor="#ff5269" android:pathData="M82 28 A6 6 0 1 1 70 28 A6 6 0 1 1 82 28Z" />
+        <path android:fillColor="#ff5269" android:pathData="M92.6 21 A6.6 6.6 0 1 1 79.4 21 A6.6 6.6 0 1 1 92.6 21Z" />
     </group>
 </vector>
