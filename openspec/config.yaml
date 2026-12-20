@@ -1,5 +1,9 @@
 schema: spec-driven
 
+references:
+  - id: vhonta-dev-specs
+    remote: git@github.com:vhonta-dev/specs.git
+
 context: |
   Preserve the native Android phone and Wear OS pairing in Kotlin and Compose.
   Support iPhone through the responsive web app and a native SwiftUI app.
