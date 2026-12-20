@@ -54,17 +54,17 @@ Connect NestJS to PostgreSQL over encrypted private networking in Frankfurt. Eac
 
 Estimated monthly USD list prices for a 730-hour month in Frankfurt, before tax, based on the pricing available on December 18, 2026. Costs are for the shared platform, so adding a small project normally consumes spare capacity on the same VM and SQL instance. Confirm the final regional SKUs and billing currency in the [Google Cloud Pricing Calculator](https://cloud.google.com/products/calculator) before provisioning.
 
-| Resource | Initial configuration | Estimated monthly cost |
-| --- | --- | ---: |
-| Compute Engine | `e2-medium`, 4 GB RAM, always on | $32 |
-| VM storage | 30 GiB balanced persistent disk | $3–4 |
-| Static IPv4 | One in-use external address | $3.65 |
-| Cloud SQL | `db-f1-micro`, single zone | $9.20 |
-| Database storage and backups | 10 GiB SSD, backup and recovery allowance | $3–6 |
-| DNS | One managed zone and low query volume, automated TLS certificates | $0.20–1 |
-| Artifact Registry, GCS, Secret Manager and monitoring | Low-volume usage allowance | $3–7 |
-| Public egress | Allowance for low-volume application traffic | $2–5 |
-| **Expected total** | **Shared starting platform** | **$56–68** |
+| Resource                                              | Initial configuration                                             | Estimated monthly cost |
+| ----------------------------------------------------- | ----------------------------------------------------------------- | ---------------------: |
+| Compute Engine                                        | `e2-medium`, 4 GB RAM, always on                                  |                    $32 |
+| VM storage                                            | 30 GiB balanced persistent disk                                   |                   $3–4 |
+| Static IPv4                                           | One in-use external address                                       |                  $3.65 |
+| Cloud SQL                                             | `db-f1-micro`, single zone                                        |                  $9.20 |
+| Database storage and backups                          | 10 GiB SSD, backup and recovery allowance                         |                   $3–6 |
+| DNS                                                   | One managed zone and low query volume, automated TLS certificates |                $0.20–1 |
+| Artifact Registry, GCS, Secret Manager and monitoring | Low-volume usage allowance                                        |                   $3–7 |
+| Public egress                                         | Allowance for low-volume application traffic                      |                   $2–5 |
+| **Expected total**                                    | **Shared starting platform**                                      |             **$56–68** |
 
 Pricing references include [Compute Engine pricing](https://cloud.google.com/products/compute/pricing), [Frankfurt VM estimates](https://vmprices.com/gcp/europe-west3/), [disk pricing](https://cloud.google.com/compute/disks-image-pricing), [IPv4 and network pricing](https://cloud.google.com/vpc/network-pricing), [Cloud SQL pricing](https://cloud.google.com/sql/pricing), [Frankfurt Cloud SQL estimates](https://pickx.kr/en/servers/database?co=gcp&region=frankfurt), [Cloud DNS](https://cloud.google.com/dns/pricing), [Artifact Registry](https://cloud.google.com/artifact-registry/pricing), [Cloud Storage](https://cloud.google.com/storage/pricing), [Secret Manager](https://cloud.google.com/secret-manager/pricing), [Observability](https://cloud.google.com/products/observability/pricing).
 
@@ -120,16 +120,16 @@ Replace Cloudflare Access and Managed OAuth with self-service Firebase Authentic
 
 Estimate in focused engineering days for one maintainer, for the initial small deployment. Store review time, account setup, part-time scheduling and the post-cutover observation window are additional calendar time. PostgreSQL and authentication changes require careful integration testing. The REST and paired-device contracts provide a stable boundary for the rest of the migration.
 
-| Phase | Deliverable | Effort |
-| --- | --- | ---: |
-| 1. Organization transfer | Uchiva moved to `vhonta-dev`, existing CI and Cloudflare deployment verified, remaining projects inventoried | 0.5–1 day |
-| 2. Shared platform | Terraform state/project/budgets, fixed VM, K3s/Argo CD, registry, secrets, private Cloud SQL, ingress, monitoring and restore rehearsal | 2–3 days |
-| 3. PostgreSQL | Port Kysely persistence and schema, implement and test the D1-to-PostgreSQL import, validate data and concurrency | 4–6 days |
-| 4. Authentication | Firebase onboarding and linking, client login flows, session lifecycle, auth/authorization and deletion verification | 4–6 days |
-| 5. Runtime and storage | Run NestJS on K3s with direct PostgreSQL and private GCS, API-owned live updates and scoring instrumentation | 2–3 days |
-| 6. Staging and release | Device and browser end-to-end testing, migration/rollback rehearsal, updated signed phone builds, operational and cost checks | 2–3 days |
-| 7. Production cutover | Final backups/import, hostname cutover, monitored release and handoff | 0.5–1 day |
-| **Total** | **Approximately 3–5 focused working weeks** | **15–23 days** |
+| Phase                    | Deliverable                                                                                                                             |         Effort |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------: |
+| 1. Organization transfer | Uchiva moved to `vhonta-dev`, existing CI and Cloudflare deployment verified, remaining projects inventoried                            |      0.5–1 day |
+| 2. Shared platform       | Terraform state/project/budgets, fixed VM, K3s/Argo CD, registry, secrets, private Cloud SQL, ingress, monitoring and restore rehearsal |       2–3 days |
+| 3. PostgreSQL            | Port Kysely persistence and schema, implement and test the D1-to-PostgreSQL import, validate data and concurrency                       |       4–6 days |
+| 4. Authentication        | Firebase onboarding and linking, client login flows, session lifecycle, auth/authorization and deletion verification                    |       4–6 days |
+| 5. Runtime and storage   | Run NestJS on K3s with direct PostgreSQL and private GCS, API-owned live updates and scoring instrumentation                            |       2–3 days |
+| 6. Staging and release   | Device and browser end-to-end testing, migration/rollback rehearsal, updated signed phone builds, operational and cost checks           |       2–3 days |
+| 7. Production cutover    | Final backups/import, hostname cutover, monitored release and handoff                                                                   |      0.5–1 day |
+| **Total**                | **Approximately 3–5 focused working weeks**                                                                                             | **15–23 days** |
 
 ### Persistence and runtime approach
 
