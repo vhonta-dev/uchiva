@@ -11,6 +11,7 @@ Before pushing, translate the author’s notes in the changes being pushed into 
 - For phone and Wear OS screens, Android lifecycle, or mobile data access, read the [Android development guide](apps/android/AGENTS.md). The Compose targets are `apps/android/mobile` and `apps/android/wear`.
 - `deploy/worker.js` starts the private NestJS container behind Cloudflare Access. The [Dockerfile](Dockerfile) builds the API and web dashboard into one image. `wrangler.jsonc` defines the deployment and storage bindings.
 - For product requirements, look in `openspec/specs` and check for relevant active changes in `openspec/changes`. For database transport changes, read [ARCHITECTURE.md](ARCHITECTURE.md).
+- For shared infrastructure and cross-project changes, use the [VHonta Dev OpenSpec store](https://github.com/vhonta-dev/specs). Register its checkout with `openspec store register <path>` and select it explicitly with `--store vhonta-dev-specs`. Update local specs when a shared change alters Uchiva product requirements.
 
 ## Public showcase
 
