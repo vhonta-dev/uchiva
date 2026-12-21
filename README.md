@@ -154,6 +154,14 @@ games. Investigate any identity or job conflict before making the restore
 available. Receipt retention and operator access require the shared onboarding's
 verified lifecycle and IAM configuration before production rollout.
 
+## Firebase client verification (GCP candidate)
+
+The candidate clients use the registered `vhonta-uchiva-auth` Firebase project and `auth.uchiva.vhonta.dev` auth domain. The public Firebase SDK identifiers are bundled with each platform. Web uses Google and Apple provider pop-ups and exchanges the ID token for HttpOnly Uchiva cookies. Android uses Credential Manager for Google and Firebase's managed Apple provider flow. iPhone uses Google Sign-In and native Sign in with Apple. The existing app IDs and signing configuration are required. No Firebase service-account key or OAuth client secret belongs in a client build.
+
+Point a debug Android build at the isolated candidate with `-PuchivaApplicationSessionOrigin=https://<approved-candidate-host>` and set the iPhone `UCHIVA_API_ORIGIN` build configuration to the same approved HTTPS origin. Use a candidate hostname authorized in the Firebase project. The Android and Apple watches continue through the corresponding paired phone and use Uchiva's device session and scoped scoring transport.
+
+On the candidate, test Google and Apple sign-in on each platform, cancel sign-in, retry offline failures and renew after restart. Verify an existing migrated player's ID, a new applicant's approval restriction, owner decisions and assisted identity linking, sign-out and deletion, independent device sessions, and both paired watch flows. Test the web with desktop and mobile Safari and restricted storage, and verify the public pages at desktop and phone sizes. See [GCP migration runbook](GCP-MIGRATION.md) for cutover and recovery.
+
 ## Private Cloudflare deployment
 
 For the coordinated production hostname and repository transition, follow the [Uchiva migration runbook](UCHIVA-MIGRATION.md).

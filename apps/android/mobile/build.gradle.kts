@@ -5,12 +5,10 @@ import java.util.Properties
 val productionOrigin = "https://uchiva.vhonta.dev"
 val debugOrigin = providers.gradleProperty("uchivaApplicationSessionOrigin")
     .orElse(productionOrigin).get()
-if (debugOrigin.isNotEmpty()) {
-    val origin = URI(debugOrigin)
-    require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
-        origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
-        "uchivaApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
-    }
+val origin = URI(debugOrigin)
+require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
+    origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
+    "uchivaApplicationSessionOrigin must be an HTTPS origin without a trailing slash."
 }
 
 val keystoreProperties = Properties().apply {
@@ -96,6 +94,11 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.google.play.services.wearable)
+    implementation(libs.firebase.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.google.identity)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

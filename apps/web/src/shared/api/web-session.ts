@@ -5,7 +5,32 @@ const storagePrefix =
     : "ping-pong";
 const renewalKey = `${storagePrefix}-renewal`;
 export const signOutKey = `${storagePrefix}-signed-out`;
+export const sessionChangeKey = `${storagePrefix}-session-changed`;
 let enabled = false;
+const ephemeralStorage = new Map<string, string>();
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key) ?? ephemeralStorage.get(key) ?? null;
+  } catch {
+    return ephemeralStorage.get(key) ?? null;
+  }
+}
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    ephemeralStorage.delete(key);
+  } catch {
+    ephemeralStorage.set(key, value);
+  }
+}
+function remove(key: string) {
+  ephemeralStorage.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* Restricted storage is represented by the ephemeral map. */
+  }
+}
 let pending: Promise<Response | undefined> | undefined;
 
 export async function initializeWebSessions(signal: AbortSignal) {
@@ -14,17 +39,15 @@ export async function initializeWebSessions(signal: AbortSignal) {
     redirect: "manual",
   });
   if (
-    response.ok &&
-    response.headers.get("content-type")?.includes("application/json")
+    !response.ok ||
+    !response.headers.get("content-type")?.includes("application/json") ||
+    (await response.json()).enabled !== true
   ) {
-    enabled = (await response.json()).enabled === true;
-  } else if (
-    response.status !== 404 &&
-    response.ok === false &&
-    response.type !== "opaqueredirect"
-  ) {
-    throw new Error("Could not check sign-in. Try again.");
+    throw new Error(
+      "This server is not ready for Firebase sign-in. Try again on the current Uchiva origin.",
+    );
   }
+  enabled = true;
   return enabled;
 }
 
@@ -33,11 +56,11 @@ export function appSessionsEnabled() {
 }
 
 export function webSignedOut() {
-  return enabled && localStorage.getItem(signOutKey) !== null;
+  return enabled && stored(signOutKey) !== null;
 }
 
 export function webSignOutPending() {
-  return enabled && localStorage.getItem(signOutKey) === "pending";
+  return enabled && stored(signOutKey) === "pending";
 }
 
 function serialized<T>(task: () => Promise<T>): Promise<T> {
@@ -53,15 +76,15 @@ export function renewWebSession() {
     // Another tab may already have renewed the shared cookie.
     const profile = await fetch("/api/me", { redirect: "manual" });
     if (profile.ok) return profile;
-    const operationId = localStorage.getItem(renewalKey) ?? crypto.randomUUID();
-    localStorage.setItem(renewalKey, operationId);
+    const operationId = stored(renewalKey) ?? crypto.randomUUID();
+    store(renewalKey, operationId);
     const result = await fetch("/api/session/refresh", {
       method: "POST",
       redirect: "manual",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ operationId }),
     });
-    if (result.ok || result.status === 401) localStorage.removeItem(renewalKey);
+    if (result.ok || result.status === 401) remove(renewalKey);
     return result;
   }).finally(() => {
     pending = undefined;
@@ -70,7 +93,7 @@ export function renewWebSession() {
 }
 
 export async function signOutWeb() {
-  localStorage.setItem(signOutKey, "pending");
+  store(signOutKey, "pending");
   return serialized(async () => {
     const response = await fetch("/api/session/logout", {
       method: "POST",
@@ -80,15 +103,20 @@ export async function signOutWeb() {
       throw new Error(
         "You’re signed out on this tab. Try again to finish signing out on the server.",
       );
-    localStorage.removeItem(renewalKey);
-    localStorage.setItem(signOutKey, "1");
+    remove(renewalKey);
+    store(signOutKey, "1");
   });
 }
 
-export function startWebSignIn() {
-  localStorage.removeItem(signOutKey);
-  localStorage.removeItem(renewalKey);
-  window.location.assign(
-    `/auth/access?return=${encodeURIComponent(window.location.pathname)}`,
-  );
+export function finishWebSignIn() {
+  remove(signOutKey);
+  remove(renewalKey);
+  store(sessionChangeKey, crypto.randomUUID());
+}
+
+// Account deletion already revoked the server session and cleared cookies.
+export function finishWebDeletion() {
+  remove(renewalKey);
+  store(signOutKey, "1");
+  store(sessionChangeKey, crypto.randomUUID());
 }

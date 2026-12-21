@@ -28,7 +28,7 @@ struct KeychainCredentials: CredentialStore {
     private var item: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "dev.vhonta.uchiva.application-session",
+            kSecAttrService as String: "dev.vhonta.uchiva.firebase-application-session",
             kSecAttrAccount as String: origin.absoluteString,
         ]
     }

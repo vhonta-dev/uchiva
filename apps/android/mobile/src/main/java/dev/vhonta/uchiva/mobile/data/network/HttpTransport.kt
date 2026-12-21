@@ -6,8 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal val applicationSessions = BuildConfig.APPLICATION_SESSION_ORIGIN.isNotEmpty()
-internal val apiOrigin = BuildConfig.APPLICATION_SESSION_ORIGIN.ifEmpty { "https://uchiva.vhonta.dev" }
+internal val apiOrigin = BuildConfig.APPLICATION_SESSION_ORIGIN
 
 internal class ApiFailure(
     val status: Int,

@@ -5,10 +5,35 @@ import UchivaCore
 @MainActor
 @Observable
 final class SessionStore {
+    enum ApprovalStatus: String, Decodable {
+        case pending, approved, rejected, suspended
+
+        var message: String {
+            switch self {
+            case .pending: "Your profile is awaiting the owner's approval."
+            case .approved: "Your account has been approved. Continue to Uchiva."
+            case .rejected: "Your request was declined. Contact Uchiva support if you need help."
+            case .suspended: "Your account is currently suspended."
+            }
+        }
+    }
+
     struct Registration: Decodable {
         let email: String
         let registrationToken: String
         let expiresAt: TimeInterval
+        let approval: ApprovalStatus?
+
+        private enum Keys: String, CodingKey { case email, player, registrationToken, expiresAt, approvalStatus }
+        private struct Profile: Decodable { let email: String }
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: Keys.self)
+            registrationToken = try values.decode(String.self, forKey: .registrationToken)
+            expiresAt = try values.decode(TimeInterval.self, forKey: .expiresAt)
+            approval = try values.decodeIfPresent(ApprovalStatus.self, forKey: .approvalStatus)
+            if let profile = try values.decodeIfPresent(Profile.self, forKey: .player) { email = profile.email }
+            else { email = try values.decode(String.self, forKey: .email) }
+        }
     }
 
     private struct IssuedSession: Decodable {
@@ -28,7 +53,7 @@ final class SessionStore {
         init(from decoder: Decoder) throws {
             let kind = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .kind)
             switch kind {
-            case "registration": self = .registration(try Registration(from: decoder))
+            case "registration", "approval": self = .registration(try Registration(from: decoder))
             case "session": self = .session(try IssuedSession(from: decoder))
             default: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unexpected sign-in result"))
             }
@@ -39,7 +64,7 @@ final class SessionStore {
 
     let api: APIClient
     private let credentials: any CredentialStore
-    private let oauth: ManagedOAuth
+    private let firebase: any FirebaseProofProvider
     private var stored: StoredSession?
     private var renewal: Task<StoredSession, Error>?
     private var loaded = false
@@ -51,18 +76,17 @@ final class SessionStore {
     var scope: UUID? { stored?.scope }
     var hasRestored: Bool { loaded }
 
-    init(api: APIClient, credentials: any CredentialStore, bundleIdentifier: String) {
+    init(api: APIClient, credentials: any CredentialStore, firebase: (any FirebaseProofProvider)? = nil) {
         self.api = api
         self.credentials = credentials
-        oauth = ManagedOAuth(api: api, bundleIdentifier: bundleIdentifier)
+        self.firebase = firebase ?? FirebaseSignIn()
     }
 
     static func configured() -> SessionStore? {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "UchivaAPIOrigin") as? String,
-              let origin = URL(string: value), APIClient.https(origin), origin.path.isEmpty, origin.query == nil,
-              let bundleID = Bundle.main.bundleIdentifier
+              let origin = URL(string: value), APIClient.https(origin), origin.path.isEmpty, origin.query == nil
         else { return nil }
-        return SessionStore(api: APIClient(origin: origin), credentials: KeychainCredentials(origin: origin), bundleIdentifier: bundleID)
+        return SessionStore(api: APIClient(origin: origin), credentials: KeychainCredentials(origin: origin))
     }
 
     func restore() async {
@@ -92,15 +116,15 @@ final class SessionStore {
         }
     }
 
-    func signIn() async {
+    func signIn(_ provider: SocialProvider) async {
         await run {
             guard stored == nil else { return }
             if let previous = try credentials.load(), previous.signedOut {
                 try await revoke(previous.refresh)
                 try credentials.clear()
             }
-            let proof = try await oauth.accessToken()
-            let result: Bootstrap = try await api.post("/api/session/access", body: [String: String](), token: proof)
+            guard let proof = try await firebase.proof(for: provider) else { return }
+            let result: Bootstrap = try await api.post("/api/session/bootstrap", body: [String: String](), token: proof)
             switch result {
             case .registration(let grant): registration = grant
             case .session(let grant): try establish(grant)
@@ -109,7 +133,7 @@ final class SessionStore {
         }
     }
 
-    func register(_ name: String) async {
+    func register(_ name: String?) async {
         await run {
             guard let registration else { return }
             guard registration.expiresAt > Date().timeIntervalSince1970 else {
@@ -117,10 +141,13 @@ final class SessionStore {
                 throw signedOut
             }
             do {
-                let issued: IssuedSession = try await api.post(
-                    "/api/session/registration", body: ["displayName": name], token: registration.registrationToken
+                let result: Bootstrap = try await api.post(
+                    "/api/session/registration", body: name.map { ["displayName": $0] } ?? [:], token: registration.registrationToken
                 )
-                try establish(issued)
+                switch result {
+                case .registration(let grant): self.registration = grant
+                case .session(let grant): try establish(grant)
+                }
             } catch let error as APIError where error.requiresSignIn {
                 self.registration = nil
                 throw error
@@ -131,6 +158,7 @@ final class SessionStore {
     func signOut() async {
         await run {
             registration = nil
+            firebase.clear()
             guard var previous = stored else { return }
             previous.signedOut = true
             try credentials.save(previous)
@@ -238,7 +266,6 @@ final class SessionStore {
         message = nil
         defer { busy = false }
         do { try await action() }
-        catch ManagedOAuth.Failure.canceled { }
         catch is CancellationError { }
         catch { message = error.localizedDescription }
     }

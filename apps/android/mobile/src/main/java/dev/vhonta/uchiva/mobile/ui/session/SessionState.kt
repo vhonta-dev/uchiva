@@ -1,6 +1,6 @@
 package dev.vhonta.uchiva.mobile.ui.session
 
-import android.net.Uri
+import android.app.Activity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,7 +10,7 @@ import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
 import dev.vhonta.uchiva.mobile.data.session.Credential
-import dev.vhonta.uchiva.mobile.data.session.ManagedOAuth
+import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.data.session.SessionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -30,9 +30,6 @@ internal class SessionState(
     private val profileLoad = Mutex()
     private var restored = false
 
-    var pending: ManagedOAuth.Pending? = null
-    var browserUrl by mutableStateOf<Uri?>(null)
-        private set
     var account by mutableStateOf<Account?>(null)
         private set
 
@@ -50,52 +47,23 @@ internal class SessionState(
         readProfile()
     }
 
-    suspend fun startSignIn() {
-        val (url, attempt) = repository.startSignIn()
-        pending = attempt
-        browserUrl = url
-    }
-
-    fun browserOpened(opened: Boolean) {
-        browserUrl = null
-        if (!opened) pending = null
-    }
-
-    sealed interface Callback {
-        data object Incomplete : Callback
-        data class Exchange(val code: String, val attempt: ManagedOAuth.Pending) : Callback
-    }
-
-    fun receiveCallback(uri: Uri): Callback? {
-        val attempt = pending ?: return null
-        if (uri.getQueryParameter("state") != attempt.state) return null
-        pending = null
-        val code = uri.getQueryParameter("code")
-        return if (code.isNullOrBlank() || uri.getQueryParameter("error") != null) {
-            Callback.Incomplete
-        } else {
-            Callback.Exchange(code, attempt)
-        }
-    }
-
-    suspend fun finishSignIn(callback: Callback.Exchange) {
-        credential = repository.finishSignIn(callback.code, callback.attempt)
+    suspend fun signIn(activity: Activity, provider: SignInProvider): Boolean {
+        val signedIn = repository.signIn(activity, provider) ?: return false
+        credential = signedIn
         restored = true
         generation++
+        account = null
         readProfile()
+        return true
     }
 
-    suspend fun register(name: String): Boolean {
-        val email = account?.email ?: return false
-        val saved = credential
-        if (saved?.registration == true) {
-            credential = repository.register(saved, name.trim())
-            generation++
-            readProfile()
-        } else {
-            account = authenticated { players.register(it, email, name.trim()) }
-        }
-        return true
+    suspend fun register(name: String?): Boolean {
+        val saved = credential ?: return false
+        if (!saved.registration) return false
+        credential = repository.register(saved, name?.trim())
+        generation++
+        readProfile()
+        return account?.player != null
     }
 
     private suspend fun readProfile() {

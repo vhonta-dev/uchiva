@@ -2,14 +2,20 @@ import Foundation
 @testable import Uchiva
 
 @MainActor
-func makeSession(_ credentials: MemoryCredentials) -> SessionStore {
+func makeSession(_ credentials: MemoryCredentials, firebase: (any FirebaseProofProvider)? = nil) -> SessionStore {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [Stub.self]
     let origin = URL(string: "https://uchiva.example.invalid")!
     return SessionStore(
         api: APIClient(origin: origin, transport: URLSession(configuration: configuration)),
-        credentials: credentials, bundleIdentifier: "dev.vhonta.uchiva.ios"
+        credentials: credentials, firebase: firebase ?? DisabledFirebase()
     )
+}
+
+@MainActor
+private struct DisabledFirebase: FirebaseProofProvider {
+    func proof(for provider: SocialProvider) async throws -> String? { nil }
+    func clear() { }
 }
 
 final class MemoryCredentials: CredentialStore {

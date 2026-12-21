@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:name=".app.UchivaApplication" android:icon="@mipmap/uchiva_launcher" android:roundIcon="@mipmap/uchiva_launcher" android:label="Uchiva" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <application android:name=".app.UchivaApplication" android:allowBackup="false" android:icon="@mipmap/uchiva_launcher" android:roundIcon="@mipmap/uchiva_launcher" android:label="Uchiva" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <service android:name=".data.watch.WatchScoreboardService" android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
@@ -13,12 +13,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="${applicationId}" android:sspPrefix="/oauth/callback?" />
-            </intent-filter>
+
         </activity>
     </application>
 </manifest>
