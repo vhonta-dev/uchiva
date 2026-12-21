@@ -56,3 +56,19 @@ The tool inventories the source, copies active avatar references, existing queue
 Compare destination counts/digests, reference integrity, stored game history and statistics, invitation order, active game and replay behavior. Resume pending deletion work only after asset transfer. Verify that old session credentials are invalid, Google and Apple provider flows restore existing player IDs, new users need owner approval, assets remain private, and scoring, SSE, invitations and both paired watch flows work on the candidate. Verify notification enrollment and synthetic account deletion with actual provider and storage credentials. Check the actual backup and receipt lifecycle and perform isolated recovery with receipt reconciliation as documented in the README.
 
 If integrity or provider checks fail before writes open, keep the destination isolated and recover the frozen Cloudflare source under the agreed rollback procedure. After new writes open, preserve the destination as authoritative and coordinate recovery before reopening either environment. Retain the protected snapshot and source only for the agreed recovery period, then retire the Uchiva-specific Cloudflare deployment, policies and storage through reviewed shared changes.
+
+## Candidate image publication
+
+The protected-main `Publish Uchiva image` workflow in
+`.github/workflows/publish-image.yml` uses the `uchiva-publish` GitHub
+environment and the enrolled repository-specific Artifact Registry identity.
+After the reviewed release source is merged, the maintainer configures the
+three environment secrets from the private infra output (`GCP_PROJECT_ID`,
+`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`) and restricts deployment
+to the main branch. Dispatch the workflow from main. It checks the source,
+builds the production image, exercises startup and public/API health against
+an isolated PostgreSQL database and publishes the resulting immutable digest.
+The workflow reports the source SHA and digest and exercises a denied push to
+another repository. Review the digest with the infra operator before enabling
+replicas. Use the private migration/import job renderer in the infra runbook
+for the enrolled operations namespace.

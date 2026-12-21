@@ -181,6 +181,7 @@ export async function postgresFixture(t) {
   return {
     runtime,
     migration,
+    container: name,
     wrongCa: join(directory, "wrong-ca.pem"),
     onCleanup: (operation) => cleanup.push(operation),
   };
