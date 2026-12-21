@@ -6,7 +6,7 @@ export const scoringModeQueries = {
     sql`DELETE FROM watch_readiness WHERE expires_at <= ${now}`,
   reportReadiness: (sessionId: string, now: number, expiresAt: number) => sql`
     INSERT INTO watch_readiness(session_id, expires_at)
-    SELECT id, min(expires_at, ${expiresAt}) FROM application_sessions
+    SELECT id, least(expires_at, ${expiresAt}) FROM application_sessions
     WHERE id = ${sessionId} AND revoked_at IS NULL AND expires_at > ${now}
     ON CONFLICT(session_id) DO UPDATE SET expires_at = excluded.expires_at`,
   clearReadiness: (sessionId: string) =>
@@ -26,11 +26,11 @@ export const scoringModeQueries = {
     WHERE g.id = ${input.gameId} AND c.id = ${input.competitionId}
       AND g.creator_id = ${input.actorId} AND g.status = 'in_progress' AND c.ended_at IS NULL
       AND g.scoring_mode_version = ${input.modeVersion} AND g.scoring_mode <> ${input.mode}
-    ON CONFLICT(game_id, action_id) DO NOTHING`,
+    ON CONFLICT(game_id, action_id) DO NOTHING RETURNING action_id`,
   applyChange: (input: ScoringModeAction) => sql<{ id: string }>`
     UPDATE competition_games SET scoring_mode = ${input.mode},
       scoring_mode_version = scoring_mode_version + 1
-    WHERE id = ${input.gameId} AND changes() = 1
+    WHERE id = ${input.gameId}
     RETURNING id`,
   action: (input: ScoringModeAction) =>
     sql<{ actor_id: string; expected_version: number; mode: ScoringMode }>`

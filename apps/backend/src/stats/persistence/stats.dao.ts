@@ -46,7 +46,7 @@ export class StatsDao {
       )
       SELECT p.id, p.display_name
       FROM opponents AS o JOIN active_players AS p ON p.id = o.id
-      ORDER BY p.display_name COLLATE NOCASE, p.id
+      ORDER BY lower(p.display_name), p.id
     `.compile(queries),
     );
   }
@@ -92,7 +92,7 @@ export class StatsDao {
       SELECT g.id AS game_id, g.competition_id,
         g.target, g.status, g.winner_id, g.created_at,
         c.command_id, c.kind, c.target_command_id,
-        json_extract(c.request_json, '$.playerId') AS player_id, e.occurred_at
+        c.request_json::jsonb ->> 'playerId' AS player_id, e.occurred_at
       FROM selected_games AS g
       LEFT JOIN game_commands AS c ON g.status = 'finished' AND c.game_id = g.id
         AND c.kind IN ('award_point', 'abandon', 'undo', 'redo')

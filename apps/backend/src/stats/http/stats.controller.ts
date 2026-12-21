@@ -1,12 +1,5 @@
-import {
-  Controller,
-  Get,
-  Headers,
-  Inject,
-  ParseUUIDPipe,
-  Query,
-} from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
+import { Controller, Get, Inject, ParseUUIDPipe, Query } from "@nestjs/common";
+import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
 import { StatsService } from "../stats.service.ts";
 
 @Controller("stats")
@@ -14,13 +7,13 @@ export class StatsController {
   constructor(@Inject(StatsService) private readonly stats: StatsService) {}
 
   @Get("opponents")
-  opponents(@Headers(identityHeader) identity: string | undefined) {
+  opponents(@VerifiedIdentity() identity: string | undefined) {
     return this.stats.opponents(identity);
   }
 
   @Get("head-to-head")
   headToHead(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Query("opponentId", new ParseUUIDPipe({ version: "4" }))
     opponentId: string,
     @Query("timeZone") timeZone: string | undefined,
@@ -30,7 +23,7 @@ export class StatsController {
 
   @Get("head-to-head/games")
   olderGames(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Query("opponentId", new ParseUUIDPipe({ version: "4" }))
     opponentId: string,
     @Query("before", new ParseUUIDPipe({ version: "4" })) before: string,

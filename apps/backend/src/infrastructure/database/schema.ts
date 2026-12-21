@@ -1,9 +1,9 @@
 import {
   DummyDriver,
   Kysely,
-  SqliteAdapter,
-  SqliteIntrospector,
-  SqliteQueryCompiler,
+  PostgresAdapter,
+  PostgresIntrospector,
+  PostgresQueryCompiler,
 } from "kysely";
 
 export interface PlayerRow {
@@ -12,7 +12,11 @@ export interface PlayerRow {
   display_name: string;
   created_at: string;
   avatar_key?: string | null;
+  firebase_uid?: string | null;
+  approval_status?: ApprovalStatus;
 }
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
 
 export interface FriendshipRow {
   first_player_id: string;
@@ -34,15 +38,15 @@ export interface PushSubscriptionRow {
 export const queries = new Kysely<{
   players: PlayerRow;
   active_players: PlayerRow;
-  account_deletions: { player_id: string };
+  account_deletions: { player_id: string | null };
   push_subscriptions: PushSubscriptionRow;
   player_friendships: FriendshipRow;
   avatar_cleanup: { object_key: string; eligible_at: string };
 }>({
   dialect: {
-    createAdapter: () => new SqliteAdapter(),
+    createAdapter: () => new PostgresAdapter(),
     createDriver: () => new DummyDriver(),
-    createIntrospector: (db) => new SqliteIntrospector(db),
-    createQueryCompiler: () => new SqliteQueryCompiler(),
+    createIntrospector: (db) => new PostgresIntrospector(db),
+    createQueryCompiler: () => new PostgresQueryCompiler(),
   },
 });

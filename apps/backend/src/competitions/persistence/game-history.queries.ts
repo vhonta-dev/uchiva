@@ -74,7 +74,7 @@ export const gameHistoryColumns = sql`
 function insertCommand(
   operation: GameOperation & { kind: CommandKind },
   request: RawBuilder<unknown>,
-  predicate = sql`1`,
+  predicate = sql`TRUE`,
 ) {
   return sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json)
@@ -87,7 +87,7 @@ function appendEvent(
   operation: GameOperation,
   kind: EventKind,
   payload: RawBuilder<unknown>,
-  predicate = sql`1`,
+  predicate = sql`TRUE`,
 ) {
   return sql`
     INSERT INTO game_events (game_id, sequence, event_id, command_id, occurred_at, kind, payload_json)
@@ -98,18 +98,18 @@ function appendEvent(
 }
 
 function terminalPayload(reason: "won" | "explicit" | "competition_ended") {
-  return sql`json_object(
-    'status', g.status, 'winnerId', g.winner_id, 'endedAt', g.ended_at, 'reason', ${reason},
+  return sql`json_build_object(
+    'status', g.status, 'winnerId', g.winner_id, 'endedAt', g.ended_at, 'reason', ${reason}::text,
     'firstScore', g.first_score, 'secondScore', g.second_score, 'competitionId', g.competition_id
-  )`;
+  )::text`;
 }
 
 function creationPayload() {
-  return sql`json_object(
+  return sql`json_build_object(
     'firstPlayerId', g.first_player_id, 'secondPlayerId', g.second_player_id, 'organizerId', g.creator_id,
     'target', g.target, 'firstScore', g.first_score, 'secondScore', g.second_score, 'rematchOfId', g.rematch_of_id,
     'firstServerId', g.first_server_id
-  )`;
+  )::text`;
 }
 
 export const historyWrites = {
@@ -124,15 +124,14 @@ export const historyWrites = {
   ) =>
     insertCommand(
       { ...operation, kind: "rematch" },
-      sql`json_object('rematchId', ${childId}, 'expectedHistoryVersion', ${version})`,
+      sql`json_build_object('rematchId', ${childId}::text, 'expectedHistoryVersion', ${version}::bigint)::text`,
       sql`EXISTS (SELECT 1 FROM available_competition_games WHERE id = ${childId})`,
     ),
   rematchStarted: (operation: GameOperation, childId: string) =>
     appendEvent(
       operation,
       "rematch_started",
-      sql`json_object('rematchId', ${childId})`,
-      sql`changes() = 1`,
+      sql`json_build_object('rematchId', ${childId}::text)::text`,
     ),
   award: (operation: PointOperation) =>
     insertCommand(
@@ -156,33 +155,23 @@ export const historyWrites = {
     appendEvent(
       operation,
       "point_awarded",
-      sql`json_object('playerId', ${operation.playerId})`,
-      sql`changes() = 1`,
+      sql`json_build_object('playerId', ${operation.playerId}::text)::text`,
     ),
   finished: (operation: GameOperation) =>
     appendEvent(
       operation,
       "finished",
       terminalPayload("won"),
-      sql`changes() = 1 AND g.status = 'finished'`,
+      sql`g.status = 'finished'`,
     ),
   abandon: (operation: GameOperation) =>
-    insertCommand(
-      { ...operation, kind: "abandon" },
-      sql`'{}'`,
-      sql`changes() = 1`,
-    ),
+    insertCommand({ ...operation, kind: "abandon" }, sql`'{}'`),
   abandoned: (operation: GameOperation) =>
-    appendEvent(
-      operation,
-      "abandoned",
-      terminalPayload("explicit"),
-      sql`changes() = 1`,
-    ),
+    appendEvent(operation, "abandoned", terminalPayload("explicit")),
   endCompetition: (id: string, operation: Omit<GameOperation, "gameId">) => sql`
     INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json)
-    SELECT id, ${operation.actionId}, 'end_competition', ${operation.actorId}, json_object('competitionId', ${id})
-    FROM available_competition_games WHERE competition_id = ${id} AND status = 'in_progress' AND changes() = 1`,
+    SELECT id, ${operation.actionId}, 'end_competition', ${operation.actorId}, json_build_object('competitionId', ${id}::text)::text
+    FROM available_competition_games WHERE competition_id = ${id} AND status = 'in_progress'`,
   competitionEnded: (
     id: string,
     operation: Omit<GameOperation, "gameId">,
@@ -209,22 +198,20 @@ export const historyWrites = {
         OR (g.scoring_mode = 'two-watch' AND ${operation.actorId} IN (g.first_player_id, g.second_player_id))
       )
       AND NOT ${correctionsLocked}
-      AND (NOT ${reopens ? 1 : 0} OR NOT ${activeGameConflict(sql`g.first_player_id`, sql`g.second_player_id`, sql`g.id`)})
+      AND (NOT ${reopens}::boolean OR NOT ${activeGameConflict(sql`g.first_player_id`, sql`g.second_player_id`, sql`g.id`)})
       AND (SELECT max(sequence) FROM game_events WHERE game_id = g.id) = ${operation.expectedSequence}
     ON CONFLICT (game_id, command_id) DO NOTHING`,
   corrected: (operation: CorrectionOperation) =>
     appendEvent(
       operation,
       operation.kind === "undo" ? "undone" : "redone",
-      sql`json_object('targetCommandId', ${operation.targetId})`,
-      sql`changes() = 1`,
+      sql`json_build_object('targetCommandId', ${operation.targetId}::text)::text`,
     ),
   reopened: (operation: GameOperation) =>
     appendEvent(
       operation,
       "reopened",
-      sql`json_object('firstScore', g.first_score, 'secondScore', g.second_score)`,
-      sql`changes() = 1`,
+      sql`json_build_object('firstScore', g.first_score, 'secondScore', g.second_score)::text`,
     ),
 };
 
@@ -239,7 +226,7 @@ const correctionCommands = sql`
           WHEN 'award_point' THEN 'point_awarded' WHEN 'abandon' THEN 'abandoned'
           WHEN 'undo' THEN 'undone' WHEN 'redo' THEN 'redone'
         END
-      LEFT JOIN players AS recipient ON recipient.id = json_extract(c.request_json, '$.playerId')
+      LEFT JOIN players AS recipient ON recipient.id = c.request_json::jsonb ->> 'playerId'
       LEFT JOIN game_events AS finished ON finished.game_id = c.game_id AND finished.command_id = c.command_id
         AND finished.kind = 'finished' AND c.kind = 'award_point'`;
 
@@ -266,7 +253,7 @@ export const historyQueries = {
       WHERE g.competition_id = ${competitionId}
         AND (g.creator_id = ${viewerId}
           OR (g.scoring_mode = 'two-watch' AND ${viewerId} IN (g.first_player_id, g.second_player_id)))
-        AND (${gameId} IS NULL OR g.id = ${gameId}) AND NOT ${correctionsLocked}
+        AND (${gameId}::text IS NULL OR g.id = ${gameId}) AND NOT ${correctionsLocked}
       ORDER BY g.id, e.sequence`,
   rallyCommands: (
     competitionId: string,

@@ -9,6 +9,9 @@ import {
 } from "@nestjs/common";
 import { Database } from "../infrastructure/database/database.ts";
 
+import { PublicRoute } from "../sessions/http/application-session.guard.ts";
+
+@PublicRoute()
 @Controller("db/health")
 export class DatabaseHealthController {
   constructor(@Inject(Database) private readonly database: Database) {}

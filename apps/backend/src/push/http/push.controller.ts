@@ -3,13 +3,12 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Post,
 } from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
 import { PlayersService } from "../../players/players.service.ts";
+import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
 import { PushService } from "../push.service.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
@@ -23,7 +22,7 @@ export class PushController {
   ) {}
 
   @Get("public-key")
-  async publicKey(@Headers(identityHeader) identity: string | undefined) {
+  async publicKey(@VerifiedIdentity() identity: string | undefined) {
     await this.players.require(identity);
     return this.push.publicKey();
   }
@@ -31,7 +30,7 @@ export class PushController {
   @Post("subscriptions")
   @HttpCode(204)
   async subscribe(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Body() input: NewPushSubscription,
   ) {
     const player = await this.players.require(identity);
@@ -45,7 +44,7 @@ export class PushController {
   @Delete("subscriptions")
   @HttpCode(204)
   async unsubscribe(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Body() input: PushEndpoint,
   ) {
     const player = await this.players.require(identity);

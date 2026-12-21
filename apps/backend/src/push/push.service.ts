@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { PushClient, type PushMessage } from "../infrastructure/push.client.ts";
+import { pushEndpointAllowed } from "../infrastructure/web-push.ts";
 import { PushDao, type PushTarget } from "./persistence/push.dao.ts";
 
 @Injectable()
@@ -25,6 +26,8 @@ export class PushService {
   }
 
   subscribe(playerId: string, target: PushTarget) {
+    if (!pushEndpointAllowed(target.endpoint))
+      throw apiError(400, "INVALID_INPUT", "Choose a supported push provider.");
     return this.dao.save(playerId, target);
   }
 
@@ -35,8 +38,8 @@ export class PushService {
   // Alerts are best effort. Callers do not await them, so a slow or failing
   // push service never delays or fails the saved change.
   notify(playerId: string, message: PushMessage) {
-    void this.deliver(playerId, message).catch((error: unknown) => {
-      this.logger.warn(`Push delivery failed: ${String(error)}`);
+    void this.deliver(playerId, message).catch(() => {
+      this.logger.warn("Push delivery failed.");
     });
   }
 

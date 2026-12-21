@@ -57,13 +57,14 @@ export class FriendshipsDao {
         .selectFrom("active_players")
         .select("id")
         .where("id", "=", otherId)
+        .where("approval_status", "=", "approved")
         .compile(),
     );
     return Boolean(target);
   }
 
   async send(pair: Pair, callerId: string) {
-    const [, [saved]] = await this.database.batch([
+    const [, [saved]] = await this.database.writeBatch([
       queries
         .insertInto("player_friendships")
         .values({ ...pair, requester_id: callerId, accepted_at: null })
@@ -77,7 +78,7 @@ export class FriendshipsDao {
   }
 
   async accept(pair: Pair, otherId: string) {
-    const [, [saved]] = await this.database.batch([
+    const [, [saved]] = await this.database.writeBatch([
       queries
         .updateTable("player_friendships")
         .set({ accepted_at: new Date().toISOString() })

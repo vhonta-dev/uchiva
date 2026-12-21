@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
-import { verifiedEmail } from "../identity.ts";
+import type { FirebaseIdentity } from "../infrastructure/firebase/firebase-identity.ts";
 import {
-  accountPendingDeletion,
-  PlayersService,
-} from "../players/players.service.ts";
+  type IdentityPlayer,
+  PlayerIdentityDao,
+} from "../players/persistence/player-identity.dao.ts";
+import { privatePlayer } from "../players/player.view.ts";
+import { accountPendingDeletion } from "../players/players.service.ts";
 import { SessionsDao } from "./persistence/sessions.dao.ts";
 import { nowSeconds } from "./session-clock.ts";
 import { credentialDigest, newCredential } from "./session-credential.ts";
@@ -24,66 +26,112 @@ function registrationRequired() {
 @Injectable()
 export class SessionBootstrapService {
   constructor(
-    @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(SessionsDao) private readonly sessions: SessionsDao,
+    @Inject(PlayerIdentityDao) private readonly identities: PlayerIdentityDao,
   ) {}
 
-  async bootstrap(identity: string | undefined) {
-    const email = verifiedEmail(identity);
-    const { player } = await this.players.me(email);
-    if (player) {
-      const { record, refreshToken } = this.newSession(player.id);
-      if (!(await this.sessions.create(record))) throw accountPendingDeletion();
-      return {
-        kind: "session" as const,
-        player,
-        session: record.id,
-        refreshToken,
-        expiresAt: record.expiresAt,
-      };
+  async bootstrapFirebase(identity: FirebaseIdentity) {
+    const player = await this.identities.resolve(identity);
+    if (player?.approval_status === "approved") {
+      return this.startSession(privatePlayer(player));
     }
-
     const registrationToken = newCredential();
     const now = nowSeconds();
-    const expiresAt = now + registrationLifetime;
+    const grant = {
+      ...identity,
+      expiresAt: now + registrationLifetime,
+      registrationToken,
+    };
     if (
       !(await this.sessions.createRegistrationGrant(
         credentialDigest(registrationToken),
-        email,
+        identity.email,
         now,
-        expiresAt,
+        grant.expiresAt,
+        identity.uid,
       ))
     )
       throw accountPendingDeletion();
+    return this.approvalResponse(grant, player);
+  }
+
+  async firebaseRegistration(token: string | undefined, displayName?: string) {
+    const grant = await this.firebaseGrant(token);
+    let player = await this.identities.find(grant.uid);
+    if (player?.deletion_pending) throw accountPendingDeletion();
+    if (!player) {
+      const name = displayName?.trim();
+      if (!name) throw apiError(400, "INVALID_INPUT", "Enter a display name.");
+      player = await this.identities.requestProfile(
+        grant,
+        name,
+        credentialDigest(grant.registrationToken),
+        nowSeconds(),
+      );
+      if (!player) throw registrationRequired();
+    }
+    if (player.approval_status !== "approved") {
+      return this.approvalResponse(grant, player);
+    }
+    const { record, refreshToken } = this.newSession(player.id);
+    if (
+      !(await this.sessions.completeRegistration(
+        credentialDigest(grant.registrationToken),
+        record,
+      ))
+    ) {
+      throw registrationRequired();
+    }
     return {
-      kind: "registration" as const,
-      email,
-      registrationToken,
-      expiresAt,
+      kind: "session" as const,
+      player: privatePlayer(player),
+      session: record.id,
+      refreshToken,
+      expiresAt: record.expiresAt,
     };
   }
 
-  async registrationProfile(token: string | undefined) {
-    return { player: null, email: await this.registrationEmail(token) };
+  async firebaseRegistrationProfile(token: string | undefined) {
+    const grant = await this.firebaseGrant(token);
+    const player = await this.identities.find(grant.uid);
+    if (player?.deletion_pending) throw accountPendingDeletion();
+    return this.approvalResponse(grant, player);
   }
 
-  async register(token: string | undefined, displayName: string) {
-    if (!token) throw registrationRequired();
-    const email = await this.registrationEmail(token);
-    const name = displayName.trim();
-    if (!name) throw apiError(400, "INVALID_INPUT", "Enter a display name.");
-    const digest = credentialDigest(token);
-    const player = await this.players.registerWithGrant(
-      email,
-      name,
-      digest,
+  private async firebaseGrant(token: string | undefined) {
+    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token))
+      throw registrationRequired();
+    const grant = await this.sessions.findRegistrationIdentity(
+      credentialDigest(token),
       nowSeconds(),
     );
-    if (!player) throw registrationRequired();
+    if (!grant) throw registrationRequired();
+    return { ...grant, registrationToken: token };
+  }
+
+  private approvalResponse(
+    grant: { email: string; expiresAt: number; registrationToken: string },
+    player?: IdentityPlayer,
+  ) {
+    if (!player)
+      return {
+        kind: "registration" as const,
+        email: grant.email,
+        registrationToken: grant.registrationToken,
+        expiresAt: grant.expiresAt,
+      };
+    return {
+      kind: "approval" as const,
+      approvalStatus: player.approval_status,
+      player: privatePlayer(player),
+      registrationToken: grant.registrationToken,
+      expiresAt: grant.expiresAt,
+    };
+  }
+
+  private async startSession(player: ReturnType<typeof privatePlayer>) {
     const { record, refreshToken } = this.newSession(player.id);
-    if (!(await this.sessions.completeRegistration(digest, record))) {
-      throw registrationRequired();
-    }
+    if (!(await this.sessions.create(record))) throw accountPendingDeletion();
     return {
       kind: "session" as const,
       player,
@@ -91,17 +139,6 @@ export class SessionBootstrapService {
       refreshToken,
       expiresAt: record.expiresAt,
     };
-  }
-
-  private async registrationEmail(token: string | undefined) {
-    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token))
-      throw registrationRequired();
-    const email = await this.sessions.findRegistrationEmail(
-      credentialDigest(token),
-      nowSeconds(),
-    );
-    if (!email) throw registrationRequired();
-    return email;
   }
 
   private newSession(playerId: string) {

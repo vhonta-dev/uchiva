@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { All, Controller, HttpException, Req, Res } from "@nestjs/common";
 
+import { PublicRoute } from "../sessions/http/application-session.guard.ts";
+
+@PublicRoute()
 @Controller("health")
 export class HealthController {
   @All()

@@ -1,15 +1,14 @@
 import {
   Controller,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
   Post,
 } from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
 import { PlayersService } from "../../players/players.service.ts";
+import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
 import { GameInvitationsService } from "../game-invitations.service.ts";
 
 @Controller("game-invitations")
@@ -21,7 +20,7 @@ export class GameInvitationsController {
   ) {}
 
   @Get()
-  async list(@Headers(identityHeader) identity: string | undefined) {
+  async list(@VerifiedIdentity() identity: string | undefined) {
     const actor = await this.players.require(identity);
     return this.invitations.list(actor.id);
   }
@@ -29,7 +28,7 @@ export class GameInvitationsController {
   @Post(":id/acknowledge")
   @HttpCode(200)
   async acknowledge(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
   ) {
     const actor = await this.players.require(identity);

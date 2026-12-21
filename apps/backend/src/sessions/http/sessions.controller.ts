@@ -1,42 +1,65 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Post,
+  Req,
+  Res,
 } from "@nestjs/common";
 import { apiError } from "../../api-errors.ts";
-import { identityHeader } from "../../identity.ts";
+import { FirebaseIdentityService } from "../../infrastructure/firebase/firebase-identity.ts";
 import { issueAccessToken, requireSessionSigning } from "../access-token.ts";
 import { RefreshSessionsService } from "../refresh-sessions.service.ts";
 import { SessionBootstrapService } from "../session-bootstrap.service.ts";
 import { nowSeconds } from "../session-clock.ts";
-import { bearerToken } from "./application-session.guard.ts";
+import { bearerToken, PublicRoute } from "./application-session.guard.ts";
+import {
+  browserRequest,
+  clearSessionCookies,
+  refreshCredential,
+  registrationCredential,
+  setRegistrationCookie,
+  setSessionCookies,
+} from "./session-cookies.ts";
 
-const routeHeader = "x-ping-pong-session-route";
-const requireRoute = (actual: string | undefined, expected: string) => {
-  if (actual !== expected)
-    throw apiError(404, "NOT_FOUND", "This route does not exist.");
-};
+type BootstrapResult = Awaited<
+  ReturnType<SessionBootstrapService["bootstrapFirebase"]>
+>;
 
 function sessionResponse(
-  result: Awaited<ReturnType<SessionBootstrapService["register"]>>,
+  result: BootstrapResult,
+  request: IncomingMessage,
+  response: ServerResponse,
 ) {
+  const web = browserRequest(request);
+  if (result.kind !== "session") {
+    if (!web) return result;
+    setRegistrationCookie(response, result.registrationToken, result.expiresAt);
+    const { registrationToken: _registrationToken, ...status } = result;
+    return status;
+  }
   const { player, session, refreshToken, expiresAt } = result;
-  return {
-    kind: "session",
-    player,
-    access: issueAccessToken(
-      { id: session, playerId: player.id, expiresAt },
-      nowSeconds(),
-    ),
-    refresh: `${session}.${refreshToken}`,
-    expiresAt,
-  };
+  const access = issueAccessToken(
+    { id: session, playerId: player.id, expiresAt },
+    nowSeconds(),
+  );
+  const refresh = `${session}.${refreshToken}`;
+  if (web) {
+    setSessionCookies(response, { access, refresh, expiresAt });
+    return {
+      kind: "session",
+      player,
+      accessExpiresAt: access.expiresAt,
+      expiresAt,
+    };
+  }
+  return { kind: "session", player, access, refresh, expiresAt };
 }
 
+@PublicRoute()
 @Controller("session")
 export class SessionsController {
   constructor(
@@ -44,68 +67,102 @@ export class SessionsController {
     private readonly bootstrapService: SessionBootstrapService,
     @Inject(RefreshSessionsService)
     private readonly refresh: RefreshSessionsService,
+    @Inject(FirebaseIdentityService)
+    private readonly firebase: FirebaseIdentityService,
   ) {}
 
-  @Post("bootstrap")
+  @Get("config")
+  config() {
+    return { enabled: true };
+  }
+
+  @Post(["bootstrap", "access"])
   @HttpCode(200)
   async bootstrap(
-    @Headers(routeHeader) route: string | undefined,
-    @Headers(identityHeader) identity: string | undefined,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    requireRoute(route, "bootstrap");
     requireSessionSigning();
-    const result = await this.bootstrapService.bootstrap(identity);
-    return result.kind === "session" ? sessionResponse(result) : result;
+    const identity = await this.firebase.verify(
+      bearerToken(request.headers.authorization),
+    );
+    return sessionResponse(
+      await this.bootstrapService.bootstrapFirebase(identity),
+      request,
+      response,
+    );
   }
 
   @Get("registration")
-  registration(
-    @Headers(routeHeader) route: string | undefined,
-    @Headers("authorization") authorization: string | undefined,
-  ) {
-    requireRoute(route, "registration");
-    return this.bootstrapService.registrationProfile(
-      bearerToken(authorization),
-    );
+  async registration(@Req() request: IncomingMessage) {
+    const token =
+      request.headers.authorization !== undefined
+        ? bearerToken(request.headers.authorization)
+        : registrationCredential(request);
+    const result =
+      await this.bootstrapService.firebaseRegistrationProfile(token);
+    if (!browserRequest(request)) return result;
+    const { registrationToken: _registrationToken, ...status } = result;
+    return status;
   }
 
   @Post("registration")
   @HttpCode(200)
   async register(
-    @Headers(routeHeader) route: string | undefined,
-    @Headers("authorization") authorization: string | undefined,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
     @Body("displayName") name: unknown,
   ) {
-    requireRoute(route, "registration");
-    if (typeof name !== "string")
+    if (name !== undefined && (typeof name !== "string" || name.length > 160)) {
       throw apiError(400, "INVALID_INPUT", "Enter a display name.");
+    }
     requireSessionSigning();
+    const token =
+      request.headers.authorization !== undefined
+        ? bearerToken(request.headers.authorization)
+        : registrationCredential(request);
     return sessionResponse(
-      await this.bootstrapService.register(bearerToken(authorization), name),
+      await this.bootstrapService.firebaseRegistration(token, name),
+      request,
+      response,
     );
   }
 
   @Post("refresh")
   @HttpCode(200)
-  renew(
-    @Headers(routeHeader) route: string | undefined,
-    @Headers("authorization") authorization: string | undefined,
+  async renew(
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
     @Body("operationId") operationId: unknown,
   ) {
-    requireRoute(route, "refresh");
     if (typeof operationId !== "string")
       throw apiError(400, "INVALID_INPUT", "Provide a valid renewal ID.");
-    return this.refresh.renew(bearerToken(authorization), operationId);
+    const token =
+      request.headers.authorization !== undefined
+        ? bearerToken(request.headers.authorization)
+        : refreshCredential(request);
+    const result = await this.refresh.renew(token, operationId);
+    if (browserRequest(request)) {
+      setSessionCookies(response, result);
+      return {
+        accessExpiresAt: result.access.expiresAt,
+        expiresAt: result.expiresAt,
+      };
+    }
+    return result;
   }
 
   @Post("logout")
   @HttpCode(204)
   async logout(
-    @Headers(routeHeader) route: string | undefined,
-    @Headers("authorization") authorization: string | undefined,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    requireRoute(route, "logout");
-    const token = bearerToken(authorization);
+    const token =
+      request.headers.authorization !== undefined
+        ? bearerToken(request.headers.authorization)
+        : refreshCredential(request);
     if (token) await this.refresh.signOut(token);
+    if (browserRequest(request)) clearSessionCookies(response);
   }
 }

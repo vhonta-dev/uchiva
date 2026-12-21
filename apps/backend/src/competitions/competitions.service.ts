@@ -329,7 +329,7 @@ export class CompetitionsService {
         game.status === "finished" &&
         game.winner_id !== null &&
         saved.dismissalRevision === undefined &&
-        detail.flags?.rematched === 0,
+        detail.flags?.rematched === false,
       canRematch:
         organizer &&
         (actorId === game.first_player_id ||
