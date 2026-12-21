@@ -1,0 +1,67 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Verify ownership and record a deletion request
+
+Uchiva SHALL require verified control of the target account through fresh Firebase authentication or assisted ownership verification and explicit confirmation before accepting deletion. The accepted request SHALL target the specific existing player and associated Firebase UID, when present, and be recorded durably. While pending, the account SHALL be unavailable for new activity or re-registration.
+
+#### Scenario: Confirm after sign-in or assisted verification
+
+- **WHEN** the current account owner confirms the consequences, using the browser authentication flow or after support verifies ownership
+- **THEN** Uchiva records the request and communicates that deletion is pending
+
+#### Scenario: Attempt to delete another person's account
+
+- **WHEN** a caller supplies someone else's account identifier, or a request lacks proof of ownership or confirmation
+- **THEN** no deletion job is created for that account
+
+#### Scenario: Submit the same verified request again
+
+- **WHEN** a verified request is retried or concurrent copies are received for the same account
+- **THEN** at most one deletion job performs work and the retry cannot target a newly registered account
+
+#### Scenario: An unapproved applicant requests deletion
+
+- **WHEN** an authenticated pending or rejected applicant or a Firebase user without a player profile confirms deletion
+- **THEN** Uchiva accepts a verified deletion request for that account without requiring approval or a registered-player session
+
+### Requirement: Complete erasure in the background
+
+Uchiva SHALL process deletion in bounded, restartable background batches and keep unrelated games available during cleanup. The request SHALL remain pending while required app-managed deletion, including associated Firebase identity removal, is incomplete. Retries SHALL resume unfinished work and preserve the integrity of unrelated records.
+
+#### Scenario: Remove data associated with the account
+
+- **WHEN** a deletion completes
+- **THEN** active storage contains no remaining email, profile, personal aliases if present, avatar files or references, sessions or registration grants, friendship or roster links, invitations, push subscriptions, approval records containing personal data, or identifiable match and game history associated with the account
+- **AND** the associated Firebase user and its Uchiva-specific credentials are removed
+- **AND** unrelated accounts and their matches remain usable
+
+#### Scenario: Storage fails partway through deletion
+
+- **WHEN** deletion has committed database work and the avatar store, Firebase administration, or background process fails
+- **THEN** the account remains unavailable and the next attempt finishes remaining work before marking the request complete
+
+#### Scenario: An unrelated game is live
+
+- **WHEN** another authorized player records points or starts an eligible rematch while cleanup runs
+- **THEN** the actions follow the normal scoring and confirmation flow and their game history remains intact
+
+#### Scenario: Firebase removal is retried
+
+- **WHEN** Firebase account removal succeeded but the processor lost the response or stopped before marking the job complete
+- **THEN** the next attempt confirms that the originally recorded UID is absent and completes the remaining work without deleting a different identity
+
+### Requirement: Explain backup and provider handling
+
+Uchiva SHALL describe verified retention and deletion practices for live data, backups, logs, GCS recovery retention and Firebase identity records in its privacy disclosures. A restore SHALL be reconciled with accepted deletions before affected records become accessible again.
+
+#### Scenario: Prepare the disclosure for testers
+
+- **WHEN** the privacy policy is prepared for approval
+- **THEN** the policy stays labeled Draft until the privacy contact, effective date, and actual retention and deletion terms are confirmed
+
+#### Scenario: Deletion removes the Uchiva Firebase identity
+
+- **WHEN** an account owner reads the deletion policy
+- **THEN** it explains removal of the Uchiva account and Firebase user, the separate Google or Apple provider accounts, the actual backup and object recovery retention, and the available support route
