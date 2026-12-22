@@ -2,29 +2,29 @@
 
 ## 1. Backend PostgreSQL foundation
 
-- [ ] 1.1 Add PostgreSQL driver and Kysely dialect, versioned migration runner and separate runtime/migration configuration. Verify isolated PostgreSQL connectivity, wrong-CA rejection, migration-role schema ownership, runtime denial of DDL, bounded pool and shutdown. Document the local database setup and commands.
-- [ ] 1.2 Implement the current-schema PostgreSQL baseline through D1 migration 0019, including foreign keys, checks, revision logic, views, indexes and explicit invitation ordering. Verify clean migration, repeat invocation, constraint rejection and preservation of the expected schema. Keep source D1 history for transfer.
-- [ ] 1.3 Add PostgreSQL transactions, consistent read snapshots and the invariant-sensitive write lock. Replace the D1 transport and shared query execution with native execution. Verify rollback, concurrent connections, safely converted row types, and database health/unavailable responses.
-- [ ] 1.4 Port player, roster, friendship, invitation and push subscription persistence. Verify unique normalized identity, avatar compare-and-swap, invitation ordering and relationship authorization against PostgreSQL.
-- [ ] 1.5 Port competition creation, game/rematch creation, scoring and closure, including all former `changes()` dependencies. Test concurrent game creation with a shared participant, overlapping closure and scoring, duplicate action IDs, terminal scores, revisions and one live game per player.
-- [ ] 1.6 Port event history, undo/redo, dismissal, scoring mode, two-watch rally claiming and stats reads to PostgreSQL, preserving recorded event order and response shapes. Verify existing golden scoring fixtures, consistent snapshots and concurrent stale claims/corrections using separate connections.
-- [ ] 1.7 Port session refresh, consumed-token and recovery transactions, lease/expiry and watch readiness queries. Test concurrent renewal, lost responses, duplicate grants, expiry and independent sign-out.
-- [ ] 1.8 Port bounded account deletion and pending-account isolation queries, foreign-key deletion ordering and claims/lease handling. Test overlapping game mutations, concurrent deletion claims, retry and unrelated game integrity.
+- [x] 1.1 Add PostgreSQL driver and Kysely dialect, versioned migration runner and separate runtime/migration configuration. Verify isolated PostgreSQL connectivity, wrong-CA rejection, migration-role schema ownership, runtime denial of DDL, bounded pool and shutdown. Document the local database setup and commands.
+- [x] 1.2 Implement the current-schema PostgreSQL baseline through D1 migration 0019, including foreign keys, checks, revision logic, views, indexes and explicit invitation ordering. Verify clean migration, repeat invocation, constraint rejection and preservation of the expected schema. Keep source D1 history for transfer.
+- [x] 1.3 Add PostgreSQL transactions, consistent read snapshots and the invariant-sensitive write lock. Replace the D1 transport and shared query execution with native execution. Verify rollback, concurrent connections, safely converted row types, and database health/unavailable responses.
+- [x] 1.4 Port player, roster, friendship, invitation and push subscription persistence. Verify unique normalized identity, avatar compare-and-swap, invitation ordering and relationship authorization against PostgreSQL.
+- [x] 1.5 Port competition creation, game/rematch creation, scoring and closure, including all former `changes()` dependencies. Test concurrent game creation with a shared participant, overlapping closure and scoring, duplicate action IDs, terminal scores, revisions and one live game per player.
+- [x] 1.6 Port event history, undo/redo, dismissal, scoring mode, two-watch rally claiming and stats reads to PostgreSQL, preserving recorded event order and response shapes. Verify existing golden scoring fixtures, consistent snapshots and concurrent stale claims/corrections using separate connections.
+- [x] 1.7 Port session refresh, consumed-token and recovery transactions, lease/expiry and watch readiness queries. Test concurrent renewal, lost responses, duplicate grants, expiry and independent sign-out.
+- [x] 1.8 Port bounded account deletion and pending-account isolation queries, foreign-key deletion ordering and claims/lease handling. Test overlapping game mutations, concurrent deletion claims, retry and unrelated game integrity.
 
 ## 2. Backend Firebase identity, approval and HTTP boundary
 
-- [ ] 2.1 Configure per-project Firebase token verification and administrative credentials with separate GCS and Firebase identity clients. Verify synthetic correct-project tokens, malformed/expired/revoked/disabled credentials, unverified identities, wrong issuer/audience and cross-project denial.
-- [ ] 2.2 Add the UID link and approval-state migrations. Implement first verified-email linking for existing players and UID-first lookup, conflicting UID denial and owner-assisted recovery for nonmatching Apple relay addresses. Test atomic competing links, repeat sign-in, provider linking, email privacy and migrated player IDs.
-- [ ] 2.3 Implement self-service profile requests, limited registration/status grants and approval-aware session issuance, renewal and authorization. Test pending/rejected/suspended accounts, concurrent repeat registration, re-approval, deletion-pending denial and existing approved profiles.
-- [ ] 2.4 Implement owner UID enrollment/configuration and authorized administration endpoints with private request details and attributable decisions. Verify direct non-owner calls, spoofed owner values, approve/reject/suspend/re-approve and revocation of sessions/grants/watch readiness without deleting historical games.
-- [ ] 2.5 Move cookie handling, Firebase bootstrap, web origin/CSRF checks and security headers into NestJS. Make route-level authorization explicit and remove caller-trusted former Worker headers and internal job route. Test safe public endpoints, forged identity/route headers, invalid or legacy session credentials, unauthorized cookie mutations, protected API categories and secure cookie issuance/refresh/logout.
+- [x] 2.1 Configure per-project Firebase token verification and administrative credentials with separate GCS and Firebase identity clients. Verify synthetic correct-project tokens, malformed/expired/revoked/disabled credentials, unverified identities, wrong issuer/audience and cross-project denial.
+- [x] 2.2 Add the UID link and approval-state migrations. Implement first verified-email linking for existing players and UID-first lookup, conflicting UID denial and owner-assisted recovery for nonmatching Apple relay addresses. Test atomic competing links, repeat sign-in, provider linking, email privacy and migrated player IDs.
+- [x] 2.3 Implement self-service profile requests, limited registration/status grants and approval-aware session issuance, renewal and authorization. Test pending/rejected/suspended accounts, concurrent repeat registration, re-approval, deletion-pending denial and existing approved profiles.
+- [x] 2.4 Implement owner UID enrollment/configuration and authorized administration endpoints with private request details and attributable decisions. Verify direct non-owner calls, spoofed owner values, approve/reject/suspend/re-approve and revocation of sessions/grants/watch readiness without deleting historical games.
+- [x] 2.5 Move cookie handling, Firebase bootstrap, web origin/CSRF checks and security headers into NestJS. Make route-level authorization explicit and remove caller-trusted former Worker headers and internal job route. Test safe public endpoints, forged identity/route headers, invalid or legacy session credentials, unauthorized cookie mutations, protected API categories and secure cookie issuance/refresh/logout.
 
 ## 3. Backend storage, events, notifications and deletion
 
 - [ ] 3.1 Replace the R2 transport with private GCS client operations and per-player serialized upload/purge, retain normalization, version keys and cleanup queues. Test authorized downloads, concurrent upload/replace/removal/deletion, partial failures and late upload denial, including scoped live credentials in the candidate environment.
-- [ ] 3.2 Implement committed PostgreSQL revision notifications and authenticated Nest SSE streams using one dedicated listener. Test post-commit hints for points/closure/rematch/deletion, no hints from rollback, bounded subscribers and lease, denied subscriptions and reconnection/polling after disconnect.
-- [ ] 3.3 Integrate Web Push signing/encryption with the approved restricted HTTPS egress path, configured VAPID keys and subscription cleanup. Test approved and denied URL/redirects, timeout and expiration, one alert per action, and best-effort delivery independent of scoring transactions. Document push config and replacement-key re-enrollment.
-- [ ] 3.4 Run the deletion processor inside NestJS using non-overlapping bounded leases, resumable database work and graceful shutdown. Extend the job to include the verified Firebase UID, revoke application sessions and deny re-registration; support profile-less/pending applicants and verified owner-assisted deletion. Test restarts, concurrent claims and profile/identity ownership.
+- [x] 3.2 Implement committed PostgreSQL revision notifications and authenticated Nest SSE streams using one dedicated listener. Test post-commit hints for points/closure/rematch/deletion, no hints from rollback, bounded subscribers and lease, denied subscriptions and reconnection/polling after disconnect.
+- [x] 3.3 Integrate Web Push signing/encryption with the approved restricted HTTPS egress path, configured VAPID keys and subscription cleanup. Test approved and denied URL/redirects, timeout and expiration, one alert per action, and best-effort delivery independent of scoring transactions. Document push config and replacement-key re-enrollment.
+- [x] 3.4 Run the deletion processor inside NestJS using non-overlapping bounded leases, resumable database work and graceful shutdown. Extend the job to include the verified Firebase UID, revoke application sessions and deny re-registration; support profile-less/pending applicants and verified owner-assisted deletion. Test restarts, concurrent claims and profile/identity ownership.
 - [ ] 3.5 Implement recoverable GCS and Firebase erasure and private deletion receipts with retention bounded to recovery needs. Verify storage/provider partial failure, lost successful deletion response, idempotent retry for the recorded UID, approval data cleanup, unrelated game availability and a restored database containing a previously accepted deletion. Document receipt and recovery handling.
 
 ## 4. Web application
@@ -49,8 +49,8 @@
 
 ## 7. Data transfer rehearsal
 
-- [ ] 7.1 Implement operator export/import tooling and document commands from the repository root, including access-restricted D1 export, explicit invitation row-order export, object inventory, intentional credential exclusions, protected temporary file handling and repeated import into an empty destination. Verify using an isolated D1 fixture through the current source migration.
-- [ ] 7.2 Transform and import the source snapshot into the PostgreSQL baseline and new migrations using the migration role. Preserve durable identifiers, scores, revisions, command/event order, relationships, push subscriptions for compatible keys, pending jobs and cleanup state. Verify canonical counts/digests, orphan/constraint checks, correct sequence reseeding, reset leases, approved existing profiles and no legacy credential acceptance.
+- [x] 7.1 Implement operator export/import tooling and document commands from the repository root, including access-restricted D1 export, explicit invitation row-order export, object inventory, intentional credential exclusions, protected temporary file handling and repeated import into an empty destination. Verify using an isolated D1 fixture through the current source migration.
+- [x] 7.2 Transform and import the source snapshot into the PostgreSQL baseline and new migrations using the migration role. Preserve durable identifiers, scores, revisions, command/event order, relationships, push subscriptions for compatible keys, pending jobs and cleanup state. Verify canonical counts/digests, orphan/constraint checks, correct sequence reseeding, reset leases, approved existing profiles and no legacy credential acceptance.
 - [ ] 7.3 Copy private R2 objects to GCS by original key with size/checksum and content-type verification, including pending cleanup/deletion references. Verify imported avatar reads, interrupted-copy recovery and no public access. Document original VAPID key transfer or required re-subscription.
 - [ ] 7.4 Rehearse end-to-end migration using synthetic or protected source data, including an existing player with game history, active game and invitation order, previous action replay, pending deletion and representative statistics. Verify restartable import and compare database/asset manifest without exposing personal data. Document the maintenance, rollback and recovery procedure.
 
@@ -71,3 +71,15 @@
 ## Workflow follow-up
 
 - Record verified application release, data migration and related infra and shared change references before archiving.
+
+## Implementation review checkpoint
+
+The PostgreSQL API, Firebase session boundary, GCS avatar operations, committed
+revision streams, Web Push sender, deletion processor and transfer tools are
+implemented for review. The live scoped GCS credential and receipt lifecycle
+checks require the shared Uchiva onboarding. The asset copy has a synthetic
+resume/checksum test and still needs the actual private storage allocation and
+end-to-end asset rehearsal. Web and native Firebase client migration, release
+publication, browser and paired-device verification, and coordinated cutover
+remain open. Browser sessions and showcase screenshot verification will follow
+the author's review.

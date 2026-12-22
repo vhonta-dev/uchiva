@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "migrate": "node dist/infrastructure/database/migrate.js",
     "dev": "nest start --watch --path tsconfig.json --entryFile index",
     "start": "node --enable-source-maps dist/index.js",
     "check": "tsc -p tsconfig.json --noEmit"
@@ -15,12 +16,17 @@
     "arquero": "8.0.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
+    "google-auth-library": "11.4.1",
+    "jose": "6.3.0",
     "kysely": "0.29.9",
+    "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "undici": "7.30.2"
   },
   "devDependencies": {
-    "@nestjs/cli": "12.0.15"
+    "@nestjs/cli": "12.0.15",
+    "@types/pg": "8.23.1"
   }
 }

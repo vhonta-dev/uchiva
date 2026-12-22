@@ -18,7 +18,7 @@ export class PushDao {
   // An endpoint belongs to one browser profile, so the latest signed-in
   // player who registers it owns it.
   async save(playerId: string, target: PushTarget) {
-    await this.database.query(
+    await this.database.mutate(
       queries
         .insertInto("push_subscriptions")
         .values({
@@ -40,7 +40,7 @@ export class PushDao {
   }
 
   async remove(playerId: string, endpoint: string) {
-    await this.database.query(
+    await this.database.mutate(
       queries
         .deleteFrom("push_subscriptions")
         .where("player_id", "=", playerId)
@@ -59,15 +59,19 @@ export class PushDao {
           exists(
             selectFrom("active_players")
               .select("id")
-              .where("id", "=", playerId),
+              .where("id", "=", playerId)
+              .where("approval_status", "=", "approved"),
           ),
         )
+        .orderBy("last_success_at", (order) => order.desc().nullsLast())
+        .orderBy("created_at", "desc")
+        .limit(20)
         .compile(),
     );
   }
 
   async recordDelivery(delivered: string[], expired: string[]) {
-    await this.database.batch([
+    await this.database.writeBatch([
       queries
         .updateTable("push_subscriptions")
         .set({ last_success_at: new Date().toISOString() })

@@ -19,22 +19,6 @@ const playerQueries = {
           .as("deletion_pending"),
       )
       .where("email", "=", email),
-  registerPlayer: ({
-    id,
-    email,
-    displayName,
-    createdAt,
-  }: {
-    id: string;
-    email: string;
-    displayName: string;
-    createdAt: string;
-  }) =>
-    queries
-      .insertInto("players")
-      .values({ id, email, display_name: displayName, created_at: createdAt })
-      .onConflict((conflict) => conflict.column("email").doNothing())
-      .returningAll(),
   updateProfile: (id: string, displayName: string) =>
     queries
       .updateTable("players")
@@ -51,7 +35,7 @@ const playerQueries = {
       .updateTable("players")
       .set({ avatar_key: next })
       .where("id", "=", id)
-      .where("avatar_key", "is", previous)
+      .where("avatar_key", "is not distinct from", previous)
       .returningAll(),
   queueAvatar: (id: string, key: string, eligibleAt: string) =>
     sql<{ object_key: string }>`
@@ -80,6 +64,7 @@ const playerQueries = {
     queries
       .selectFrom("active_players")
       .select(["id", "display_name", "avatar_key"])
+      .where("approval_status", "=", "approved")
       .orderBy("display_name")
       .orderBy("id"),
 };
@@ -95,31 +80,8 @@ export class PlayersDao {
     return row;
   }
 
-  async register(input: Parameters<typeof playerQueries.registerPlayer>[0]) {
-    const [row] = await this.database.query(
-      playerQueries.registerPlayer(input).compile(),
-    );
-    return row;
-  }
-
-  async registerWithGrant(
-    input: Parameters<typeof playerQueries.registerPlayer>[0],
-    digest: string,
-    now: number,
-  ) {
-    await this.database.query(
-      sql`
-      INSERT INTO players (id, email, display_name, created_at)
-      SELECT ${input.id}, email, ${input.displayName}, ${input.createdAt}
-      FROM application_registration_grants
-      WHERE digest = ${digest} AND email = ${input.email} AND expires_at > ${now}
-      ON CONFLICT (email) DO NOTHING
-    `.compile(queries),
-    );
-  }
-
   async updateProfile(id: string, displayName: string) {
-    const [row] = await this.database.query(
+    const [row] = await this.database.mutate(
       playerQueries.updateProfile(id, displayName).compile(),
     );
     return row;
@@ -133,21 +95,21 @@ export class PlayersDao {
   }
 
   async swapAvatar(id: string, previous: string | null, next: string | null) {
-    const [row] = await this.database.query(
+    const [row] = await this.database.mutate(
       playerQueries.swapAvatar(id, previous, next).compile(),
     );
     return row;
   }
 
   async queueAvatar(id: string, key: string, eligibleAt: string) {
-    const [queued] = await this.database.query(
+    const [queued] = await this.database.mutate(
       playerQueries.queueAvatar(id, key, eligibleAt).compile(queries),
     );
     return queued;
   }
 
   removeAvatarFromQueue(key: string) {
-    return this.database.query(
+    return this.database.mutate(
       playerQueries.removeAvatarFromQueue(key).compile(),
     );
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { fetchPrivateSite } from "./private-site.js";
+import { subscribeCompetition } from "./competition-events.test-support.js";
 
 export async function assertGameHistory(database, snapshot) {
   const { results } = await database
@@ -135,47 +135,24 @@ export async function checkGameHistoryApi({
     issueSession(organizer.email),
   ]);
   assert.notEqual(phone, web);
-  const origin = "https://history-staging.example.test";
-  const announced = [];
-  const env = {
-    APPLICATION_SESSION_ORIGIN: origin,
-    PING_PONG: {
-      getByName: () => ({
-        fetch: (request) =>
-          fetchHttp(
-            new Request(appUrl + new URL(request.url).pathname, request),
-          ),
-      }),
-    },
-    COMPETITION_EVENTS: {
-      getByName: (id) => ({
-        publish: (revision) => announced.push({ id, revision }),
-      }),
-    },
-  };
+  const origin = "https://uchiva.vhonta.dev";
   async function send(
     path,
     { session = phone, data, status = 200, code } = {},
   ) {
     const headers =
       session === web
-        ? { Cookie: `__Host-ping-pong-access=${session}`, Origin: origin }
+        ? { Cookie: `__Host-uchiva-access=${session}`, Origin: origin }
         : { Authorization: `Bearer ${session}` };
-    const background = [];
-    const response = await fetchPrivateSite(
-      new Request(`${origin}/api/competitions${path}`, {
-        headers:
-          data === undefined
-            ? headers
-            : { ...headers, "Content-Type": "application/json" },
-        ...(data === undefined
-          ? {}
-          : { method: "POST", body: JSON.stringify(data) }),
-      }),
-      env,
-      { waitUntil: (task) => background.push(task) },
-    );
-    await Promise.all(background);
+    const response = await fetchHttp(`${appUrl}/api/competitions${path}`, {
+      headers:
+        data === undefined
+          ? headers
+          : { ...headers, "Content-Type": "application/json" },
+      ...(data === undefined
+        ? {}
+        : { method: "POST", body: JSON.stringify(data) }),
+    });
     const body = await response.json();
     assert.ok(
       [status].flat().includes(response.status),
@@ -227,20 +204,41 @@ export async function checkGameHistoryApi({
   });
   const counts = (saved) => saved.players.map(({ score }) => score);
 
+  const eventUrl = `${appUrl}/api/competitions${path}/events`;
+  assert.equal((await fetchHttp(eventUrl)).status, 401);
+  assert.equal(
+    (
+      await fetchHttp(eventUrl, {
+        headers: {
+          Authorization: `Bearer ${phone}`,
+          Origin: "https://unrelated.example",
+        },
+      })
+    ).status,
+    403,
+  );
+  const stream = await subscribeCompetition(fetchHttp, eventUrl, phone);
+  assert.deepEqual(await stream.read(), { event: "ready", data: {} });
   const first = await current();
   assert.equal(game.historyVersion, 1);
   assert.deepEqual(first.history, { version: 1, undo: null, redo: null });
   await assertGameHistory(database, await snapshot());
-  await database
-    .prepare(`
+  await database.migration(`
+    CREATE FUNCTION reject_test_point_event() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'test rollback'; END;
+    $$;
     CREATE TRIGGER reject_test_point_event BEFORE INSERT ON game_events
-    WHEN NEW.kind = 'point_awarded'
-    BEGIN SELECT RAISE(ABORT, 'test rollback'); END
-  `)
-    .run();
+    FOR EACH ROW WHEN (NEW.kind = 'point_awarded')
+    EXECUTE FUNCTION reject_test_point_event();
+  `);
   try {
     await score(owner.id, gamePath, { status: 503 });
     assert.deepEqual(await current(), first);
+    assert.equal(
+      await stream.read(150),
+      undefined,
+      "Rolled-back point cannot send a hint",
+    );
     assert.equal(
       await database
         .prepare(
@@ -251,10 +249,16 @@ export async function checkGameHistoryApi({
       1,
     );
   } finally {
-    await database.prepare("DROP TRIGGER reject_test_point_event").run();
+    await database.migration(`
+      DROP TRIGGER reject_test_point_event ON game_events;
+      DROP FUNCTION reject_test_point_event();
+    `);
   }
 
-  for (let point = 0; point < 10; point++) await score(owner.id);
+  await score(owner.id);
+  await stream.revision((await snapshot()).revision);
+  await stream.close();
+  for (let point = 1; point < 10; point++) await score(owner.id);
   for (let point = 0; point < 9; point++) await score(opponent.id);
   const originalWin = randomUUID();
   const winningWrite = await score(owner.id, gamePath, {
@@ -295,7 +299,8 @@ export async function checkGameHistoryApi({
   );
 
   const beforeUndo = await snapshot();
-  const notificationsBeforeUndo = announced.length;
+  const undoStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
+  assert.deepEqual(await undoStream.read(), { event: "ready", data: {} });
   const [reopened, retry] = await Promise.all([
     correct("undo", undoWinningPoint),
     correct("undo", undoWinningPoint, { session: phone }),
@@ -307,12 +312,13 @@ export async function checkGameHistoryApi({
   assert.equal(reopened.createdAt, finished.createdAt);
   assert.equal(reopened.endedAt, null);
   assert.equal(reopened.history.version, finished.history.version + 2);
-  assert.deepEqual(announced.slice(notificationsBeforeUndo), [
-    {
-      id: competition.id,
-      revision: beforeUndo.revision + 1,
-    },
-  ]);
+  await undoStream.revision(beforeUndo.revision + 1);
+  assert.equal(
+    await undoStream.read(150),
+    undefined,
+    "Retry cannot emit a duplicate revision",
+  );
+  await undoStream.close();
   assert.deepEqual((await snapshot(phone)).games[0], reopened);
   await correct("redo", undoWinningPoint, {
     status: 409,
@@ -357,6 +363,8 @@ export async function checkGameHistoryApi({
   await score(owner.id);
   await score(owner.id);
   const source = await current();
+  const rematchStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
+  assert.deepEqual(await rematchStream.read(), { event: "ready", data: {} });
   const [rematch, edit] = await Promise.all([
     send(`${gamePath}/rematch`, { session: web, data: {}, status: [201, 409] }),
     correct("undo", makeCorrection(source, "undo"), { status: [200, 409] }),
@@ -375,6 +383,8 @@ export async function checkGameHistoryApi({
     assert.equal(edit.code, "GAME_HISTORY_LOCKED");
     child = rematch;
   }
+  await rematchStream.revision((await snapshot()).revision);
+  await rematchStream.close();
   assert.equal(child.rematchOfId, game.id);
   assert.deepEqual(counts(child), [0, 0]);
   const locked = await current();
@@ -425,6 +435,8 @@ export async function checkGameHistoryApi({
   assert.equal(redo.endedAt, abandoned.endedAt);
   assert.equal(redo.status, "abandoned");
 
+  const closeStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
+  assert.deepEqual(await closeStream.read(), { event: "ready", data: {} });
   const [close, correction] = await Promise.all([
     send(`${path}/end`, { session: competitionOrganizer, data: {} }),
     correct(
@@ -434,6 +446,8 @@ export async function checkGameHistoryApi({
       childPath,
     ),
   ]);
+  await closeStream.revision((await snapshot()).revision);
+  await closeStream.close();
   const afterClose = await currentChild();
   assert.equal(close.status, "ended");
   assert.equal(afterClose.status, "abandoned");

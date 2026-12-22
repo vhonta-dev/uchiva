@@ -46,12 +46,113 @@ Open `http://localhost:5173` for the dashboard. Vite proxies `/api` to NestJS on
 
 To serve the built dashboard and API on the same origin, run `npm run build` followed by `npm start` and open `http://localhost:3000`.
 
-### Local D1 integration tests
+### Local integration tests
 
-Run `npm test` (also part of `npm run check`). The suite sends
-backend-compiled SQL through the private query handler against isolated local
-D1. No remote credentials are needed. The plain NestJS dev server has no
-Cloudflare container intercept, so its `/api/db/health` reports unavailable.
+Run `npm test` (also part of `npm run check`) with Docker and OpenSSL available.
+The candidate API runs against isolated PostgreSQL databases with verified TLS
+and separate migration and application roles. The historical D1 and Worker
+fixtures remain to exercise the source schema and export compatibility. No
+remote credentials are needed for these tests.
+
+### PostgreSQL migration development
+
+The Google Cloud migration uses PostgreSQL 17, Kysely and certificate-verified
+connections. With Docker running and OpenSSL available, run the isolated
+foundation test from the repository root:
+
+```sh
+npm run build -w @uchiva/backend
+node --test deploy/postgres-foundation.test.js
+```
+
+The integration fixture creates a disposable PostgreSQL container with a unique
+TLS CA, runtime and migration roles, applies the versioned schema and removes
+the instance afterward. It verifies the same schema ownership and connection
+limits used by the shared platform.
+
+For an enrolled PostgreSQL environment, supply the platform's `PGHOST`,
+`PGPORT` (defaults to 5432), `PGDATABASE`, `PGUSER`, `PGPASSWORD`,
+`PGSSLMODE=verify-ca` (or `verify-full`) and `PGSSLROOTCERT` pointing to the
+instance CA. Obtain the role credentials from the appropriate protected
+configuration. With the migration-role connection, apply pending migrations:
+
+```sh
+npm run build -w @uchiva/backend
+npm run migrate -w @uchiva/backend
+```
+
+The migration runner requires ownership of the application schema and uses
+Kysely's locked migration ledger. Ordinary runtime connections use their own
+role with a four-connection pool, leaving one connection for live notifications.
+Run these commands only against the intended database.
+
+For Firebase ID-token verification, the identity project defaults to
+`vhonta-uchiva-auth` (`FIREBASE_PROJECT_ID` overrides it for an enrolled
+test environment). Supply `FIREBASE_ADMIN_CREDENTIALS` as the path to the
+dedicated identity-project external account configuration, mounting its
+projected service-account token at `/var/run/workload/token`. The app uses that
+configuration for Identity Toolkit administration, independently of
+`GOOGLE_APPLICATION_CREDENTIALS` for asset storage. See the shared
+[application identity runbook](https://github.com/vhonta-dev/infra/blob/main/docs/application-identity-runbook.md).
+Synthetic signed-token and administrative-boundary tests run with
+`node --test deploy/firebase-identity.test.js` after the backend build.
+
+Set `UCHIVA_OWNER_FIREBASE_UID` to the owner's independently verified Firebase
+UID. The owner needs an approved Uchiva account. The administration API
+allows the owner to approve new profile requests and suspend access while
+retaining game history. For a migrated player whose Apple relay address
+differs from the original account, first verify ownership through the support
+channel and confirm the new Firebase UID in the dedicated Firebase project.
+Only the owner can link an otherwise unlinked existing profile; an established
+UID or a UID already associated with another profile is rejected.
+
+See [GCP migration runbook](GCP-MIGRATION.md) for the protected D1 snapshot,
+PostgreSQL import, R2 asset inventory and verified GCS copy, and coordinated
+cutover rehearsal.
+
+### Private assets, Web Push and deletion recovery
+
+The candidate runtime uses the enrolled `ASSET_BUCKET` with the projected-token
+external account configuration at `GOOGLE_APPLICATION_CREDENTIALS`. Avatars use
+immutable `<player-id>/<version-id>.webp` keys. The backend performs all reads
+and mutations with scoped credentials. Live competition updates use a dedicated
+PostgreSQL listener and authenticated SSE at `/api/competitions/:id/events`.
+
+For Web Push, supply `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
+and `WEB_PUSH_PROXY_URL` pointing to the enrolled HTTP CONNECT proxy service.
+Keep the original VAPID key pair if it can be transferred through protected
+configuration. With a replacement key, exclude the incompatible source push
+subscriptions from import and ask browsers to disable and re-enable alerts.
+The sender accepts approved HTTPS push-service endpoints, uses the restricted
+proxy with end-to-end TLS, follows no redirects and removes expired subscriptions
+on 404 or 410. Push delivery is best effort after scoring commits.
+
+NestJS processes account deletion jobs on a bounded interval. A confirmed
+request fences the application profile and Firebase UID, revokes sessions and
+records an immutable private `deletion-receipts/<job-id>.json` object before
+returning success. The background processor retries receipt creation, database
+cleanup, avatar erasure and deletion of the exact Firebase user. A missing
+original Firebase UID is an idempotent success. The short-lived database
+UID tombstone expires after two hours to cover in-flight verified proofs.
+
+The shared onboarding must configure and verify a receipt-prefix lifecycle
+covering the actual backup recovery period. The authorized recovery operator
+retrieves the retained receipts into a protected directory (`0700`, files
+`0600`) before opening application writes on a restored database. Apply the
+current schema, then run with the migration-role connection from the root:
+
+```sh
+npm run build -w @uchiva/backend
+node apps/backend/dist/account-deletion/reconcile-receipts.js /path/to/protected/receipts
+```
+
+The reconciler checks the exact player ID and Firebase UID, fences matching
+restored accounts, revokes restored credentials and requeues deletion jobs.
+Keep the restored database isolated until all requeued jobs complete and the
+operator verifies affected profiles, Firebase identities, assets and unrelated
+games. Investigate any identity or job conflict before making the restore
+available. Receipt retention and operator access require the shared onboarding's
+verified lifecycle and IAM configuration before production rollout.
 
 ## Private Cloudflare deployment
 

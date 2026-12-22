@@ -2,13 +2,12 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   Inject,
   Param,
   Post,
   StreamableFile,
 } from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
+import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
 import { AvatarsService } from "../avatars.service.ts";
 
 @Controller()
@@ -19,20 +18,20 @@ export class AvatarsController {
 
   @Post("me/avatar")
   uploadAvatar(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Body() body: unknown,
   ) {
     return this.avatars.uploadAvatar(identity, body);
   }
 
   @Post("me/avatar/remove")
-  removeAvatar(@Headers(identityHeader) identity: string | undefined) {
+  removeAvatar(@VerifiedIdentity() identity: string | undefined) {
     return this.avatars.removeAvatar(identity);
   }
 
   @Get("players/:id/avatar/:version")
   async readAvatar(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("version") version: string,
   ) {

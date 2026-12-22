@@ -1,0 +1,466 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { NestFactory } from "@nestjs/core";
+import { apiError, apiValidation } from "../apps/backend/dist/api-errors.js";
+import { AppModule } from "../apps/backend/dist/app.module.js";
+import { Database } from "../apps/backend/dist/infrastructure/database/database.js";
+import { FirebaseIdentityService } from "../apps/backend/dist/infrastructure/firebase/firebase-identity.js";
+import { PlayerIdentityDao } from "../apps/backend/dist/players/persistence/player-identity.dao.js";
+import { PlayerApprovalService } from "../apps/backend/dist/players/player-approval.service.js";
+import { PlayersService } from "../apps/backend/dist/players/players.service.js";
+import { issueAccessToken } from "../apps/backend/dist/sessions/access-token.js";
+import { ApplicationSessionsService } from "../apps/backend/dist/sessions/application-sessions.service.js";
+import { SessionsDao } from "../apps/backend/dist/sessions/persistence/sessions.dao.js";
+import { SessionBootstrapService } from "../apps/backend/dist/sessions/session-bootstrap.service.js";
+import { postgresTestDatabase } from "./postgres.test-support.js";
+
+test("Firebase identity linking preserves approved legacy players and prevents competing links", async (t) => {
+  const fixture = await postgresTestDatabase(t);
+  const database = new Database();
+  fixture.onCleanup(() => database.onApplicationShutdown());
+  const dao = new PlayerIdentityDao(database);
+  const legacy = randomUUID();
+  const pending = randomUUID();
+  const createdAt = new Date().toISOString();
+  for (const [id, email] of [
+    [legacy, "legacy@example.test"],
+    [pending, "deleted@example.test"],
+  ]) {
+    await fixture
+      .prepare(
+        "INSERT INTO players(id,email,display_name,created_at) VALUES(?,?,?,?)",
+      )
+      .bind(id, email, "Existing Player", createdAt)
+      .run();
+  }
+  await fixture
+    .prepare(
+      "INSERT INTO account_deletions(player_id,handoffs,available_at) VALUES(?,'[]',0)",
+    )
+    .bind(pending)
+    .run();
+  const identity = (uid, email) => ({ uid, email, authenticatedAt: 1 });
+  assert.equal(
+    await dao.resolve(identity("apple-relay", "relay@example.test")),
+    undefined,
+  );
+  const attempts = await Promise.allSettled([
+    dao.resolve(identity("google-legacy", "legacy@example.test")),
+    dao.resolve(identity("competing", "legacy@example.test")),
+  ]);
+  const success = attempts.find(({ status }) => status === "fulfilled");
+  assert.equal(
+    attempts.filter(({ status }) => status === "fulfilled").length,
+    1,
+  );
+  assert.equal(success.value.id, legacy);
+  assert.equal(success.value.approval_status, "approved");
+  assert.equal(
+    attempts.find(({ status }) => status === "rejected").reason.status,
+    409,
+  );
+  const linkedUid = success.value.firebase_uid;
+  assert.equal(
+    (await dao.resolve(identity(linkedUid, "new-provider@example.test"))).id,
+    legacy,
+  );
+  assert.equal((await dao.find(linkedUid)).email, "legacy@example.test");
+  await assert.rejects(
+    dao.resolve(identity("new-uid", "legacy@example.test")),
+    (error) => error.status === 409,
+  );
+  await assert.rejects(
+    dao.resolve(identity("pending-deletion", "deleted@example.test")),
+    (error) => error.status === 403,
+  );
+  assert.equal(
+    await fixture
+      .prepare("SELECT firebase_uid FROM players WHERE id=?")
+      .bind(pending)
+      .first("firebase_uid"),
+    null,
+  );
+});
+
+test("pending registration, owner approval and revocation keep one player identity", async (t) => {
+  const fixture = await postgresTestDatabase(t);
+  const ownerId = randomUUID();
+  const recoveredId = randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  const identity = (uid, email) => ({ uid, email, authenticatedAt: now });
+  const owner = identity("owner-uid", "owner@example.test");
+  const applicant = identity("applicant-uid", "applicant@example.test");
+  const relay = identity("apple-relay", "relay@example.test");
+  for (const [id, email] of [
+    [ownerId, owner.email],
+    [recoveredId, "legacy@example.test"],
+  ]) {
+    await fixture
+      .prepare(
+        "INSERT INTO players(id,email,display_name,created_at) VALUES(?,?,?,?)",
+      )
+      .bind(id, email, "Migrated Player", new Date().toISOString())
+      .run();
+  }
+  const env = {
+    UCHIVA_OWNER_FIREBASE_UID: owner.uid,
+    APPLICATION_SESSION_KEY_ID: "approval-test",
+    APPLICATION_SESSION_KEYS: JSON.stringify({
+      "approval-test": randomBytes(32).toString("base64url"),
+    }),
+    APPLICATION_SESSION_RECOVERY_KEY: randomBytes(32).toString("base64url"),
+  };
+  const previous = Object.fromEntries(
+    Object.keys(env).map((name) => [name, process.env[name]]),
+  );
+  Object.assign(process.env, env);
+  fixture.onCleanup(() => {
+    for (const name of Object.keys(env)) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  });
+  const app = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  fixture.onCleanup(() => app.close());
+  const bootstrap = app.get(SessionBootstrapService);
+  const auth = app.get(ApplicationSessionsService);
+  const sessions = app.get(SessionsDao);
+  const approvals = app.get(PlayerApprovalService);
+  const players = app.get(PlayersService);
+  const bearer = ({ session, player, expiresAt }) =>
+    issueAccessToken(
+      { id: session, playerId: player.id, expiresAt },
+      Math.floor(Date.now() / 1000),
+    ).token;
+  const ownerSession = await bootstrap.bootstrapFirebase(owner);
+  assert.equal(ownerSession.player.id, ownerId);
+  const principal = await auth.authorize(bearer(ownerSession));
+  const request = await bootstrap.bootstrapFirebase(applicant);
+  assert.equal(request.kind, "registration");
+  const pending = await bootstrap.firebaseRegistration(
+    request.registrationToken,
+    "Applicant",
+  );
+  assert.equal(pending.approvalStatus, "pending");
+  const playerId = pending.player.id;
+  const otherClient = await bootstrap.bootstrapFirebase(applicant);
+  assert.equal(otherClient.kind, "approval");
+  assert.equal(otherClient.player.id, playerId);
+  assert.equal(
+    (
+      await bootstrap.firebaseRegistration(
+        otherClient.registrationToken,
+        "Duplicate",
+      )
+    ).player.id,
+    playerId,
+  );
+  await assert.rejects(
+    players.require(applicant.email),
+    (error) => error.status === 403,
+  );
+  assert.ok(
+    (await players.list(owner.email)).players.every(
+      ({ id }) => id !== playerId,
+    ),
+  );
+  await assert.rejects(
+    approvals.list(undefined),
+    (error) => error.status === 403,
+  );
+  assert.equal(
+    (await approvals.list(principal)).players[0].email,
+    applicant.email,
+  );
+  await approvals.decide(principal, playerId, "rejected");
+  assert.equal(
+    (await bootstrap.bootstrapFirebase(applicant)).approvalStatus,
+    "rejected",
+  );
+  await approvals.decide(principal, playerId, "approved");
+  const established = await bootstrap.bootstrapFirebase(applicant);
+  const applicantPrincipal = await auth.authorize(bearer(established));
+  await assert.rejects(
+    approvals.list(applicantPrincipal),
+    (error) => error.status === 403,
+  );
+  await assert.rejects(
+    approvals.decide(applicantPrincipal, ownerId, "suspended"),
+    (error) => error.status === 403,
+  );
+  const next = await bootstrap.bootstrapFirebase(applicant);
+  assert.equal(next.player.id, playerId);
+  const competitionId = randomUUID();
+  const gameId = randomUUID();
+  await fixture
+    .prepare(
+      "INSERT INTO competitions(id,organizer_id,created_at,name) VALUES(?,?,?,'Approval history')",
+    )
+    .bind(competitionId, ownerId, new Date().toISOString())
+    .run();
+  await fixture
+    .prepare("INSERT INTO competition_roster VALUES(?,?),(?,?)")
+    .bind(competitionId, ownerId, competitionId, playerId)
+    .run();
+  await fixture
+    .prepare(
+      "INSERT INTO competition_games(id,competition_id,creator_id,first_player_id,second_player_id,target,created_at) VALUES(?,?,?,?,?,11,?)",
+    )
+    .bind(
+      gameId,
+      competitionId,
+      ownerId,
+      ownerId,
+      playerId,
+      new Date().toISOString(),
+    )
+    .run();
+  await fixture
+    .prepare("INSERT INTO watch_readiness(session_id,expires_at) VALUES(?,?)")
+    .bind(established.session, now + 300)
+    .run();
+  await approvals.decide(principal, playerId, "suspended");
+  assert.equal(
+    await fixture
+      .prepare("SELECT id FROM competition_games WHERE id=?")
+      .bind(gameId)
+      .first("id"),
+    gameId,
+  );
+  await assert.rejects(
+    auth.authorize(bearer(established)),
+    (error) => error.status === 401,
+  );
+  assert.equal(
+    await sessions.findActive(next.session, Math.floor(Date.now() / 1000)),
+    undefined,
+  );
+  assert.equal(
+    await fixture
+      .prepare("SELECT session_id FROM watch_readiness WHERE session_id=?")
+      .bind(established.session)
+      .first(),
+    null,
+  );
+  const suspended = await bootstrap.bootstrapFirebase(applicant);
+  assert.equal(suspended.approvalStatus, "suspended");
+  await approvals.decide(principal, playerId, "approved");
+  assert.equal(
+    (await bootstrap.firebaseRegistration(suspended.registrationToken)).kind,
+    "session",
+  );
+  assert.equal(
+    await fixture
+      .prepare(
+        "SELECT count(*) AS total FROM player_approval_decisions WHERE player_id=?",
+      )
+      .bind(playerId)
+      .first("total"),
+    4,
+  );
+  t.mock.method(app.get(FirebaseIdentityService), "lookup", async () => ({
+    localId: relay.uid,
+    email: relay.email,
+    emailVerified: true,
+  }));
+  await assert.rejects(
+    approvals.recover(principal, recoveredId, relay.uid, false),
+    (error) => error.status === 400,
+  );
+  await approvals.recover(principal, recoveredId, relay.uid, true);
+  assert.equal(
+    (await bootstrap.bootstrapFirebase(relay)).player.id,
+    recoveredId,
+  );
+  await assert.rejects(
+    approvals.recover(principal, recoveredId, "other-uid", true),
+    (error) => error.status === 409,
+  );
+
+  const newApplicant = identity("new-http-uid", "http@example.test");
+  t.mock.method(app.get(FirebaseIdentityService), "verify", async (proof) => {
+    if (proof === "owner-proof") return owner;
+    if (proof === "applicant-proof") return applicant;
+    if (proof === "new-proof") return newApplicant;
+    throw apiError(401, "AUTHENTICATION_REQUIRED", "Sign in to continue.");
+  });
+  app.setGlobalPrefix("api");
+  app.useGlobalPipes(apiValidation);
+  await app.listen(0, "127.0.0.1");
+  const url = await app.getUrl();
+  const http = (path, options) => fetch(`${url}/api/${path}`, options);
+  const post = (path, token, body = {}, headers = {}) =>
+    http(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+  const spoofed = {
+    "X-Ping-Pong-Verified-Email": owner.email,
+    "X-Ping-Pong-Require-App-Session": "0",
+    "X-Ping-Pong-Session-Route": "bootstrap",
+    "X-Ping-Pong-Account-Deletion-Job": "1",
+    "Cf-Access-Jwt-Assertion": "legacy",
+  };
+  assert.equal((await http("health")).status, 200);
+  for (const path of [
+    "me",
+    "players",
+    "competitions",
+    "stats/opponents",
+    "admin/players",
+  ]) {
+    assert.equal((await http(path, { headers: spoofed })).status, 401);
+  }
+  assert.equal(
+    (await post("internal/account-deletion", "invalid", {}, spoofed)).status,
+    404,
+  );
+  assert.equal(
+    (await post("session/bootstrap", "invalid", {}, spoofed)).status,
+    401,
+  );
+  const native = await post("session/access", "owner-proof");
+  assert.equal(native.status, 200);
+  const nativeSession = await native.json();
+  assert.equal(nativeSession.player.id, ownerId);
+  const legacySessionId = randomUUID();
+  await fixture
+    .prepare(
+      "INSERT INTO application_sessions(id,player_id,refresh_digest,issued_at,expires_at) VALUES(?,?,?,?,?)",
+    )
+    .bind(legacySessionId, ownerId, "legacy-digest", now, now + 3600)
+    .run();
+  const legacy = issueAccessToken(
+    { id: legacySessionId, playerId: ownerId, expiresAt: now + 3600 },
+    now,
+  );
+  assert.equal(
+    (await http("me", { headers: { Authorization: `Bearer ${legacy.token}` } }))
+      .status,
+    401,
+  );
+  assert.equal(
+    (
+      await http("admin/players", {
+        headers: { Authorization: `Bearer ${nativeSession.access.token}` },
+      })
+    ).status,
+    200,
+  );
+  const approvedApplicant = await (
+    await post("session/bootstrap", "applicant-proof")
+  ).json();
+  assert.equal(
+    (
+      await http("admin/players", {
+        headers: { Authorization: `Bearer ${approvedApplicant.access.token}` },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await post(
+        `admin/players/${ownerId}/approval`,
+        approvedApplicant.access.token,
+        { status: "suspended" },
+        spoofed,
+      )
+    ).status,
+    403,
+  );
+  const registration = await (
+    await post("session/bootstrap", "new-proof")
+  ).json();
+  const pendingHttp = await (
+    await post("session/registration", registration.registrationToken, {
+      displayName: "HTTP Applicant",
+    })
+  ).json();
+  assert.equal(pendingHttp.approvalStatus, "pending");
+  assert.equal(
+    (
+      await http("players", {
+        headers: { Authorization: `Bearer ${registration.registrationToken}` },
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await post(
+        `admin/players/${pendingHttp.player.id}/approval`,
+        nativeSession.access.token,
+        { status: "approved" },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await (
+        await post("session/registration", registration.registrationToken)
+      ).json()
+    ).kind,
+    "session",
+  );
+
+  const origin = "https://uchiva.vhonta.dev";
+  const web = await post(
+    "session/bootstrap",
+    "owner-proof",
+    {},
+    { Origin: origin },
+  );
+  assert.equal(web.status, 200);
+  const webBody = await web.json();
+  assert.equal(webBody.kind, "session");
+  assert.ok(!("access" in webBody) && !("refresh" in webBody));
+  const cookies = web.headers.getSetCookie();
+  assert.ok(
+    cookies.every((cookie) => /HttpOnly; Secure; SameSite=Lax/.test(cookie)),
+  );
+  const cookie = cookies.map((value) => value.split(";")[0]).join("; ");
+  assert.equal((await http("me", { headers: { Cookie: cookie } })).status, 200);
+  for (const headers of [
+    { Cookie: cookie },
+    { Cookie: cookie, Origin: "https://other.example.test" },
+  ]) {
+    const response = await http("me/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ displayName: "Ignored" }),
+    });
+    assert.equal(response.status, 403);
+  }
+  const renewed = await http("session/refresh", {
+    method: "POST",
+    headers: {
+      Cookie: cookie,
+      Origin: origin,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ operationId: randomUUID() }),
+  });
+  assert.equal(renewed.status, 200);
+  assert.ok(!("refresh" in (await renewed.json())));
+  const updatedCookie = renewed.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const logout = await http("session/logout", {
+    method: "POST",
+    headers: { Cookie: updatedCookie, Origin: origin },
+  });
+  assert.equal(logout.status, 204);
+  assert.equal((await http("me", { headers: { Cookie: cookie } })).status, 401);
+});

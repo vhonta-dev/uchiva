@@ -1,7 +1,19 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from "@nestjs/common";
+import { sql } from "kysely";
 import { apiError } from "../api-errors.ts";
-import { verifiedEmail } from "../identity.ts";
-import { purgePlayerAvatars } from "../infrastructure/avatars/avatar-storage.client.ts";
+import { AvatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
+import { Database } from "../infrastructure/database/database.ts";
+import {
+  type FirebaseIdentity,
+  FirebaseIdentityService,
+} from "../infrastructure/firebase/firebase-identity.ts";
+import { PlayerIdentityDao } from "../players/persistence/player-identity.dao.ts";
 import {
   AccountDeletionDao,
   type Handoff,
@@ -10,25 +22,54 @@ import {
 } from "./persistence/account-deletion.dao.ts";
 
 @Injectable()
-export class AccountDeletionService {
+export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AccountDeletionService.name);
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private processing: Promise<{ revisions: Revision[] }> | undefined;
+  private stopped = false;
 
   constructor(
     @Inject(AccountDeletionDao) private readonly dao: AccountDeletionDao,
+    @Inject(Database) private readonly database: Database,
+    @Inject(AvatarStorage) private readonly storage: AvatarStorage,
+    @Inject(FirebaseIdentityService)
+    private readonly firebase: FirebaseIdentityService,
+    @Inject(PlayerIdentityDao) private readonly identities: PlayerIdentityDao,
   ) {}
 
-  async options(identity: string | undefined) {
-    const email = verifiedEmail(identity);
-    const { player, choices } = await this.dao.options(email);
-    if (!player)
-      throw apiError(
-        404,
-        "ACCOUNT_NOT_FOUND",
-        "An Uchiva account was not found.",
-      );
+  onModuleInit() {
+    this.timer = setInterval(
+      () =>
+        void this.runScheduled().catch(() =>
+          this.logger.warn("Account deletion processing will retry."),
+        ),
+      15_000,
+    );
+    this.timer.unref();
+  }
+
+  async onModuleDestroy() {
+    this.stopped = true;
+    clearInterval(this.timer);
+    await this.processing?.catch(() => undefined);
+  }
+
+  async options(identity: FirebaseIdentity) {
+    const linked = await this.identities.resolveDeletion(identity);
+    const { player, choices, pending } = await this.dao.options(
+      linked?.id ?? null,
+      identity.uid,
+    );
     return {
-      player: { id: player.id, displayName: player.displayName, email },
-      status: player.pending ? "queued" : "ready",
+      player: player
+        ? {
+            id: player.id,
+            displayName: player.displayName,
+            email: linked?.email,
+          }
+        : null,
+      email: identity.email,
+      status: pending ? "queued" : "ready",
       competitions: [...Map.groupBy(choices, (choice) => choice.id)].map(
         ([id, entries]) => ({
           id,
@@ -42,14 +83,53 @@ export class AccountDeletionService {
   }
 
   async confirm(
-    identity: string | undefined,
-    playerId: string,
+    identity: FirebaseIdentity,
+    playerId: string | null,
     handoffs: readonly Handoff[],
   ) {
-    const email = verifiedEmail(identity);
-    const { player, choices } = await this.dao.options(email);
-    if (player?.id !== playerId) this.accountChanged();
-    if (!player.pending) {
+    const linked = await this.identities.resolveDeletion(identity);
+    if ((linked?.id ?? null) !== playerId) this.accountChanged();
+    return this.accept(identity.uid, playerId, handoffs);
+  }
+
+  async ownerConfirm(
+    identity: FirebaseIdentity,
+    playerId: string,
+    handoffs: readonly Handoff[],
+    verifiedOwnership: boolean,
+  ) {
+    const owner = await this.identities.find(identity.uid);
+    if (
+      !verifiedOwnership ||
+      identity.uid !== process.env.UCHIVA_OWNER_FIREBASE_UID ||
+      !owner ||
+      owner.approval_status !== "approved" ||
+      owner.deletion_pending
+    ) {
+      throw apiError(
+        403,
+        "ADMIN_REQUIRED",
+        "Owner approval and verified account ownership are required.",
+      );
+    }
+    return this.accept(null, playerId, handoffs, {
+      playerId: owner.id,
+      uid: identity.uid,
+    });
+  }
+
+  private async accept(
+    uid: string | null,
+    playerId: string | null,
+    handoffs: readonly Handoff[],
+    owner?: { playerId: string; uid: string },
+  ) {
+    const { player, choices, pending } = await this.dao.options(
+      playerId,
+      uid ?? "",
+    );
+    if (playerId && !player) this.accountChanged();
+    if (!pending) {
       const byCompetition = Map.groupBy(choices, (choice) => choice.id);
       if (
         new Set(handoffs.map(({ competitionId }) => competitionId)).size !==
@@ -68,19 +148,43 @@ export class AccountDeletionService {
         );
       }
     }
-    if (!(await this.dao.accept(email, playerId, handoffs, Date.now())))
-      this.accountChanged();
+    const receipt = await this.dao.accept(
+      uid,
+      playerId,
+      handoffs,
+      Date.now(),
+      owner,
+    );
+    if (!receipt) this.accountChanged();
+    // A successful acceptance always has a receipt independent of the database.
+    // A failed receipt write leaves the durable job pending for retry.
+    await this.storage.recordDeletion(receipt);
     return { status: "queued" };
   }
 
-  async runScheduled() {
+  runScheduled() {
+    if (this.stopped || this.processing)
+      return Promise.resolve({ revisions: [] });
+    this.processing = this.runBatch().finally(() => {
+      this.processing = undefined;
+    });
+    return this.processing;
+  }
+
+  private async runBatch() {
+    await this.dao.pruneTombstones(Date.now());
     const job = await this.dao.claim(Date.now());
     if (!job) return { revisions: [] };
     const revisions = new Map<string, Revision>();
     const deadline = Date.now() + 10_000;
     let failed = false;
     try {
-      for (let step = 0; step < 12 && Date.now() < deadline; step++) {
+      await this.storage.recordDeletion(job);
+      for (
+        let step = 0;
+        step < 12 && Date.now() < deadline && !this.stopped;
+        step++
+      ) {
         const outcome = await this.process(job);
         if (outcome === "completed" || outcome === "yield") break;
         if (outcome !== "continue") revisions.set(outcome.id, outcome);
@@ -99,17 +203,34 @@ export class AccountDeletionService {
   }
 
   private async process(job: Job) {
-    const handoff = await this.dao.resolveOneCompetition(
-      job,
-      new Date().toISOString(),
-    );
-    if (handoff) return handoff;
-    const game = await this.dao.removeOneGame(job);
-    if (game) return game;
-    const roster = await this.dao.removeOneRosterEntry(job);
-    if (roster) return roster;
-    if (await this.dao.removeRelationships(job)) return "continue";
-    if (!(await purgePlayerAvatars(job.playerId))) return "yield";
+    if (job.playerId) {
+      const profileJob = { ...job, playerId: job.playerId };
+      const handoff = await this.dao.resolveOneCompetition(
+        profileJob,
+        new Date().toISOString(),
+      );
+      if (handoff) return handoff;
+      const game = await this.dao.removeOneGame(profileJob);
+      if (game) return game;
+      const roster = await this.dao.removeOneRosterEntry(profileJob);
+      if (roster) return roster;
+      if (await this.dao.removeRelationships(profileJob)) return "continue";
+      const purged = await this.database.playerStorage(
+        job.playerId,
+        async (transaction) => {
+          const {
+            rows: [pending],
+          } =
+            await sql`SELECT job_id FROM account_deletions WHERE job_id=${job.jobId} AND lease_id=${job.leaseId}`.execute(
+              transaction,
+            );
+          if (!pending) return false;
+          return this.storage.purgePlayer(profileJob.playerId);
+        },
+      );
+      if (!purged) return "yield";
+    }
+    if (job.firebaseUid) await this.firebase.deleteUser(job.firebaseUid);
     await this.dao.complete(job);
     return "completed";
   }

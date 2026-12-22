@@ -1,16 +1,29 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Post,
+  Req,
+  Res,
 } from "@nestjs/common";
 import { Type } from "class-transformer";
-import { Equals, IsArray, IsUUID, ValidateNested } from "class-validator";
+import {
+  Equals,
+  IsArray,
+  IsUUID,
+  ValidateIf,
+  ValidateNested,
+} from "class-validator";
 import { apiError } from "../../api-errors.ts";
-import { identityHeader } from "../../identity.ts";
+import { FirebaseIdentityService } from "../../infrastructure/firebase/firebase-identity.ts";
+import {
+  bearerToken,
+  PublicRoute,
+} from "../../sessions/http/application-session.guard.ts";
+import { clearSessionCookies } from "../../sessions/http/session-cookies.ts";
 import { AccountDeletionService } from "../account-deletion.service.ts";
 
 class DeletionHandoff {
@@ -22,8 +35,9 @@ class DeletionHandoff {
 }
 
 class ConfirmDeletion {
+  @ValidateIf((_object, value) => value !== null)
   @IsUUID("4")
-  playerId!: string;
+  playerId!: string | null;
 
   @Equals(true)
   confirmed!: true;
@@ -34,34 +48,75 @@ class ConfirmDeletion {
   handoffs!: DeletionHandoff[];
 }
 
+class OwnerDeletion extends ConfirmDeletion {
+  @Equals(true)
+  verifiedOwnership!: true;
+}
+
 @Controller()
 export class AccountDeletionController {
   constructor(
     @Inject(AccountDeletionService)
     private readonly deletion: AccountDeletionService,
+    @Inject(FirebaseIdentityService)
+    private readonly firebase: FirebaseIdentityService,
   ) {}
 
-  @Get("me/deletion")
-  options(@Headers(identityHeader) identity: string | undefined) {
-    return this.deletion.options(identity);
+  private async verifiedDeletionIdentity(request: IncomingMessage) {
+    const identity = await this.firebase.verify(
+      bearerToken(request.headers.authorization),
+    );
+    if (identity.authenticatedAt < Math.floor(Date.now() / 1000) - 300) {
+      throw apiError(
+        401,
+        "RECENT_SIGN_IN_REQUIRED",
+        "Sign in again to verify account ownership.",
+      );
+    }
+    return identity;
   }
 
+  @PublicRoute()
+  @Get("me/deletion")
+  async options(@Req() request: IncomingMessage) {
+    return this.deletion.options(await this.verifiedDeletionIdentity(request));
+  }
+
+  @PublicRoute()
   @Post("me/deletion")
   @HttpCode(202)
-  confirm(
-    @Headers(identityHeader) identity: string | undefined,
+  async confirm(
+    @Req() request: IncomingMessage,
     @Body() input: ConfirmDeletion,
+    @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    return this.deletion.confirm(identity, input.playerId, input.handoffs);
+    const result = await this.deletion.confirm(
+      await this.verifiedDeletionIdentity(request),
+      input.playerId,
+      input.handoffs,
+    );
+    clearSessionCookies(response);
+    return result;
   }
 
-  @Post("internal/account-deletion")
-  @HttpCode(200)
-  scheduled(
-    @Headers("x-ping-pong-account-deletion-job") job: string | undefined,
+  @PublicRoute()
+  @Post("admin/deletion")
+  @HttpCode(202)
+  async ownerDelete(
+    @Req() request: IncomingMessage,
+    @Body() input: OwnerDeletion,
   ) {
-    if (job !== "1")
-      throw apiError(404, "NOT_FOUND", "This route does not exist.");
-    return this.deletion.runScheduled();
+    if (!input.playerId)
+      throw apiError(
+        400,
+        "INVALID_INPUT",
+        "Choose the verified profile to delete.",
+      );
+    return this.deletion.ownerConfirm(
+      await this.verifiedDeletionIdentity(request),
+      input.playerId,
+      input.handoffs,
+      input.verifiedOwnership,
+    );
   }
 }

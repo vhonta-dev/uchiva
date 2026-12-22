@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -6,16 +7,43 @@ import { apiValidation } from "./api-errors.ts";
 import { AppModule } from "./app.module.ts";
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
+app.use(
+  (_request: IncomingMessage, response: ServerResponse, next: () => void) => {
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; " +
+        "script-src 'self' https://apis.google.com; frame-src https://auth.uchiva.vhonta.dev https://accounts.google.com; " +
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://auth.uchiva.vhonta.dev",
+    );
+    next();
+  },
+);
 app.useBodyParser("raw", { type: "application/octet-stream", limit: "5mb" });
 app.setGlobalPrefix("api");
 app.useGlobalPipes(apiValidation);
 const webRoot = new URL("../../web/dist/", import.meta.url);
 app.useStaticAssets(fileURLToPath(webRoot));
+const publicRoot = new URL("../../web/dist-about/", import.meta.url);
+app.useStaticAssets(fileURLToPath(publicRoot));
+for (const page of ["about", "privacy", "delete-account"]) {
+  const file = fileURLToPath(new URL(`${page}.html`, publicRoot));
+  app
+    .getHttpAdapter()
+    .get(
+      `/${page}`,
+      (_request: unknown, response: { sendFile(path: string): void }) =>
+        response.sendFile(file),
+    );
+}
 const webIndex = fileURLToPath(new URL("index.html", webRoot));
 for (const path of [
   "/",
   "/players",
   "/account/deletion",
+  "/admin/players",
   "/stats",
   "/competitions",
   "/competitions/:id",

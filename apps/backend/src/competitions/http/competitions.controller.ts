@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Param,
@@ -12,13 +11,17 @@ import {
   Req,
   Res,
 } from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
+import { apiError } from "../../api-errors.ts";
 import { PlayersService } from "../../players/players.service.ts";
 import { appSessionRequired } from "../../sessions/access-token.ts";
 import {
   type ApplicationSessionRequest,
+  applicationPrincipal,
   applicationSessionId,
+  VerifiedIdentity,
 } from "../../sessions/http/application-session.guard.ts";
+import { appOrigin } from "../../sessions/http/session-cookies.ts";
+import { CompetitionEventsService } from "../competition-events.service.ts";
 import { CompetitionsService } from "../competitions.service.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
@@ -35,53 +38,63 @@ import {
   WatchReadiness,
 } from "./competition.dto.ts";
 
-export function replyWithRevision<T>(
-  response: ServerResponse,
-  competitionId: string,
-  result: { body: T; revision: number | undefined },
-) {
-  if (result.revision !== undefined) {
-    response.setHeader("X-Ping-Pong-Competition-Id", competitionId);
-    response.setHeader(
-      "X-Ping-Pong-Competition-Revision",
-      String(result.revision),
-    );
-  }
-  return result.body;
-}
-
 @Controller("competitions")
 export class CompetitionsController {
   constructor(
     @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(CompetitionsService)
     private readonly competitions: CompetitionsService,
+    @Inject(CompetitionEventsService)
+    private readonly events: CompetitionEventsService,
   ) {}
 
   @Get()
-  async list(@Headers(identityHeader) identity: string | undefined) {
+  async list(@VerifiedIdentity() identity: string | undefined) {
     await this.players.require(identity);
     return this.competitions.list();
   }
 
   @Get("active-games")
-  async activeGames(@Headers(identityHeader) identity: string | undefined) {
+  async activeGames(@VerifiedIdentity() identity: string | undefined) {
     const actor = await this.players.require(identity);
     return this.competitions.activeGames(actor.id);
   }
 
   @Get(":id")
   async detail(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
   ) {
     const actor = await this.players.require(identity);
     return this.competitions.detail(id, actor.id);
   }
 
+  @Get(":id/events")
+  async subscribe(
+    @Param("id") id: string,
+    @Req() request: ApplicationSessionRequest,
+    @Res() response: ServerResponse,
+  ) {
+    const principal = request[applicationPrincipal];
+    if (!principal) throw appSessionRequired();
+    if (
+      (request.headers.origin && request.headers.origin !== appOrigin()) ||
+      request.headers["sec-fetch-site"] === "cross-site"
+    ) {
+      throw apiError(
+        403,
+        "ORIGIN_MISMATCH",
+        "Open live updates from the app origin.",
+      );
+    }
+    const actor = await this.players.require(principal.email);
+    await this.competitions.detail(id, actor.id);
+    this.events.subscribe(id, response, principal.expiresAt);
+  }
+
   @Post()
   async create(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Body() input: NewCompetition,
   ) {
     const actor = await this.players.require(identity);
@@ -90,7 +103,7 @@ export class CompetitionsController {
 
   @Get(":id/games/:gameId/history")
   async gameHistory(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
   ) {
@@ -100,7 +113,7 @@ export class CompetitionsController {
 
   @Get(":id/games/:gameId/scoreboard")
   async scoreboard(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
   ) {
@@ -121,7 +134,7 @@ export class CompetitionsController {
 
   @Get(":id/watch-readiness")
   async watchReadiness(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Query() input: GamePair,
   ) {
@@ -131,181 +144,142 @@ export class CompetitionsController {
 
   @Post(":id/games")
   async createGame(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Body() input: NewCompetitionGame,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.createGame(actor.id, id, input),
-    );
+    return (await this.competitions.createGame(actor.id, id, input)).body;
   }
 
   @Post(":id/games/:gameId/rematch")
   async rematch(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: StartRematch,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.rematch(actor.id, id, gameId, input),
-    );
+    return (await this.competitions.rematch(actor.id, id, gameId, input)).body;
   }
 
   @Post(":id/games/:gameId/points")
   @HttpCode(200)
   async awardPoint(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: AwardPoint,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.awardPoint(actor.id, id, gameId, input),
-    );
+    return (await this.competitions.awardPoint(actor.id, id, gameId, input))
+      .body;
   }
 
   @Post(":id/games/:gameId/scorer")
   @HttpCode(200)
   async takeOverScoring(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: ScoringVersion,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
+    return (
       await this.competitions.takeOverScoring(
         actor.id,
         id,
         gameId,
         input?.modeVersion,
-      ),
-    );
+      )
+    ).body;
   }
 
   @Post(":id/games/:gameId/scoring-mode")
   @HttpCode(200)
   async changeScoringMode(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: UpdateScoringMode,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
+    return (
       await this.competitions.changeScoringMode({
         ...input,
         competitionId: id,
         gameId,
         actorId: actor.id,
         actionId: input.actionId.toLowerCase(),
-      }),
-    );
+      })
+    ).body;
   }
 
   @Post(":id/games/:gameId/dismiss")
   @HttpCode(200)
   async dismissGame(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: DismissGame,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
+    return (
       await this.competitions.dismissGame(
         actor.id,
         id,
         gameId,
         input.expectedHistoryVersion,
-      ),
-    );
+      )
+    ).body;
   }
 
   @Post(":id/games/:gameId/undo")
   @HttpCode(200)
   async undo(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: CorrectGame,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.correct(actor.id, id, gameId, "undo", input),
-    );
+    return (
+      await this.competitions.correct(actor.id, id, gameId, "undo", input)
+    ).body;
   }
 
   @Post(":id/games/:gameId/redo")
   @HttpCode(200)
   async redo(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: CorrectGame,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.correct(actor.id, id, gameId, "redo", input),
-    );
+    return (
+      await this.competitions.correct(actor.id, id, gameId, "redo", input)
+    ).body;
   }
 
   @Post(":id/games/:gameId/abandon")
   @HttpCode(200)
   async abandon(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.abandon(actor.id, id, gameId),
-    );
+    return (await this.competitions.abandon(actor.id, id, gameId)).body;
   }
 
   @Post(":id/end")
   @HttpCode(200)
   async end(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("id") id: string,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const actor = await this.players.require(identity);
-    return replyWithRevision(
-      response,
-      id,
-      await this.competitions.end(actor.id, id),
-    );
+    return (await this.competitions.end(actor.id, id)).body;
   }
 }

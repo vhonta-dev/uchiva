@@ -1,14 +1,13 @@
 import {
   Controller,
   Get,
-  Headers,
   HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
   Post,
 } from "@nestjs/common";
-import { identityHeader } from "../../identity.ts";
+import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
 import { FriendshipsService } from "../friendships.service.ts";
 
 const playerUuid = new ParseUUIDPipe({ version: "4" });
@@ -21,14 +20,14 @@ export class FriendshipsController {
   ) {}
 
   @Get()
-  list(@Headers(identityHeader) identity: string | undefined) {
+  list(@VerifiedIdentity() identity: string | undefined) {
     return this.friendships.list(identity);
   }
 
   @Post(":playerId/request")
   @HttpCode(200)
   send(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("playerId", playerUuid) playerId: string,
   ) {
     return this.friendships.send(identity, playerId);
@@ -37,7 +36,7 @@ export class FriendshipsController {
   @Post(":playerId/accept")
   @HttpCode(200)
   accept(
-    @Headers(identityHeader) identity: string | undefined,
+    @VerifiedIdentity() identity: string | undefined,
     @Param("playerId", playerUuid) playerId: string,
   ) {
     return this.friendships.accept(identity, playerId);

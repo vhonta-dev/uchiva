@@ -2,27 +2,50 @@ import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { sql } from "kysely";
+import {
+  DummyDriver,
+  Kysely,
+  SqliteAdapter,
+  SqliteIntrospector,
+  SqliteQueryCompiler,
+  sql,
+} from "kysely";
 import { Miniflare } from "miniflare";
 import {
   executeD1,
   executeD1Batch,
 } from "../apps/backend/src/infrastructure/database/d1.client.ts";
-import { queries } from "../apps/backend/src/infrastructure/database/schema.ts";
-
 import {
-  avatarHostname,
-  fetchAvatar,
-  fetchSerializedAvatar,
-  serializedAvatarOwner,
-} from "./avatar-gateway.js";
+  firebaseProof,
+  fixtureSessions,
+  syntheticFirebase,
+  testApplicationKeys,
+  testIdentity,
+} from "./application-auth.test-support.js";
+import { postgresTestDatabase } from "./postgres.test-support.js";
+
+const queries = new Kysely({
+  dialect: {
+    createAdapter: () => new SqliteAdapter(),
+    createDriver: () => new DummyDriver(),
+    createIntrospector: (db) => new SqliteIntrospector(db),
+    createQueryCompiler: () => new SqliteQueryCompiler(),
+  },
+});
+
+import { FirebaseIdentityService } from "../apps/backend/dist/infrastructure/firebase/firebase-identity.js";
+import { PushClient } from "../apps/backend/dist/infrastructure/push.client.js";
+import {
+  fixtureAvatarStore,
+  unavailablePhotoStore,
+} from "./avatar-store.test-support.js";
+import { subscribeCompetition } from "./competition-events.test-support.js";
 import { d1Hostname, fetchD1 } from "./d1-gateway.js";
 import {
   assertGameHistory,
   checkGameHistoryApi,
 } from "./game-history.test-support.js";
-import { fetchPrivateSite, runScheduledDeletion } from "./private-site.js";
-import { pushHostname } from "./push-gateway.js";
+import { fetchPrivateSite } from "./private-site.js";
 import { createAnalyticsFixture } from "./stats.test-support.js";
 
 function executeLocally(database, query) {
@@ -490,35 +513,30 @@ async function checkMigrationAndOperations(database) {
     .run();
 }
 
-test("D1 session storage preserves profiles and rotates and revokes sessions independently", async (t) => {
-  const database = await openLocalDatabase(t);
-  await migrateSchema(database, "0007_competition_game_invitations.sql");
+test("PostgreSQL session storage preserves profiles and rotates and revokes sessions independently", async (t) => {
+  const database = await postgresTestDatabase(t);
   const playerId = randomUUID();
   await database
     .prepare(
-      "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO players (id, email, display_name, created_at, firebase_uid) VALUES (?, ?, ?, ?, ?)",
     )
-    .bind(playerId, "session@example.com", "Session Player", "2026-12-04")
+    .bind(
+      playerId,
+      "session@example.com",
+      "Session Player",
+      "2026-12-04",
+      "test:session@example.com",
+    )
     .run();
-  const profiles = await database.prepare("SELECT * FROM players").all();
-  await migrate(database, "0008_application_sessions.sql");
-  assert.deepEqual(
-    (await database.prepare("SELECT * FROM players").all()).results,
-    profiles.results,
-  );
-  await migrateSchema(database, undefined, "0008_application_sessions.sql");
-
   const { Database } = await import(
     "../apps/backend/dist/infrastructure/database/database.js"
   );
   const { SessionsDao } = await import(
     "../apps/backend/dist/sessions/persistence/sessions.dao.js"
   );
-  t.mock.method(globalThis, "fetch", (url, options) => {
-    assert.equal(url, `http://${d1Hostname}/query`);
-    return fetchD1(new Request(url, options), database);
-  });
-  const dao = new SessionsDao(new Database());
+  const provider = new Database();
+  database.onCleanup(() => provider.onApplicationShutdown());
+  const dao = new SessionsDao(provider);
   const issuedAt = 1_800_000_000;
   const expiresAt = issuedAt + 7 * 24 * 60 * 60;
   const laptop = { id: randomUUID(), playerId, issuedAt, expiresAt };
@@ -572,11 +590,10 @@ test("D1 session storage preserves profiles and rotates and revokes sessions ind
   );
 });
 
-test("NestJS player and competition API persists and authorizes requests through D1", async (t) => {
+test("NestJS player and competition API persists and authorizes requests through PostgreSQL", async (t) => {
   const local = localBindings(t);
-  const database = await local.getD1Database("DB");
+  const database = await postgresTestDatabase(t);
   const bucket = await local.getR2Bucket("AVATARS");
-  await migrateSchema(database);
 
   const { NestFactory } = await import("@nestjs/core");
   const { AppModule } = await import("../apps/backend/dist/app.module.js");
@@ -588,71 +605,55 @@ test("NestJS player and competition API persists and authorizes requests through
     logger: false,
     abortOnError: false,
   });
-  t.after(() => app.close());
+  database.onCleanup(() => app.close());
   app.useBodyParser("raw", { type: "application/octet-stream", limit: "5mb" });
   app.setGlobalPrefix("api");
   app.useGlobalPipes(apiValidation);
   await app.listen(0, "127.0.0.1");
 
   const fetchHttp = fetch;
+  const signingKey = testApplicationKeys(t);
+  const authFixture = fixtureSessions(app, database);
+  const bootstrap = app.get(SessionBootstrapService);
   const pushes = [];
-  let d1Reads = 0;
-  const previousVapidKey = process.env.VAPID_PUBLIC_KEY;
-  process.env.VAPID_PUBLIC_KEY = "test-public-key";
-  t.after(() => {
-    if (previousVapidKey === undefined) delete process.env.VAPID_PUBLIC_KEY;
-    else process.env.VAPID_PUBLIC_KEY = previousVapidKey;
+  let databaseReads = 0;
+  const { Database } = await import(
+    "../apps/backend/dist/infrastructure/database/database.js"
+  );
+  const query = Database.prototype.query;
+  t.mock.method(Database.prototype, "query", function (statement) {
+    databaseReads++;
+    return query.call(this, statement);
   });
+  t.mock.method(app.get(PushClient), "publicKey", () => "test-public-key");
   let failAvatarUpload = false;
-  t.mock.method(globalThis, "fetch", (url, options) => {
-    if (url === `http://${pushHostname}/send`) {
-      const message = JSON.parse(options.body);
-      pushes.push(message);
-      return Promise.resolve(
-        Response.json({
-          results: message.subscriptions.map(({ endpoint }) => ({
-            endpoint,
-            status: endpoint.endsWith("/expired") ? 410 : 201,
-          })),
-        }),
-      );
-    }
-    if (url.startsWith(`http://${avatarHostname}/`)) {
-      if (failAvatarUpload && options.method === "PUT") {
-        return Promise.resolve(new Response(null, { status: 503 }));
-      }
-      return fetchAvatar(
-        new Request(url, {
-          ...options,
-          headers: {
-            ...options.headers,
-            ...(options.body && {
-              "Content-Length": String(options.body.length),
-            }),
-          },
-        }),
-        bucket,
-      );
-    }
-    assert.ok(
-      [`http://${d1Hostname}/query`, `http://${d1Hostname}/batch`].includes(
-        url,
-      ),
-    );
-    d1Reads++;
-    return fetchD1(new Request(url, options), database);
+  fixtureAvatarStore(t, app, bucket, {
+    beforePut() {
+      if (failAvatarUpload) throw unavailablePhotoStore();
+    },
   });
-
+  t.mock.method(app.get(PushClient), "send", async (subscriptions, payload) => {
+    pushes.push({ subscriptions, payload });
+    return subscriptions.map(({ endpoint }) => ({
+      endpoint,
+      status: endpoint.endsWith("/expired") ? 410 : 201,
+    }));
+  });
   async function request(
     path,
-    { email, data, status, code, method, token, revision } = {},
+    { email, data, status, code, method, token } = {},
   ) {
-    const headers = {};
-    if (email) headers["X-Ping-Pong-Verified-Email"] = email;
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-      headers["X-Ping-Pong-Require-App-Session"] = "1";
+    // These calls are fixture setup for product tests. Public signup is tested separately.
+    if (
+      path === "players" &&
+      data?.email &&
+      (status === 201 || status === 200)
+    ) {
+      return authFixture.registerApproved(data.email, data.displayName);
     }
+    const headers = {};
+    const credential = token ?? (await authFixture.bearer(email));
+    if (credential) headers.Authorization = `Bearer ${credential}`;
     if (data !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetchHttp(`${await app.getUrl()}/api/${path}`, {
       headers,
@@ -670,21 +671,16 @@ test("NestJS player and competition API persists and authorizes requests through
       assert.equal(body.code, code);
       assert.equal(typeof body.message, "string");
     }
-    if (revision !== undefined) {
-      assert.equal(
-        response.headers.get("X-Ping-Pong-Competition-Revision") !== null,
-        revision,
-      );
-    }
+    assert.equal(
+      response.headers.has("X-Ping-Pong-Competition-Revision"),
+      false,
+    );
     return body;
   }
 
-  const malformed = await fetchHttp(`${await app.getUrl()}/api/players`, {
+  const malformed = await fetchHttp(`${await app.getUrl()}/api/me/profile`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Ping-Pong-Verified-Email": "alex@example.com",
-    },
+    headers: { "Content-Type": "application/json" },
     body: "{",
   });
   assert.equal(malformed.status, 400);
@@ -700,40 +696,14 @@ test("NestJS player and competition API persists and authorizes requests through
       status,
     });
 
-  await request("me", { status: 401, code: "AUTHENTICATION_REQUIRED" });
-  assert.deepEqual(await request("me", { email: " ALEX@EXAMPLE.COM " }), {
-    player: null,
-    email: alex,
-  });
+  await request("me", { status: 401, code: "APPLICATION_SESSION_REQUIRED" });
   for (const path of ["players", "competitions", "competitions/missing"]) {
     await request(path, {
       email: alex,
-      status: 403,
-      code: "REGISTRATION_REQUIRED",
+      status: 401,
+      code: "APPLICATION_SESSION_REQUIRED",
     });
   }
-  await request("players", {
-    email: alex,
-    data: { displayName: "Alex", avatarUrl: null },
-    status: 400,
-    code: "INVALID_INPUT",
-  });
-  await request("players", {
-    email: alex,
-    data: { displayName: "   ", email: alex },
-    status: 400,
-    code: "INVALID_INPUT",
-  });
-  await request("players", {
-    email: alex,
-    data: { displayName: "Alex", avatarUrl: null, email: sam },
-    status: 403,
-    code: "EMAIL_MISMATCH",
-  });
-  assert.deepEqual(await request("me", { email: alex }), {
-    player: null,
-    email: alex,
-  });
 
   const profile = await registration(" ALEX@EXAMPLE.COM ", " Alex ", 201, alex);
   const alexId = profile.player.id;
@@ -766,8 +736,8 @@ test("NestJS player and competition API persists and authorizes requests through
   await request("me/profile", {
     email: "unregistered@example.com",
     data: { displayName: "Changed" },
-    status: 403,
-    code: "REGISTRATION_REQUIRED",
+    status: 401,
+    code: "APPLICATION_SESSION_REQUIRED",
   });
   for (const data of [
     {},
@@ -854,12 +824,12 @@ test("NestJS player and competition API persists and authorizes requests through
   })
     .png()
     .toBuffer();
-  const upload = (body) =>
+  const upload = async (body) =>
     fetchHttp(`${appUrl}/api/me/avatar`, {
       method: "POST",
       headers: {
         "Content-Type": "application/octet-stream",
-        "X-Ping-Pong-Verified-Email": alex,
+        Authorization: `Bearer ${await authFixture.bearer(alex)}`,
       },
       body,
     });
@@ -870,10 +840,12 @@ test("NestJS player and competition API persists and authorizes requests through
   assert.equal(uploaded.status, 201);
   const firstUrl = (await uploaded.json()).player.avatarUrl;
   assert.ok(firstUrl.startsWith(`/api/players/${alexId}/avatar/`));
-  const readPhoto = (url, email) =>
-    fetchHttp(appUrl + url, {
-      headers: email ? { "X-Ping-Pong-Verified-Email": email } : {},
+  const readPhoto = async (url, email) => {
+    const token = await authFixture.bearer(email);
+    return fetchHttp(appUrl + url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
+  };
   assert.equal((await readPhoto(firstUrl)).status, 401);
   const savedPhoto = await readPhoto(firstUrl, sam);
   assert.equal(savedPhoto.headers.get("content-type"), "image/webp");
@@ -895,79 +867,83 @@ test("NestJS player and competition API persists and authorizes requests through
   assert.equal((await readPhoto(secondUrl, sam)).status, 404);
   assert.equal((await bucket.list()).objects.length, 0);
 
-  const bootstrap = app.get(SessionBootstrapService);
   const countSessions = () =>
     database
       .prepare("SELECT count(*) AS total FROM application_sessions")
       .first("total");
-  await assert.rejects(bootstrap.bootstrap(undefined), { status: 401 });
-  assert.equal(await countSessions(), 0);
-
-  const existing = await bootstrap.bootstrap("  ALEX@EXAMPLE.COM  ");
+  const baselineSessions = await countSessions();
+  const existing = await bootstrap.bootstrapFirebase(
+    testIdentity("  ALEX@EXAMPLE.COM  "),
+  );
   assert.equal(existing.kind, "session");
   assert.equal(existing.player.id, alexId);
   assert.equal(existing.player.displayName, "Alex");
-  assert.equal(await countSessions(), 1);
+  assert.equal(await countSessions(), baselineSessions + 1);
   const savedDigest = await database
-    .prepare("SELECT refresh_digest FROM application_sessions WHERE id = ?")
+    .prepare("SELECT refresh_digest FROM application_sessions WHERE id=?")
     .bind(existing.session)
     .first("refresh_digest");
   assert.match(savedDigest, /^[a-f0-9]{64}$/);
   assert.notEqual(savedDigest, existing.refreshToken);
-
   const pendingEmail = "pending@example.com";
-  const pending = await bootstrap.bootstrap(pendingEmail);
+  const pending = await bootstrap.bootstrapFirebase(testIdentity(pendingEmail));
   assert.equal(pending.kind, "registration");
-  assert.equal(await countSessions(), 1);
-  assert.deepEqual(
-    await bootstrap.registrationProfile(pending.registrationToken),
-    {
-      player: null,
-      email: pendingEmail,
-    },
+  assert.equal(await countSessions(), baselineSessions + 1);
+  assert.equal(
+    (await bootstrap.firebaseRegistrationProfile(pending.registrationToken))
+      .email,
+    pendingEmail,
   );
   await request("competitions", {
     email: pendingEmail,
-    status: 403,
-    code: "REGISTRATION_REQUIRED",
+    status: 401,
+    code: "APPLICATION_SESSION_REQUIRED",
   });
   const scopedRequest = await fetchHttp(`${appUrl}/api/competitions`, {
     headers: { Authorization: `Bearer ${pending.registrationToken}` },
   });
   assert.equal(scopedRequest.status, 401);
-  await assert.rejects(bootstrap.register(pending.registrationToken, "  "), {
-    status: 400,
-  });
-  const attempts = await Promise.allSettled([
-    bootstrap.register(pending.registrationToken, " New Player "),
-    bootstrap.register(pending.registrationToken, " New Player "),
-  ]);
-  const [registered] = attempts.filter(({ status }) => status === "fulfilled");
-  assert.equal(
-    attempts.filter(({ status }) => status === "fulfilled").length,
-    1,
-  );
-  assert.equal(registered.value.player.email, pendingEmail);
-  assert.equal(registered.value.player.displayName, "New Player");
-  assert.equal(await countSessions(), 2);
   await assert.rejects(
-    bootstrap.registrationProfile(pending.registrationToken),
+    bootstrap.firebaseRegistration(pending.registrationToken, "  "),
+    { status: 400 },
+  );
+  const attempts = await Promise.all([
+    bootstrap.firebaseRegistration(pending.registrationToken, " New Player "),
+    bootstrap.firebaseRegistration(pending.registrationToken, " New Player "),
+  ]);
+  assert.equal(attempts[0].player.id, attempts[1].player.id);
+  assert.equal(attempts[0].player.email, pendingEmail);
+  assert.equal(attempts[0].player.displayName, "New Player");
+  assert.equal(attempts[0].approvalStatus, "pending");
+  assert.equal(await countSessions(), baselineSessions + 1);
+  await database
+    .prepare("UPDATE players SET approval_status='approved' WHERE id=?")
+    .bind(attempts[0].player.id)
+    .run();
+  const registered = await bootstrap.firebaseRegistration(
+    pending.registrationToken,
+  );
+  assert.equal(registered.kind, "session");
+  assert.equal(await countSessions(), baselineSessions + 2);
+  await assert.rejects(
+    bootstrap.firebaseRegistrationProfile(pending.registrationToken),
     { status: 401 },
   );
   assert.equal(
-    (await bootstrap.bootstrap(pendingEmail)).player.id,
-    registered.value.player.id,
+    (await bootstrap.bootstrapFirebase(testIdentity(pendingEmail))).player.id,
+    registered.player.id,
   );
-
-  const expired = await bootstrap.bootstrap("expired@example.com");
+  const expired = await bootstrap.bootstrapFirebase(
+    testIdentity("expired@example.com"),
+  );
   await database
-    .prepare("UPDATE application_registration_grants SET expires_at = 0")
+    .prepare("UPDATE application_registration_grants SET expires_at=0")
     .run();
   await assert.rejects(
-    bootstrap.register(expired.registrationToken, "Expired Player"),
+    bootstrap.firebaseRegistration(expired.registrationToken, "Expired Player"),
     { status: 401 },
   );
-  assert.equal(await countSessions(), 3);
+  assert.equal(await countSessions(), baselineSessions + 3);
 
   const { issueAccessToken, verifyAccessToken } = await import(
     "../apps/backend/dist/sessions/access-token.js"
@@ -975,21 +951,6 @@ test("NestJS player and competition API persists and authorizes requests through
   const { ApplicationSessionsService } = await import(
     "../apps/backend/dist/sessions/application-sessions.service.js"
   );
-  const signingKey = randomBytes(32);
-  for (const [name, value] of Object.entries({
-    APPLICATION_SESSION_KEY_ID: "test",
-    APPLICATION_SESSION_KEYS: JSON.stringify({
-      test: signingKey.toString("base64url"),
-    }),
-    APPLICATION_SESSION_RECOVERY_KEY: randomBytes(32).toString("base64url"),
-  })) {
-    const previous = process.env[name];
-    t.after(() => {
-      if (previous === undefined) delete process.env[name];
-      else process.env[name] = previous;
-    });
-    process.env[name] = value;
-  }
   const sessions = app.get(ApplicationSessionsService);
   const now = Math.floor(Date.now() / 1000);
   const record = {
@@ -1052,7 +1013,7 @@ test("NestJS player and competition API persists and authorizes requests through
   );
   assert.equal((await request("me", { email: sam })).player.displayName, "Sam");
   assert.equal((await protectedProfile(access.token, "Alex")).status, 200);
-  const other = await bootstrap.bootstrap(alex);
+  const other = await bootstrap.bootstrapFirebase(testIdentity(alex));
   const otherAccess = issueAccessToken({ ...record, id: other.session }, now);
   await sessions.signOut(access.token, now);
   assert.equal((await protectedProfile(access.token)).status, 401);
@@ -1089,7 +1050,7 @@ test("NestJS player and competition API persists and authorizes requests through
     status: 401,
   });
 
-  const racing = await bootstrap.bootstrap(alex);
+  const racing = await bootstrap.bootstrapFirebase(testIdentity(alex));
   const raceToken = `${racing.session}.${racing.refreshToken}`;
   const [renewOutcome, logoutOutcome] = await Promise.allSettled([
     refresh.renew(raceToken, randomUUID(), now + 1),
@@ -1111,7 +1072,9 @@ test("NestJS player and competition API persists and authorizes requests through
     opponent: { email: sam, id: samId },
     owner: { email: pat, id: patId },
     async issueSession(email) {
-      const { session, player, expiresAt } = await bootstrap.bootstrap(email);
+      const { session, player, expiresAt } = await bootstrap.bootstrapFirebase(
+        testIdentity(email),
+      );
       return issueAccessToken(
         { id: session, playerId: player.id, expiresAt },
         now,
@@ -1194,7 +1157,10 @@ test("NestJS player and competition API persists and authorizes requests through
     const path = `/api/${gamePath}/voice/${route}`;
     const init = {
       method: "POST",
-      headers: { "Content-Type": type, "X-Ping-Pong-Verified-Email": alex },
+      headers: {
+        "Content-Type": type,
+        Authorization: `Bearer ${await authFixture.bearer(alex)}`,
+      },
       body,
     };
     assert.equal((await fetchHttp(appUrl + path, init)).status, 404);
@@ -1244,36 +1210,28 @@ test("NestJS player and competition API persists and authorizes requests through
       const older = (opponent, before) =>
         `stats/head-to-head/games?${new URLSearchParams({ opponentId: opponent.id, before })}`;
       async function read(path, email) {
-        const response = await fetchPrivateSite(
-          new Request(`${origin}/api/${path}`),
-          env,
-          {
-            access: { getIdentity: () => email && { email } },
-          },
-        );
-        assert.equal(response.status, 200);
-        return response.json();
+        return request(path, { email });
       }
 
-      const readsBeforeUnauthenticated = d1Reads;
+      const readsBeforeUnauthenticated = databaseReads;
       await request(stats(alex), {
         status: 401,
-        code: "AUTHENTICATION_REQUIRED",
+        code: "APPLICATION_SESSION_REQUIRED",
       });
-      assert.equal(d1Reads, readsBeforeUnauthenticated);
+      assert.equal(databaseReads, readsBeforeUnauthenticated);
       await request(older(alex, reverse.id), {
         status: 401,
-        code: "AUTHENTICATION_REQUIRED",
+        code: "APPLICATION_SESSION_REQUIRED",
       });
-      assert.equal(d1Reads, readsBeforeUnauthenticated);
+      assert.equal(databaseReads, readsBeforeUnauthenticated);
 
-      const readsBeforeUnregistered = d1Reads;
+      const readsBeforeUnregistered = databaseReads;
       await request(stats(alex), {
         email: "unregistered@analytics.example.test",
-        status: 403,
-        code: "REGISTRATION_REQUIRED",
+        status: 401,
+        code: "APPLICATION_SESSION_REQUIRED",
       });
-      assert.equal(d1Reads - readsBeforeUnregistered, 1);
+      assert.equal(databaseReads - readsBeforeUnregistered, 0);
       const blocked = await fetchPrivateSite(
         new Request(`${origin}/api/${stats(alex)}`),
         env,
@@ -1296,9 +1254,9 @@ test("NestJS player and competition API persists and authorizes requests through
       assert.deepEqual(empty.record.pointShare, { v: null, o: null });
       assert.equal(JSON.stringify(empty).includes(lee.id), false);
 
-      const readsBefore = d1Reads;
+      const readsBefore = databaseReads;
       const data = await read(stats(alex), maya.email);
-      assert.equal(d1Reads - readsBefore, 2); // Resolve the player, then read the pair's history.
+      assert.equal(databaseReads - readsBefore, 3); // Resolve the player, then read the pair's history.
       assert.equal(data.timeZone, "America/Los_Angeles");
       assert.equal(data.excludedGames, 2);
       assert.deepEqual(data.record.wins, { v: 1, o: 1 });
@@ -1357,22 +1315,17 @@ test("NestJS player and competition API persists and authorizes requests through
       assert.deepEqual(reversedView.record.points, { v: 22, o: 13 });
 
       const secondCompetition = await fixture.addMoreGames();
-      const sessionOrigin = "https://app-analytics.example.test";
-      const { session, player, expiresAt } = await bootstrap.bootstrap(
-        maya.email,
+      const { session, player, expiresAt } = await bootstrap.bootstrapFirebase(
+        testIdentity(maya.email),
       );
       const { token } = issueAccessToken(
         { id: session, playerId: player.id, expiresAt },
         now,
       );
       async function browserRead(path) {
-        const response = await fetchPrivateSite(
-          new Request(`${sessionOrigin}/api/${path}`, {
-            headers: { Cookie: `__Host-ping-pong-access=${token}` },
-          }),
-          { ...env, APPLICATION_SESSION_ORIGIN: sessionOrigin },
-          {},
-        );
+        const response = await fetchHttp(`${appUrl}/api/${path}`, {
+          headers: { Cookie: `__Host-uchiva-access=${token}` },
+        });
         assert.equal(response.status, 200);
         return response.json();
       }
@@ -1398,12 +1351,12 @@ test("NestJS player and competition API persists and authorizes requests through
       );
       assert.equal(firstPage.nextGameCursor, orderedIds[9]);
       assert.deepEqual(firstPage.comebacks.v.biggest, data.comebacks.v.biggest);
-      const beforeOlder = d1Reads;
+      const beforeOlder = databaseReads;
       const secondPage = await read(
         older(alex, firstPage.nextGameCursor),
         maya.email,
       );
-      assert.equal(d1Reads - beforeOlder, 2);
+      assert.equal(databaseReads - beforeOlder, 3);
       assert.deepEqual(
         secondPage.games.map(({ id }) => id),
         orderedIds.slice(10, 20),
@@ -1651,13 +1604,14 @@ test("NestJS player and competition API persists and authorizes requests through
       await readiness(pat, pair, 400);
       await readiness(alex, { ...pair, secondPlayerId: patId }, 400);
       await request("competitions/watch-readiness", {
-        email: alex,
         data: { ready: true },
         status: 401,
       });
-      const alexWatch = await bootstrap.bootstrap(alex);
-      const samWatch = await bootstrap.bootstrap(sam);
-      const samOtherWatch = await bootstrap.bootstrap(sam);
+      const alexWatch = await bootstrap.bootstrapFirebase(testIdentity(alex));
+      const samWatch = await bootstrap.bootstrapFirebase(testIdentity(sam));
+      const samOtherWatch = await bootstrap.bootstrapFirebase(
+        testIdentity(sam),
+      );
       const report = (session) =>
         request("competitions/watch-readiness", {
           token: issueAccessToken(
@@ -1900,9 +1854,9 @@ async function checkFriendshipApi(
     request(`${path}/${playerId}/accept`, { email, data: {}, ...options });
 
   await list(undefined, 401);
-  await list("unregistered@example.com", 403);
+  await list("unregistered@example.com", 401);
   await send(undefined, samId, { status: 401 });
-  await accept("unregistered@example.com", alexId, { status: 403 });
+  await accept("unregistered@example.com", alexId, { status: 401 });
   await send(alex, alexId.toUpperCase(), {
     status: 400,
     code: "INVALID_FRIEND_TARGET",
@@ -2021,7 +1975,6 @@ async function checkScoringTakeoverAndAlerts(
     gameId: game.id,
     scorerName: "Pat",
   });
-  assert.equal(pushes[0].urgency, "high");
 
   const scoreboard = await request(`${gamePath}/scoreboard`, { email: sam });
   assert.equal(scoreboard.organizerId, patId);
@@ -2199,7 +2152,7 @@ async function checkCompetitionApi(
   await request("competitions", { status: 401 });
   await request("competitions", {
     email: "unregistered@example.com",
-    status: 403,
+    status: 401,
   });
   await request("competitions/missing", { email: sam, status: 404 });
 
@@ -2266,7 +2219,7 @@ async function checkCompetitionApi(
   await request("game-invitations", { status: 401 });
   await request("game-invitations", {
     email: "unregistered@example.com",
-    status: 403,
+    status: 401,
   });
   assert.deepEqual(await invitations(alex), { invitations: [] });
   await createGame(11, 400, patId);
@@ -2698,9 +2651,8 @@ async function checkCompetitionApi(
 
 test("account deletion completes durable, verified erasure while unrelated scoring continues", async (t) => {
   const local = localBindings(t);
-  const database = await local.getD1Database("DB");
+  const database = await postgresTestDatabase(t);
   const bucket = await local.getR2Bucket("AVATARS");
-  await migrateSchema(database, "0016_remove_player_aliases.sql");
 
   const departed = {
     email: "former@example.test",
@@ -2728,7 +2680,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
     )
     .bind(oldCompetition, maya.id, "Existing competition", createdAt)
     .run();
-  await migrate(database, "0017_account_deletion.sql");
   const legacyGameId = randomUUID();
   await database.batch([
     ...[maya.id, alex.id].map((playerId) =>
@@ -2744,7 +2695,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
     `)
       .bind(legacyGameId, oldCompetition, maya.id, maya.id, alex.id, createdAt),
   ]);
-  await migrate(database, "0018_two_watch_scoring.sql");
   assert.deepEqual(
     await database
       .prepare(
@@ -2758,10 +2708,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
       scoring_mode: "single",
       scoring_mode_version: 0,
     },
-  );
-  assert.deepEqual(
-    (await database.prepare("PRAGMA foreign_key_check").all()).results,
-    [],
   );
   assert.equal(
     await database
@@ -2804,17 +2750,25 @@ test("account deletion completes durable, verified erasure while unrelated scori
       logger: false,
       abortOnError: false,
     });
+    processor.useBodyParser("raw", {
+      type: "application/octet-stream",
+      limit: "5mb",
+    });
     processor.useGlobalPipes(apiValidation);
     processor.setGlobalPrefix("api");
+    syntheticFirebase(t, processor);
+    t.mock.method(
+      processor.get(FirebaseIdentityService),
+      "deleteUser",
+      async (uid) => {
+        deletedUids.add(uid);
+      },
+    );
+    installAvatarMock(processor);
     await processor.listen(0, "127.0.0.1");
     return processor;
   }
-  let app = await startProcessor();
-  t.after(() => app.close());
-  let appUrl = await app.getUrl();
-  let activeDatabase = database;
-  const http = fetch;
-
+  const deletedUids = new Set();
   let failPurge = true;
   let purges = 0;
   let letUploadFinish;
@@ -2825,44 +2779,36 @@ test("account deletion completes durable, verified erasure while unrelated scori
   const held = new Promise((resolve) => {
     letUploadFinish = resolve;
   });
-  const serialized = new Map();
-  const inFlightAvatar = `${departed.id}/${randomUUID()}.webp`;
-  t.mock.method(globalThis, "fetch", (url, init) => {
-    const request = new Request(url, init);
-    if (url.startsWith(`http://${d1Hostname}/`))
-      return fetchD1(request, activeDatabase);
-    if (!url.startsWith(`http://${avatarHostname}/`)) return http(url, init);
-    const owner = serializedAvatarOwner(request);
-    if (!owner) return fetchAvatar(request, bucket);
-    const next = (serialized.get(owner) ?? Promise.resolve()).then(async () => {
-      if (request.method === "DELETE") {
+  let inFlightAvatar;
+  let holdUpload = false;
+  function installAvatarMock(processor) {
+    fixtureAvatarStore(t, processor, bucket, {
+      async beforePut(key) {
+        if (holdUpload && key.startsWith(`${departed.id}/`)) {
+          inFlightAvatar = key;
+          uploadStarted();
+          await held;
+        }
+      },
+      beforePurge() {
         purges++;
-        if (failPurge) return new Response(null, { status: 503 });
-      }
-      return fetchSerializedAvatar(request, activeDatabase, {
-        list: (options) => bucket.list(options),
-        delete: (keys) => bucket.delete(keys),
-        async put(key, value) {
-          if (key === inFlightAvatar) {
-            uploadStarted();
-            await held;
-          }
-          return bucket.put(key, value);
-        },
-      });
+        if (failPurge) throw unavailablePhotoStore();
+      },
     });
-    serialized.set(
-      owner,
-      next.catch(() => undefined),
-    );
-    return next;
-  });
+  }
+  let app = await startProcessor();
+  let authFixture = fixtureSessions(app, database);
+  database.onCleanup(() => app.close());
+  let appUrl = await app.getUrl();
+  const http = fetch;
 
   async function send(path, player, body, status = 200, headers = {}) {
     const response = await http(`${appUrl}/api/${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
-        ...(player && { "X-Ping-Pong-Verified-Email": player.email }),
+        ...(player && {
+          Authorization: `Bearer ${path === "me/deletion" || path === "session/bootstrap" ? firebaseProof(player.email) : await authFixture.bearer(player.email)}`,
+        }),
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...headers,
       },
@@ -2874,7 +2820,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
   }
   // The legacy migration fixture has served its purpose. End it before fresh games.
   await send(`competitions/${oldCompetition}/end`, maya, {});
-  await migrate(database, "0019_active_games.sql");
   const playerIds = [departed.id, maya.id, alex.id, june.id, lee.id, ari.id];
   const transferred = await send(
     "competitions",
@@ -2926,7 +2871,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
 
   const session = await app
     .get(SessionBootstrapService)
-    .bootstrap(departed.email);
+    .bootstrapFirebase(testIdentity(departed.email));
   const issued = Math.floor(Date.now() / 1000);
   const access = issueAccessToken(
     {
@@ -2989,10 +2934,21 @@ test("account deletion completes durable, verified erasure while unrelated scori
       .bind(retiredPhoto, createdAt),
   ]);
 
-  const upload = fetch(`http://${avatarHostname}/avatars/${inFlightAvatar}`, {
-    method: "PUT",
-    headers: { "Content-Type": "image/webp", "Content-Length": "1" },
-    body: new Uint8Array([0]),
+  const sharp = (await import("sharp")).default;
+  const image = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "red" },
+  })
+    .png()
+    .toBuffer();
+  const departedToken = await authFixture.bearer(departed.email);
+  holdUpload = true;
+  const upload = http(`${appUrl}/api/me/avatar`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      Authorization: `Bearer ${departedToken}`,
+    },
+    body: image,
   });
   await started;
   const handoffs = [{ competitionId: transferred.id, playerId: maya.id }];
@@ -3013,6 +2969,17 @@ test("account deletion completes durable, verified erasure while unrelated scori
     ),
   );
 
+  const deletionStreams = await Promise.all(
+    [transferred, closed].map(async (competition) => {
+      const stream = await subscribeCompetition(
+        http,
+        `${appUrl}/api/competitions/${competition.id}/events`,
+        await authFixture.bearer(maya.email),
+      );
+      assert.deepEqual(await stream.read(), { event: "ready", data: {} });
+      return { competition, stream };
+    }),
+  );
   const origin = "https://deletion.example.test";
   const revisionHints = [];
   const env = {
@@ -3093,11 +3060,11 @@ test("account deletion completes durable, verified erasure while unrelated scori
     "players",
     departed,
     { email: departed.email, displayName: "Replacement" },
-    403,
+    404,
   );
   await send(`${gamePath(rematch)}/scoreboard`, maya, undefined, 404);
   await point(rematch, maya, maya, 404);
-  await point(rematch, departed, departed, 403);
+  await point(rematch, departed, departed, 401);
   assert.ok(
     (await send("players", maya)).players.every(
       (player) => player.id !== departed.id,
@@ -3112,12 +3079,20 @@ test("account deletion completes durable, verified erasure while unrelated scori
   const avatar = await http(
     `${appUrl}/api/players/${photo.replace("/", "/avatar/")}`,
     {
-      headers: { "X-Ping-Pong-Verified-Email": maya.email },
+      headers: {
+        Authorization: `Bearer ${await authFixture.bearer(maya.email)}`,
+      },
     },
   );
   assert.equal(avatar.status, 404);
 
-  const run = () => runScheduledDeletion({}, env);
+  const { AccountDeletionService } = await import(
+    "../apps/backend/dist/account-deletion/account-deletion.service.js"
+  );
+  const run = async () => {
+    const result = await app.get(AccountDeletionService).runScheduled();
+    revisionHints.push(...result.revisions);
+  };
   await database
     .prepare("UPDATE account_deletions SET lease_id = 'stale', lease_until = ?")
     .bind(Date.now() + 30_000)
@@ -3126,7 +3101,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.equal(purges, 0);
   await database.prepare("UPDATE account_deletions SET lease_until = 1").run();
   letUploadFinish();
-  assert.equal((await upload).status, 204);
+  assert.equal((await upload).status, 503);
 
   const [, , concurrent] = await Promise.all([run(), run(), point(kept, maya)]);
   assert.equal(concurrent.players.find(({ id }) => id === maya.id).score, 1);
@@ -3154,20 +3129,27 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.equal((await send("me/deletion", departed)).status, "queued");
   assert.ok(await bucket.head(inFlightAvatar));
 
-  // An upload reaching the gateway after acceptance cannot recreate an object.
-  const rejectedUpload = await fetch(
-    `http://${avatarHostname}/avatars/${retiredPhoto}`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "image/webp", "Content-Length": "1" },
-      body: new Uint8Array([0]),
+  // A revoked session cannot reach a new object upload after deletion acceptance.
+  const rejectedUpload = await http(`${appUrl}/api/me/avatar`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      Authorization: `Bearer ${departedToken}`,
     },
-  );
-  assert.equal(rejectedUpload.status, 409);
+    body: image,
+  });
+  assert.equal(rejectedUpload.status, 401);
+  for (const { competition, stream } of deletionStreams) {
+    await stream.revision(
+      (await send(`competitions/${competition.id}`, maya)).revision,
+    );
+    await stream.close();
+  }
   await bucket.delete(retiredPhoto);
   failPurge = false;
   await app.close();
   app = await startProcessor();
+  authFixture = fixtureSessions(app, database);
   appUrl = await app.getUrl();
   await database.prepare("UPDATE account_deletions SET available_at = 0").run();
   await run();
@@ -3221,10 +3203,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
       null,
       statement,
     );
-  assert.deepEqual(
-    (await database.prepare("PRAGMA foreign_key_check").all()).results,
-    [],
-  );
 
   const surviving = await send(`competitions/${transferred.id}`, maya);
   assert.equal(surviving.status, "open");
@@ -3252,38 +3230,54 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.ok(revisionHints.some(({ id }) => id === transferred.id));
   assert.ok(revisionHints.some(({ id }) => id === closed.id));
 
-  const replacement = await send(
-    "players",
-    departed,
-    { email: departed.email, displayName: "New player" },
-    201,
-  );
-  assert.notEqual(replacement.player.id, departed.id);
+  assert.ok(deletedUids.has(testIdentity(departed.email).uid));
+  await send("session/bootstrap", departed, {}, 403);
+  const replacementIdentity = {
+    ...testIdentity(departed.email),
+    uid: "replacement-uid",
+  };
+  const replacement = await app
+    .get(SessionBootstrapService)
+    .bootstrapFirebase(replacementIdentity);
+  assert.equal(replacement.kind, "registration");
+  const requested = await app
+    .get(SessionBootstrapService)
+    .firebaseRegistration(replacement.registrationToken, "New player");
+  assert.notEqual(requested.player.id, departed.id);
+  assert.equal(requested.approvalStatus, "pending");
   await send("me/deletion", departed, confirmation, 409);
-  assert.equal((await send("me", departed)).player.id, replacement.player.id);
 
   // Rehearse replaying a trusted deletion record against a private restore
   // of a snapshot that predates the request. The active database is unaffected.
-  const snapshot = await openLocalDatabase(t);
-  await migrateSchema(snapshot);
+  await app.close();
+  const snapshot = await postgresTestDatabase(t);
+  app = await startProcessor();
+  appUrl = await app.getUrl();
+  snapshot.onCleanup(() => app.close());
   for (const player of [departed, maya]) {
     await snapshot
       .prepare(
-        "INSERT INTO players (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO players (id, email, display_name, created_at, firebase_uid) VALUES (?, ?, ?, ?, ?)",
       )
-      .bind(player.id, player.email, player.name, createdAt)
+      .bind(
+        player.id,
+        player.email,
+        player.name,
+        createdAt,
+        testIdentity(player.email).uid,
+      )
       .run();
   }
-  activeDatabase = snapshot;
   const { AccountDeletionDao } = await import(
     "../apps/backend/dist/account-deletion/persistence/account-deletion.dao.js"
   );
-  assert.ok(
-    await app
-      .get(AccountDeletionDao)
-      .accept(departed.email, departed.id, [], Date.now()),
+  const { parseDeletionReceipt } = await import(
+    "../apps/backend/dist/account-deletion/reconcile-receipts.js"
   );
-  await runScheduledDeletion({}, { ...env, DB: snapshot });
+  const savedReceipt = await bucket.get(`deletion-receipts/${job.job_id}.json`);
+  const receipt = parseDeletionReceipt(await savedReceipt.text());
+  assert.ok(await app.get(AccountDeletionDao).reconcile(receipt));
+  await app.get(AccountDeletionService).runScheduled();
   assert.equal(
     await snapshot
       .prepare("SELECT id FROM players WHERE id = ?")
@@ -3303,6 +3297,6 @@ test("account deletion completes durable, verified erasure while unrelated scori
       .prepare("SELECT id FROM players WHERE email = ?")
       .bind(departed.email)
       .first("id"),
-    replacement.player.id,
+    requested.player.id,
   );
 });

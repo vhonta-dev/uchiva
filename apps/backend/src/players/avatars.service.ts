@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import { sql } from "kysely";
 import { apiError } from "../api-errors.ts";
-import { avatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
+import { AvatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
+import { Database } from "../infrastructure/database/database.ts";
 import { normalizeAvatar } from "./normalize-avatar.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
 import { privatePlayer } from "./player.view.ts";
@@ -12,6 +14,8 @@ export class AvatarsService {
   constructor(
     @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(PlayersDao) private readonly dao: PlayersDao,
+    @Inject(Database) private readonly database: Database,
+    @Inject(AvatarStorage) private readonly storage: AvatarStorage,
   ) {}
 
   async uploadAvatar(identity: string | undefined, body: unknown) {
@@ -24,7 +28,16 @@ export class AvatarsService {
       new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     );
     if (!queued) throw accountPendingDeletion();
-    await avatarStorage(key, "PUT", bytes);
+    await this.database.playerStorage(player.id, async (transaction) => {
+      const {
+        rows: [active],
+      } =
+        await sql`SELECT id FROM active_players WHERE id=${player.id} AND approval_status='approved'`.execute(
+          transaction,
+        );
+      if (!active) throw accountPendingDeletion();
+      await this.storage.put(key, bytes);
+    });
     return this.updateAvatar(player, key);
   }
 
@@ -55,7 +68,8 @@ export class AvatarsService {
   }
 
   private async discardAvatar(key: string) {
-    await avatarStorage(key, "DELETE")
+    await this.storage
+      .delete(key)
       .then(() => this.dao.removeAvatarFromQueue(key))
       .catch(() => {
         console.error("Could not remove retired avatar");
@@ -79,8 +93,8 @@ export class AvatarsService {
     const missing = () =>
       apiError(404, "AVATAR_NOT_FOUND", "This photo is unavailable.");
     if (!key || key !== `${id}/${version}`) throw missing();
-    const response = await avatarStorage(key, "GET");
-    if (response.status === 404) throw missing();
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = await this.storage.read(key);
+    if (!bytes) throw missing();
+    return bytes;
   }
 }

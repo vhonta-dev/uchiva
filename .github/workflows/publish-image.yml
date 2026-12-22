@@ -1,0 +1,39 @@
+name: Publish Uchiva image
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: uchiva-publish
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Verify the release source
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          npm ci
+          npm run check
+      - name: Build and verify the production image
+        run: |
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "uchiva-candidate:$GITHUB_SHA" .
+          UCHIVA_TEST_IMAGE="uchiva-candidate:$GITHUB_SHA" node --test deploy/container-smoke.mjs
+      - name: Publish reviewed immutable image
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+        run: bash deploy/publish-image.sh

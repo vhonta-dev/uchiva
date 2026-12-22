@@ -18,21 +18,23 @@ type RotationRecovery = {
 };
 
 const sessionFields = sql`
-  id, player_id AS playerId, issued_at AS issuedAt, expires_at AS expiresAt`;
+  id, player_id AS "playerId", issued_at AS "issuedAt", expires_at AS "expiresAt"`;
 
 const activeSession = (id: string, now: number) => sql`
-  id = ${id} AND issued_at <= ${now} AND expires_at > ${now} AND revoked_at IS NULL`;
+  id = ${id} AND issued_at <= ${now} AND expires_at > ${now} AND revoked_at IS NULL
+  AND EXISTS (SELECT 1 FROM active_players WHERE id=application_sessions.player_id AND approval_status='approved'
+    AND firebase_uid=application_sessions.firebase_uid)`;
 
 @Injectable()
 export class SessionsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
 
   async create(session: NewSession) {
-    const [saved] = await this.database.query(
+    const [saved] = await this.database.mutate(
       sql<{ id: string }>`
-        INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at)
-        SELECT ${session.id}, id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}
-        FROM active_players WHERE id = ${session.playerId}
+        INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at, firebase_uid)
+        SELECT ${session.id}, id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}, firebase_uid
+        FROM active_players WHERE id = ${session.playerId} AND approval_status='approved' AND firebase_uid IS NOT NULL
         RETURNING id
       `.compile(queries),
     );
@@ -44,50 +46,57 @@ export class SessionsDao {
     email: string,
     now: number,
     expiresAt: number,
+    firebaseUid: string,
   ) {
-    const [, [saved]] = await this.database.batch([
+    const [, [saved]] = await this.database.writeBatch([
       sql`DELETE FROM application_registration_grants WHERE expires_at <= ${now}`.compile(
         queries,
       ),
       sql<{ digest: string }>`
-        INSERT INTO application_registration_grants (digest, email, expires_at)
-        SELECT ${digest}, ${email}, ${expiresAt}
+        INSERT INTO application_registration_grants (digest, email, expires_at, firebase_uid)
+        SELECT ${digest}, ${email}, ${expiresAt}, ${firebaseUid}
         WHERE NOT EXISTS (
           SELECT 1 FROM players JOIN account_deletions ON player_id = players.id
-          WHERE players.email = ${email}
-        )
+          WHERE players.email = ${email} OR players.firebase_uid = ${firebaseUid}
+        ) AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE firebase_uid=${firebaseUid})
+          AND NOT EXISTS (SELECT 1 FROM firebase_deletion_tombstones WHERE firebase_uid=${firebaseUid} AND expires_at>${now * 1000})
         RETURNING digest
       `.compile(queries),
     ]);
     return saved;
   }
 
-  async findRegistrationEmail(digest: string, now: number) {
+  async findRegistrationIdentity(digest: string, now: number) {
     const [grant] = await this.database.query(
-      sql<{ email: string }>`
-        SELECT email FROM application_registration_grants
-        WHERE digest = ${digest} AND expires_at > ${now}
+      sql<{ uid: string; email: string; expiresAt: number }>`
+        SELECT firebase_uid AS uid, email, expires_at AS "expiresAt"
+        FROM application_registration_grants
+        WHERE digest=${digest} AND expires_at>${now} AND firebase_uid IS NOT NULL
       `.compile(queries),
     );
-    return grant?.email;
+    return grant;
   }
 
   async completeRegistration(digest: string, session: NewSession) {
-    const [[created]] = await this.database.batch([
-      sql<{ id: string }>`
-        INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at)
-        SELECT ${session.id}, player.id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}
-        FROM application_registration_grants AS grant
-        JOIN active_players AS player ON player.email = grant.email
-        WHERE grant.digest = ${digest} AND grant.expires_at > ${session.issuedAt}
-          AND player.id = ${session.playerId}
+    return this.database.write(async (transaction) => {
+      const {
+        rows: [created],
+      } = await sql<{ id: string }>`
+        INSERT INTO application_sessions (id, player_id, refresh_digest, issued_at, expires_at, firebase_uid)
+        SELECT ${session.id}, player.id, ${session.refreshDigest}, ${session.issuedAt}, ${session.expiresAt}, player.firebase_uid
+        FROM application_registration_grants AS registration
+        JOIN active_players AS player ON player.firebase_uid=registration.firebase_uid
+        WHERE registration.digest = ${digest} AND registration.expires_at > ${session.issuedAt}
+          AND player.id = ${session.playerId} AND player.approval_status='approved'
         RETURNING id
-      `.compile(queries),
-      sql`
-        DELETE FROM application_registration_grants WHERE digest = ${digest} AND changes() = 1
-      `.compile(queries),
-    ]);
-    return created;
+      `.execute(transaction);
+      if (created) {
+        await sql`DELETE FROM application_registration_grants WHERE digest = ${digest}`.execute(
+          transaction,
+        );
+      }
+      return created;
+    });
   }
 
   async findActive(id: string, now: number) {
@@ -101,8 +110,9 @@ export class SessionsDao {
 
   async findActiveIdentity(id: string, now: number) {
     const [session] = await this.database.query(
-      sql<Session & { email: string }>`
-        SELECT ${sessionFields}, (SELECT email FROM players WHERE players.id = player_id) AS email
+      sql<Session & { email: string; firebaseUid: string | null }>`
+        SELECT ${sessionFields}, (SELECT email FROM players WHERE players.id = player_id) AS email,
+          (SELECT firebase_uid FROM players WHERE players.id=player_id) AS "firebaseUid"
         FROM application_sessions WHERE ${activeSession(id, now)}
       `.compile(queries),
     );
@@ -127,45 +137,49 @@ export class SessionsDao {
         RETURNING ${sessionFields}
       `.compile(queries);
     if (!recovery) {
-      const [session] = await this.database.query(update);
+      const [session] = await this.database.mutate(update);
       return session;
     }
-    const [[session]] = await this.database.batch([
-      update,
-      sql`
+    return this.database.write(async (transaction) => {
+      const {
+        rows: [session],
+      } = await transaction.executeQuery(update);
+      if (session) {
+        await sql`
         INSERT INTO application_session_recoveries (
           session_id, operation_id, previous_digest, successor_digest, encrypted_successor, expires_at
         )
-        SELECT ${id}, ${recovery.operationId}, ${currentDigest}, ${nextDigest},
-          ${recovery.encryptedSuccessor}, ${recovery.expiresAt} WHERE changes() = 1
+        VALUES (${id}, ${recovery.operationId}, ${currentDigest}, ${nextDigest},
+          ${recovery.encryptedSuccessor}, ${recovery.expiresAt})
         ON CONFLICT (session_id) DO UPDATE SET operation_id = excluded.operation_id,
           previous_digest = excluded.previous_digest, successor_digest = excluded.successor_digest,
           encrypted_successor = excluded.encrypted_successor, expires_at = excluded.expires_at
-      `.compile(queries),
-      sql`DELETE FROM application_session_recoveries WHERE expires_at <= ${now}`.compile(
-        queries,
-      ),
-    ]);
-    return session;
+        `.execute(transaction);
+      }
+      await sql`DELETE FROM application_session_recoveries WHERE expires_at <= ${now}`.execute(
+        transaction,
+      );
+      return session;
+    });
   }
 
   async findRefreshState(id: string, digest: string, now: number) {
     const [session] = await this.database.query(
       sql<
         Session & {
-          isCurrent: number;
-          wasConsumed: number;
+          isCurrent: boolean;
+          wasConsumed: boolean;
           operationId: string | null;
-          isPrevious: number | null;
+          isPrevious: boolean | null;
           encryptedSuccessor: string | null;
           recoveryExpiresAt: number | null;
         }
       >`
-        SELECT ${sessionFields}, refresh_digest = ${digest} AS isCurrent,
+        SELECT ${sessionFields}, refresh_digest = ${digest} AS "isCurrent",
           EXISTS (SELECT 1 FROM application_session_consumed_tokens
-            WHERE session_id = ${id} AND refresh_digest = ${digest}) AS wasConsumed,
-          operation_id AS operationId, previous_digest = ${digest} AS isPrevious,
-          encrypted_successor AS encryptedSuccessor, recovery_expires_at AS recoveryExpiresAt
+            WHERE session_id = ${id} AND refresh_digest = ${digest}) AS "wasConsumed",
+          operation_id AS "operationId", previous_digest = ${digest} AS "isPrevious",
+          encrypted_successor AS "encryptedSuccessor", recovery_expires_at AS "recoveryExpiresAt"
         FROM application_sessions
         LEFT JOIN (
           SELECT session_id, successor_digest, operation_id, previous_digest, encrypted_successor,
@@ -178,7 +192,7 @@ export class SessionsDao {
   }
 
   async revoke(id: string, now: number) {
-    await this.database.query(
+    await this.database.mutate(
       sql`
         UPDATE application_sessions SET revoked_at = ${now}
         WHERE ${activeSession(id, now)}
