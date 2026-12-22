@@ -2,12 +2,14 @@ package dev.vhonta.uchiva.mobile.data.session
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
@@ -30,10 +32,7 @@ internal class FirebaseSignIn(private val context: Context) {
             val result = when (provider) {
                 SignInProvider.Google -> {
                     val request = GetCredentialRequest.Builder().addCredentialOption(
-                        GetGoogleIdOption.Builder()
-                            .setServerClientId(context.getString(R.string.default_web_client_id))
-                            .setFilterByAuthorizedAccounts(false)
-                            .setAutoSelectEnabled(false)
+                        GetSignInWithGoogleOption.Builder(context.getString(R.string.default_web_client_id))
                             .build(),
                     ).build()
                     val credential = CredentialManager.create(activity).getCredential(activity, request).credential
@@ -51,8 +50,12 @@ internal class FirebaseSignIn(private val context: Context) {
             return checkNotNull(result.user?.getIdToken(true)?.await()?.token)
         } catch (_: GetCredentialCancellationException) {
             return null
+        } catch (error: GetCredentialException) {
+            Log.w("UchivaSignIn", "Google credential request failed (${error.type})")
+            throw error
         } catch (error: FirebaseAuthException) {
             if (error.errorCode == "ERROR_WEB_CONTEXT_CANCELED") return null
+            Log.w("UchivaSignIn", "Firebase ${provider.name} sign-in failed (${error.errorCode})")
             throw error
         } finally {
             firebase.signOut()
