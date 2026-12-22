@@ -50,7 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.apiOrigin
-import dev.vhonta.uchiva.mobile.data.network.applicationSessions
+import dev.vhonta.uchiva.mobile.data.session.SignInProvider
+import dev.vhonta.uchiva.mobile.data.players.ApprovalStatus
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDetailScreen
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScoreboard
 import dev.vhonta.uchiva.mobile.ui.competitions.Competitions
@@ -61,7 +62,7 @@ import dev.vhonta.uchiva.mobile.ui.stats.StatsScreen
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
 
 @Composable
-internal fun UchivaScreen(model: UchivaViewModel) {
+internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Unit) {
     val browser = LocalUriHandler.current
     val context = LocalContext.current
     fun openBrowser(url: String) {
@@ -165,15 +166,31 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                             Text("Sign in to Uchiva", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                             Text("Keep score and follow your competitions.", textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(
-                                onClick = if (retry) model::retryProfile else model::signIn,
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !model.busy,
-                            ) { Text(if (retry) "Retry loading profile" else "Sign in") }
+                            if (retry) {
+                                Button(onClick = model::retryProfile, modifier = Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Retry loading profile") }
+                            } else {
+                                Button(onClick = { signIn(SignInProvider.Google) }, modifier = Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Continue with Google") }
+                                Button(onClick = { signIn(SignInProvider.Apple) }, modifier = Modifier.fillMaxWidth(), enabled = !model.busy) { Text("Continue with Apple") }
+                                Text("If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
-                profile == null -> Registration(account.email, model.busy, model::register)
+                profile == null && account.approval != null -> {
+                    Text("Account approval", style = MaterialTheme.typography.titleLarge)
+                    Text(when (account.approval) {
+                        ApprovalStatus.Pending -> "Your profile is awaiting the owner's approval."
+                        ApprovalStatus.Rejected -> "Your request was declined. Contact Uchiva support if you need help."
+                        ApprovalStatus.Suspended -> "Your account is currently suspended."
+                        ApprovalStatus.Approved -> "Your account has been approved. Continue to Uchiva."
+                    })
+                    Button(onClick = model::retryApproval, enabled = !model.busy) { Text("Check approval") }
+                    TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
+                }
+                profile == null -> {
+                    Registration(account.email, model.busy, model::register)
+                    TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
+                }
                 page == UchivaViewModel.Page.Players -> Directory(
                     model.directory, profile, model.busy, model.message,
                     refresh = { model.show(UchivaViewModel.Page.Players) },
@@ -197,6 +214,7 @@ internal fun UchivaScreen(model: UchivaViewModel) {
                     onClick = openPrivacyPolicy,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) { Text("Privacy policy") }
+                TextButton(onClick = openDeletionPage, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Delete account") }
             }
         }
     }
@@ -242,15 +260,13 @@ private fun PhoneNavigation(
                     },
                 )
             }
-            if (applicationSessions) {
-                DropdownMenuItem(
-                    text = { Text("Sign out") },
-                    onClick = {
-                        expanded = false
-                        model.signOut()
-                    },
-                )
-            }
+            DropdownMenuItem(
+                text = { Text("Sign out") },
+                onClick = {
+                    expanded = false
+                    model.signOut()
+                },
+            )
             DropdownMenuItem(
                 text = { Text("Delete account") },
                 onClick = {

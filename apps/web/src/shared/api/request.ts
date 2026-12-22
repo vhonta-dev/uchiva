@@ -21,6 +21,7 @@ export async function request<T>(
     body?: object;
     method?: "POST" | "DELETE";
     photo?: Blob;
+    firebaseProof?: string;
   } = {},
 ): Promise<T> {
   const optionsForFetch: RequestInit = {
@@ -37,15 +38,23 @@ export async function request<T>(
       body: JSON.stringify(options.body),
     }),
   };
+  if (options.firebaseProof) {
+    optionsForFetch.headers = {
+      ...optionsForFetch.headers,
+      Authorization: `Bearer ${options.firebaseProof}`,
+    };
+  }
   const send = () =>
     fetch(`/api/${path}`, optionsForFetch).catch((error: unknown) => {
       if (options.signal?.aborted) throw error;
       throw new ApiError("Could not reach the server. Try again.", 0);
     });
-  if (webSignedOut()) throw new ApiError("Sign in to continue.", 401);
+  if (!options.firebaseProof && webSignedOut())
+    throw new ApiError("Sign in to continue.", 401);
   let response = await send();
 
   if (
+    !options.firebaseProof &&
     appSessionsEnabled() &&
     !path.startsWith("session/") &&
     response.status === 401

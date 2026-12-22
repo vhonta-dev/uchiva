@@ -83,3 +83,7 @@ end-to-end asset rehearsal. Web and native Firebase client migration, release
 publication, browser and paired-device verification, and coordinated cutover
 remain open. Browser sessions and showcase screenshot verification will follow
 the author's review.
+
+## Client integration review checkpoint
+
+The web, Android and iPhone clients now exchange verified Google or Apple Firebase ID tokens for Uchiva application sessions using the registered public client configuration. The registration/approval path fences non-approved profiles, the web owner page uses the protected approval endpoints, and the web deletion flow requires a fresh Firebase proof, including for profile-less identities. Android and iPhone continue using encrypted Uchiva credentials and the paired watch transports. Updated public copy is pending confirmation of the actual production retention periods. The browser, provider, showcase screenshot and physical pairing verification in sections 4–6 remains open for the owner's review, so those task checkboxes remain unchanged. The production server and both native releases must be coordinated at the cutover.

@@ -14,7 +14,6 @@ import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
 import dev.vhonta.uchiva.mobile.data.competitions.PointAction
 import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
-import dev.vhonta.uchiva.mobile.data.network.applicationSessions
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
@@ -88,7 +87,7 @@ internal class WatchScoreboardBridge(
     }
 
     suspend fun reportReadiness() = readinessLock.withLock {
-        if (!applicationSessions || session.account?.player == null) return@withLock
+        if (session.account?.player == null) return@withLock
         val version = session.version
         val now = SystemClock.elapsedRealtime()
         if (lastReadyReport?.let { it.first == version && now - it.second < 60_000L } == true) return@withLock

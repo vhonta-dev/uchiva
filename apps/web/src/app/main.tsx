@@ -21,21 +21,24 @@ import {
   registerServiceWorker,
 } from "@/entities/push-subscription";
 import { AccountDeletion } from "@/pages/account-deletion";
+import { AdminPage, adminAccountsQuery } from "@/pages/admin";
 import {
   CompetitionDetail,
   CompetitionScoreboard,
   CompetitionsPage,
 } from "@/pages/competitions";
 import { PlayersPage } from "@/pages/players";
-import { Registration } from "@/pages/registration";
+import { Approval, Registration } from "@/pages/registration";
+import { SocialSignIn } from "@/pages/sign-in";
 import { StatsPage } from "@/pages/stats";
-import { ApiError } from "@/shared/api/request";
+import { ApiError, request } from "@/shared/api/request";
 import {
   appSessionsEnabled,
+  finishWebSignIn,
   initializeWebSessions,
+  sessionChangeKey,
   signOutKey,
   signOutWeb,
-  startWebSignIn,
   webSignedOut,
   webSignOutPending,
 } from "@/shared/api/web-session";
@@ -89,6 +92,7 @@ function ProductApp() {
   const [signingOut, setSigningOut] = useState(false);
   const me = useQuery({ ...currentPlayerQuery, enabled: !signedOut });
   const registered = Boolean(me.data?.player) && !me.isError;
+  const owner = useQuery({ ...adminAccountsQuery, enabled: registered });
   const { pathname } = useLocation();
   const showTabs =
     registered && !/^\/competitions\/[^/]+\/games\//.test(pathname);
@@ -108,7 +112,7 @@ function ProductApp() {
         .finally(() => setSigningOut(false));
     }
     function sync(event: StorageEvent) {
-      if (event.key === signOutKey) {
+      if (event.key === signOutKey || event.key === sessionChangeKey) {
         client.clear();
         window.location.reload();
       }
@@ -139,10 +143,17 @@ function ProductApp() {
       .finally(() => setSigningOut(false));
   }
 
-  if (
-    appSessionsEnabled() &&
-    (signedOut || (me.error instanceof ApiError && me.error.status === 401))
-  ) {
+  async function bootstrap(proof: string) {
+    await request("session/bootstrap", { body: {}, firebaseProof: proof });
+    finishWebSignIn();
+    client.removeQueries({
+      predicate: (query) => query.queryKey[0] !== "session-config",
+    });
+    setSignedOut(false);
+    await client.invalidateQueries({ queryKey: currentPlayerQuery.queryKey });
+  }
+
+  if (signedOut || (me.error instanceof ApiError && me.error.status === 401)) {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
         <section className="panel w-full max-w-md space-y-4 text-center">
@@ -160,14 +171,10 @@ function ProductApp() {
           {signOutError && (
             <RequestError error={signOutError} retry={signOut} />
           )}
-          <button
-            type="button"
-            className="action w-full"
-            disabled={signingOut}
-            onClick={startWebSignIn}
-          >
-            Sign in
-          </button>
+          <SocialSignIn disabled={signingOut} onProof={bootstrap} />
+          <a className="text-sm underline" href="/account/deletion">
+            Delete account
+          </a>
         </section>
       </main>
     );
@@ -188,13 +195,14 @@ function ProductApp() {
         {registered && (
           <MobileNavigation
             showSections={!showTabs}
+            owner={owner.isSuccess}
             signOut={appSessionsEnabled() ? signOut : undefined}
           />
         )}
-        {registered && appSessionsEnabled() && (
+        {(registered || me.data) && appSessionsEnabled() && (
           <button
             type="button"
-            className="hidden min-h-11 rounded-md border px-3 lg:inline-flex lg:items-center"
+            className={`${registered ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center rounded-md border px-3`}
             onClick={signOut}
           >
             Sign out
@@ -208,7 +216,7 @@ function ProductApp() {
             : undefined
         }
       >
-        {registered && <DesktopNavigation />}
+        {registered && <DesktopNavigation owner={owner.isSuccess} />}
         <main className="min-w-0">
           {registered && me.data?.player && (
             <GameInvitationBanner
@@ -221,7 +229,11 @@ function ProductApp() {
           ) : me.isError ? (
             <RequestError error={me.error} retry={() => void me.refetch()} />
           ) : !me.data.player ? (
-            <Registration key={me.data.email} email={me.data.email} />
+            me.data.approval ? (
+              <Approval status={me.data.approval} signOut={signOut} />
+            ) : (
+              <Registration key={me.data.email} email={me.data.email} />
+            )
           ) : (
             <Routes>
               <Route
@@ -246,6 +258,7 @@ function ProductApp() {
                   <StatsPage key={me.data.player.id} viewer={me.data.player} />
                 }
               />
+              <Route path="/admin/players" element={<AdminPage />} />
               <Route
                 path="*"
                 element={<Navigate to="/competitions" replace />}

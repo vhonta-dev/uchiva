@@ -1,7 +1,8 @@
 package dev.vhonta.uchiva.mobile.app
 
 import android.app.Application
-import android.net.Uri
+import android.app.Activity
+import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,7 +64,7 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
         if (initialized) return
         initialized = true
         app.openWatchInvitation = openWatchInvitation
-        if (session.pending == null) loadProfile()
+        loadProfile()
     }
 
     override fun onCleared() {
@@ -79,28 +80,19 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
 
     fun retryProfile() = loadProfile()
 
-    fun signIn() = requests.run(fallback = "Could not start sign-in. Try again.") {
-        session.startSignIn()
-    }
-
-    fun browserOpened(opened: Boolean) {
-        session.browserOpened(opened)
-        requests.showMessage(if (opened) "Finish signing in in your browser." else "Could not open the sign-in page.")
-    }
-
-    fun finishSignIn(uri: Uri) {
-        when (val callback = session.receiveCallback(uri)) {
-            null -> Unit
-            SessionState.Callback.Incomplete -> requests.showMessage("Sign-in did not complete. Try again.")
-            is SessionState.Callback.Exchange -> requests.run(fallback = "Could not complete sign-in. Try again.") {
-                session.finishSignIn(callback)
-                if (session.account?.player != null) loadCompetitions()
-            }
+    fun signIn(activity: Activity, provider: SignInProvider) = requests.run(fallback = "Could not complete sign-in. Try again.") {
+        if (session.signIn(activity, provider)) {
+            clearPlayerState()
+            if (session.account?.player != null) loadCompetitions()
         }
     }
 
     fun register(name: String) = requests.run {
         if (session.register(name)) loadCompetitions()
+    }
+
+    fun retryApproval() = requests.run {
+        if (session.register(null)) loadCompetitions()
     }
 
     fun signOut() = requests.run(fallback = "Signed out on this device. Try again to finish signing out on the server.") {

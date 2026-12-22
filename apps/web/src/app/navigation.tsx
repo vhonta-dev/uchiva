@@ -42,8 +42,10 @@ function NavigationLinks({
 export function MobileNavigation({
   showSections,
   signOut,
+  owner,
 }: {
   showSections: boolean;
+  owner: boolean;
   signOut: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -72,6 +74,15 @@ export function MobileNavigation({
             <div className={showSections ? "mt-2 border-t pt-2" : ""}>
               <SwitchHandsAlerts />
             </div>
+            {owner && (
+              <NavLink
+                className="nav-link"
+                to="/admin/players"
+                onClick={() => setOpen(false)}
+              >
+                Account administration
+              </NavLink>
+            )}
             {signOut && (
               <button
                 type="button"
@@ -99,10 +110,15 @@ export function MobileTabBar() {
   );
 }
 
-export function DesktopNavigation() {
+export function DesktopNavigation({ owner }: { owner: boolean }) {
   return (
     <aside className="panel sticky top-6 hidden self-start lg:block">
       <NavigationLinks />
+      {owner && (
+        <NavLink className="nav-link" to="/admin/players">
+          Account administration
+        </NavLink>
+      )}
       <div className="mt-2 border-t pt-2">
         <SwitchHandsAlerts />
       </div>

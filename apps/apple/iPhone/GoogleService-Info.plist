@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>112050870401-rmb616bmej7a0sj59q709r8c6jrgngkj.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.112050870401-rmb616bmej7a0sj59q709r8c6jrgngkj</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>112050870401-0a2hl4o6a1i31bpkcpmfhcp4nrcg0sgj.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyA-Aj3ggh9WIuB4u8W8BSpYm5dsiA81mzQ</string>
+	<key>GCM_SENDER_ID</key>
+	<string>112050870401</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>dev.vhonta.uchiva.ios</string>
+	<key>PROJECT_ID</key>
+	<string>vhonta-uchiva-auth</string>
+	<key>STORAGE_BUCKET</key>
+	<string>vhonta-uchiva-auth.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:112050870401:ios:4684d4a09093f6554b9580</string>
+</dict>
+</plist>

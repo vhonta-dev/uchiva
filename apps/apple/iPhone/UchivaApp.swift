@@ -1,4 +1,5 @@
 import SwiftUI
+import GoogleSignIn
 import UchivaCore
 
 @main
@@ -17,6 +18,7 @@ struct UchivaApp: App {
             if let session, let bridge {
                 PhoneShell(session: session, bridge: bridge)
                     .tint(Color(uchiva: UchivaTokens.action))
+                    .onOpenURL { url in _ = GIDSignIn.sharedInstance.handle(url) }
             } else {
                 ContentUnavailableView(
                     "Uchiva unavailable", systemImage: "exclamationmark.triangle",
@@ -66,20 +68,20 @@ private struct PhoneShell: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let registration = session.registration {
-                        Text("Create your player profile").font(.title2.weight(.semibold))
-                        Text(registration.email).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
-                        TextField("Display name", text: $displayName)
-                            .textFieldStyle(.roundedBorder)
-                            .textContentType(.nickname)
-                        Button {
-                            Task { await session.register(displayName) }
-                        } label: {
-                            Text("Create profile").foregroundStyle(Color(uchiva: UchivaTokens.actionText))
-                                .frame(maxWidth: .infinity)
+                        if let approval = registration.approval {
+                            Text("Account approval").font(.title2.weight(.semibold))
+                            Text(approval.message)
+                            Button("Check approval") { Task { await session.register(nil) } }
+                                .buttonStyle(.borderedProminent)
+                        } else {
+                            Text("Create your player profile").font(.title2.weight(.semibold))
+                            Text(registration.email).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
+                            TextField("Display name", text: $displayName)
+                                .textFieldStyle(.roundedBorder).textContentType(.nickname)
+                            Button("Request approval") { Task { await session.register(displayName) } }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Button("Cancel", role: .cancel) { Task { await session.signOut() } }
                     } else {
                         VStack(alignment: .center, spacing: 14) {
@@ -87,13 +89,13 @@ private struct PhoneShell: View {
                             Text("Keep score and follow your competitions.")
                                 .foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
                                 .multilineTextAlignment(.center)
-                            Button {
-                                Task { await session.signIn() }
-                            } label: {
-                                Text("Sign in").foregroundStyle(Color(uchiva: UchivaTokens.actionText)).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
+                            Button { Task { await session.signIn(.google) } } label: {
+                                Text("Continue with Google").foregroundStyle(Color(uchiva: UchivaTokens.actionText)).frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent).controlSize(.large)
+                            AppleSignInButton { Task { await session.signIn(.apple) } }
+                                .frame(height: 48)
+                            Text("If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).").font(.footnote)
+
                         }
                         .padding(24)
                         .frame(maxWidth: .infinity)
@@ -102,6 +104,9 @@ private struct PhoneShell: View {
                     }
                     if let privacy = try? session.api.url("/privacy") {
                         Link("Privacy policy", destination: privacy).font(.footnote)
+                    }
+                    if let deletion = try? session.api.url("/account/deletion") {
+                        Link("Delete account", destination: deletion).font(.footnote)
                     }
                 }
                 .frame(maxWidth: 420)

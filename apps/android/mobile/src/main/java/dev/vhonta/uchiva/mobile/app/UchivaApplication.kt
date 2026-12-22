@@ -17,7 +17,7 @@ class UchivaApplication : Application() {
     internal val competitions = CompetitionRepository()
     internal val invitations = GameInvitationRepository()
     internal val session by lazy {
-        SessionState(SessionRepository(this, "$packageName:/oauth/callback"), players)
+        SessionState(SessionRepository(this), players)
     }
     internal val watchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal var openWatchInvitation: (suspend (GameInvitation) -> String)? = null

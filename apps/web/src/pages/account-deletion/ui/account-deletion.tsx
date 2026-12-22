@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetPushSubscription } from "@/entities/push-subscription";
+import { SocialSignIn } from "@/pages/sign-in";
 import { ApiError } from "@/shared/api/request";
-import {
-  appSessionsEnabled,
-  signOutWeb,
-  startWebSignIn,
-} from "@/shared/api/web-session";
+import { finishWebDeletion } from "@/shared/api/web-session";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import {
   accountDeletionOptions,
@@ -15,9 +13,15 @@ import {
 
 export function AccountDeletion() {
   const client = useQueryClient();
+  const [proof, setProof] = useState<string>();
+  const [verification, setVerification] = useState(0);
   const options = useQuery({
-    queryKey: ["account-deletion"],
-    queryFn: ({ signal }) => accountDeletionOptions(signal),
+    queryKey: ["account-deletion", verification],
+    queryFn: ({ signal }) => {
+      if (!proof) throw new Error("Sign in again.");
+      return accountDeletionOptions(signal, proof);
+    },
+    enabled: Boolean(proof),
     retry: false,
   });
   const [successors, setSuccessors] = useState<Record<string, string>>({});
@@ -27,16 +31,19 @@ export function AccountDeletion() {
       playerId,
       handoffs,
     }: {
-      playerId: string;
+      playerId: string | null;
       handoffs: Handoff[];
-    }) => queueAccountDeletion(playerId, handoffs),
+    }) => {
+      if (!proof) throw new Error("Sign in again.");
+      return queueAccountDeletion(playerId, handoffs, proof);
+    },
     onSuccess: () => {
       client.removeQueries({
         predicate: ({ queryKey }) =>
           queryKey[0] !== "session-config" &&
           queryKey[0] !== "account-deletion",
       });
-      if (appSessionsEnabled()) void signOutWeb().catch(() => undefined);
+      setProof(undefined);
     },
   });
   const pending =
@@ -44,11 +51,20 @@ export function AccountDeletion() {
     options.data?.status === "queued" ||
     (options.error instanceof ApiError &&
       options.error.code === "ACCOUNT_DELETION_PENDING");
+  useEffect(() => {
+    if (!pending) return;
+    finishWebDeletion();
+    setProof(undefined);
+    client.removeQueries({
+      predicate: ({ queryKey }) =>
+        queryKey[0] !== "session-config" && queryKey[0] !== "account-deletion",
+    });
+    void forgetPushSubscription().catch(() => undefined);
+  }, [pending, client]);
   const needsSignIn =
-    options.error instanceof ApiError && options.error.status === 401;
-  const noAccount =
-    options.error instanceof ApiError &&
-    options.error.code === "ACCOUNT_NOT_FOUND";
+    !proof ||
+    (options.error instanceof ApiError && options.error.status === 401) ||
+    (deletion.error instanceof ApiError && deletion.error.status === 401);
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
@@ -59,16 +75,21 @@ export function AccountDeletion() {
             Your deletion request is queued. Your account is signed out and
             cleanup will continue in the background.
           </p>
-        ) : needsSignIn || noAccount ? (
+        ) : needsSignIn ? (
           <>
             <p>
-              {noAccount
-                ? "An Uchiva account was not found for this sign-in."
-                : "Sign in with the account you want to delete."}
+              Verify the Google or Apple account you want to delete. Sign in
+              again even if you already have an Uchiva session.
             </p>
-            <button type="button" className="action" onClick={startWebSignIn}>
-              {noAccount ? "Sign in with another account" : "Sign in"}
-            </button>
+            <SocialSignIn
+              onProof={async (fresh) => {
+                deletion.reset();
+                setConfirmed(false);
+                setSuccessors({});
+                setProof(fresh);
+                setVerification((value) => value + 1);
+              }}
+            />
           </>
         ) : options.isPending ? (
           <Loading>Checking your account…</Loading>
@@ -93,17 +114,24 @@ export function AccountDeletion() {
                     : [];
                 },
               );
-              deletion.mutate({ playerId: options.data.player.id, handoffs });
+              deletion.mutate({
+                playerId: options.data.player?.id ?? null,
+                handoffs,
+              });
             }}
           >
             <p>
-              Signed in as <strong>{options.data.player.displayName}</strong> (
-              {options.data.player.email}).
+              Verified as{" "}
+              <strong>
+                {options.data.player?.displayName ?? options.data.email}
+              </strong>
+              {options.data.player ? ` (${options.data.player.email})` : "."}
             </p>
             <p>
-              Deletion removes your profile, photos, friendships, matches, and
-              associated history. Affected live games stop, and your account is
-              signed out on every device.
+              Deletion removes your Uchiva identity and any associated profile,
+              photos, friendships, matches and history. Affected live games
+              stop, and your account is signed out on every device. Your Google
+              or Apple account remains available.
             </p>
             {options.data.competitions.length > 0 && (
               <fieldset className="space-y-2" disabled={deletion.isPending}>
