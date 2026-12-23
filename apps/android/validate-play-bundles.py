@@ -22,6 +22,18 @@ def run(*command):
     return subprocess.check_output(command, text=True)
 
 
+def verify_wear_capabilities(bundle, bundletool, module):
+    expected = (
+        ("ping_pong_invitation_phone", "ping_pong_scoreboard_phone_v1")
+        if module == "mobile" else ("uchiva_two_watch_scoring",)
+    )
+    capabilities = run("java", "-jar", bundletool, "dump", "resources", f"--bundle={bundle}",
+                       "--resource=array/android_wear_capabilities", "--values")
+    for capability in expected:
+        require(f'"{capability}"' in capabilities, f"{bundle}: missing Wear Data Layer capability {capability}")
+    print(f"{module}: Wear Data Layer capabilities preserved.")
+
+
 def verify_native_libraries(bundle, bundletool):
     with ZipFile(bundle) as archive:
         libraries = {
@@ -109,6 +121,7 @@ def verify_bundle(module, minimum_sdk, version_code, version_name, args):
                     f"{bundle}: production origin missing")
 
     print(f"{module}: dev.vhonta.uchiva {version_name} ({version_code}), min SDK {minimum_sdk}, target SDK 36")
+    verify_wear_capabilities(bundle, args.bundletool, module)
     verify_native_libraries(bundle, args.bundletool)
     if args.unsigned:
         with ZipFile(bundle) as archive:
