@@ -4,11 +4,10 @@ import dev.vhonta.uchiva.mobile.data.network.apiOrigin
 import dev.vhonta.uchiva.mobile.data.network.requestBytes
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 
 internal data class WatchScoreboardRead(val snapshot: WatchSnapshot, val competitionOpen: Boolean)
 
@@ -21,30 +20,37 @@ internal class WatchScoreboardApiClient(private val token: String) {
     suspend fun load(game: WatchGame, timeoutMillis: Int = 10_000): WatchScoreboardRead =
         withContext(Dispatchers.IO) {
             val url = "$apiOrigin/api/competitions/${game.competitionId}/games/${game.gameId}/scoreboard"
-            val data = requestBytes(url, bearer = token,
-                readTimeoutMillis = timeoutMillis, connectTimeoutMillis = timeoutMillis)
-            val response = JSONObject(data.decodeToString())
-            val snapshot = WatchSnapshot.read(response)
-            check(snapshot.game == game) { "Scoreboard response belongs to a different game." }
-            WatchScoreboardRead(snapshot, response.getBoolean("competitionOpen"))
+            val data = requestBytes(
+                url,
+                bearer = token,
+                readTimeoutMillis = timeoutMillis,
+                connectTimeoutMillis = timeoutMillis,
+            )
+            parseScoreboard(game, data)
         }
 
-    // The private container sleeps when idle. A cheap authenticated read starts it before the first write.
-    suspend fun warmUp() {
-        withContext(Dispatchers.IO) {
-            requestBytes("$apiOrigin/api/health", bearer = token, readTimeoutMillis = 30_000)
-        }
+    suspend fun submitScoreboard(
+        game: WatchGame,
+        actionPath: String,
+        body: JSONObject,
+        timeoutMillis: Int = 10_000,
+    ): WatchScoreboardRead = withContext(Dispatchers.IO) {
+        val url = "$apiOrigin/api/competitions/${game.competitionId}/games/${game.gameId}/$actionPath?view=scoreboard"
+        val data = requestBytes(
+            url,
+            contentType = "application/json",
+            body = body.toString().toByteArray(Charsets.UTF_8),
+            bearer = token,
+            readTimeoutMillis = timeoutMillis,
+            connectTimeoutMillis = timeoutMillis,
+        )
+        parseScoreboard(game, data)
     }
 
-    suspend fun saved(game: WatchGame, actionId: String): JSONObject {
-        val response = JSONObject().put("status", "saved").put("actionId", actionId)
-        try {
-            response.put("snapshot", load(game, timeoutMillis = 850).snapshot.json())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // The score was committed. The watch can refresh on its own if the compact read fails.
-        }
-        return response
+    private fun parseScoreboard(game: WatchGame, data: ByteArray): WatchScoreboardRead {
+        val response = JSONObject(data.decodeToString())
+        val snapshot = WatchSnapshot.read(response)
+        check(snapshot.game == game) { "Scoreboard response belongs to a different game." }
+        return WatchScoreboardRead(snapshot, response.getBoolean("competitionOpen"))
     }
 }

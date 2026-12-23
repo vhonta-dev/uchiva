@@ -123,6 +123,7 @@ private fun JSONObject.toCompetitionGame(): CompetitionGame {
         firstServerId = if (isNull("firstServerId")) null else getString("firstServerId"),
         scoringMode = ScoringMode.read(optString("scoringMode", "single")),
         modeVersion = if (isNull("modeVersion")) null else getLong("modeVersion"),
+        competitionRevision = if (isNull("competitionRevision")) null else getLong("competitionRevision"),
         scores = getJSONArray("players").objects { CompetitionScore(it.getString("id"), it.getLong("score")) },
     )
 }

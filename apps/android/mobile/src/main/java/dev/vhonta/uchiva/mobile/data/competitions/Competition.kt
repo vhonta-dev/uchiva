@@ -53,6 +53,7 @@ internal data class CompetitionGame(
     val firstServerId: String? = null,
     val scoringMode: ScoringMode = ScoringMode.Single,
     val modeVersion: Long? = null,
+    val competitionRevision: Long? = null,
 ) {
     val nextServerId: String?
         get() {

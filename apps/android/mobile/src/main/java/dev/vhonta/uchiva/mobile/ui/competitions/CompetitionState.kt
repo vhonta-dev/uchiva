@@ -7,6 +7,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.Competition
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
+import dev.vhonta.uchiva.mobile.data.competitions.GameHistory
 import dev.vhonta.uchiva.mobile.data.competitions.PointAction
 
 internal class CompetitionState {
@@ -75,19 +76,26 @@ internal class CompetitionState {
         }
     }
 
-    fun applyGame(competitionId: String, saved: CompetitionGame) {
+    fun applyGame(competitionId: String, saved: CompetitionGame, fallbackHistory: GameHistory? = null) {
         val current = detail ?: return
         if (current.summary.id != competitionId || !current.summary.isOpen) return
         val known = current.games.find { it.id == saved.id }
-        if (known != null && (!saved.covers(known) ||
-            (saved.history == null && known.history != null && saved.historyVersion == known.history.version &&
-                saved.modeVersion == known.modeVersion))) return
+        val resolvedHistory = saved.history
+            ?: fallbackHistory
+            ?: known?.history?.takeIf {
+                saved.historyVersion == it.version &&
+                    saved.modeVersion == known.modeVersion &&
+                    saved.creatorId == known.creatorId
+            }
+        val merged = saved.copy(history = resolvedHistory)
+        if (known != null && !merged.covers(known)) return
         val games = if (known != null) {
-            current.games.map { if (it.id == saved.id) saved else it }
+            current.games.map { if (it.id == merged.id) merged else it }
         } else {
-            current.games + saved
+            current.games + merged
         }
-        detail = current.copy(games = games)
+        val nextRevision = saved.competitionRevision?.let { maxOf(current.revision, it) } ?: current.revision
+        detail = current.copy(games = games, revision = nextRevision)
     }
 
     fun clear() {

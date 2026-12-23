@@ -16,42 +16,41 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.apiOrigin
-import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.data.players.ApprovalStatus
+import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDetailScreen
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScoreboard
 import dev.vhonta.uchiva.mobile.ui.competitions.Competitions
@@ -60,6 +59,7 @@ import dev.vhonta.uchiva.mobile.ui.players.Directory
 import dev.vhonta.uchiva.mobile.ui.session.Registration
 import dev.vhonta.uchiva.mobile.ui.stats.StatsScreen
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Unit) {
@@ -89,7 +89,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
         if (profile == null || !competitions.foreground) return@LaunchedEffect
         while (true) {
             model.reportWatchReadiness()
-            delay(60_000L)
+            delay(600_000L)
         }
     }
     BackHandler(enabled = page == UchivaViewModel.Page.CompetitionDetail) { model.show(UchivaViewModel.Page.Competitions) }

@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,16 +21,32 @@ internal data class PendingWatchCommand(
 internal interface CommandPreferences {
     fun read(key: String): String?
 
-    /** Writes every value at once. A null value removes the key. */
+    /** Writes every value at once without blocking the UI thread. A null value removes the key. */
     fun write(values: Map<String, String?>): Boolean
+
+    /** Persists every value durably off the main thread before network transmission. */
+    suspend fun commit(values: Map<String, String?>): Boolean = write(values)
 }
 
 private class SharedCommandPreferences(private val preferences: SharedPreferences) : CommandPreferences {
+    private val commitLock = Mutex()
+
     override fun read(key: String): String? = preferences.getString(key, null)
 
-    override fun write(values: Map<String, String?>): Boolean = preferences.edit().apply {
-        values.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
-    }.commit()
+    override fun write(values: Map<String, String?>): Boolean {
+        preferences.edit().apply {
+            values.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
+        }.apply()
+        return true
+    }
+
+    override suspend fun commit(values: Map<String, String?>): Boolean = commitLock.withLock {
+        withContext(Dispatchers.IO) {
+            preferences.edit().apply {
+                values.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
+            }.commit()
+        }
+    }
 }
 
 /**
@@ -52,10 +72,16 @@ internal class PendingWatchCommandStore(private val preferences: CommandPreferen
     fun saveQueue(queue: List<PendingWatchCommand>): Boolean =
         preferences.write(mapOf(QUEUE to queue.takeIf { it.isNotEmpty() }?.let(::queueJson)))
 
+    suspend fun commitQueue(queue: List<PendingWatchCommand>): Boolean =
+        preferences.commit(mapOf(QUEUE to queue.takeIf { it.isNotEmpty() }?.let(::queueJson)))
+
     fun load(): PendingWatchCommand? =
         preferences.read(PENDING)?.let(::parseEntry)?.takeIf { it.command.kind != WatchCommandKind.Point }
 
     fun save(pending: PendingWatchCommand): Boolean = preferences.write(mapOf(PENDING to entryJson(pending).toString()))
+
+    suspend fun commitPending(pending: PendingWatchCommand): Boolean =
+        preferences.commit(mapOf(PENDING to entryJson(pending).toString()))
 
     fun clear() {
         preferences.write(mapOf(PENDING to null))

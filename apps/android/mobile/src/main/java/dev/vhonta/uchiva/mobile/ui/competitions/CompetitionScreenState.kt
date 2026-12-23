@@ -12,15 +12,17 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionRepository
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
-import dev.vhonta.uchiva.mobile.data.competitions.PointAction
-import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
-import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
-import dev.vhonta.uchiva.mobile.data.competitions.canFinish
-import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
 import dev.vhonta.uchiva.mobile.data.competitions.FirstServeStrategy
+import dev.vhonta.uchiva.mobile.data.competitions.GameHistory
+import dev.vhonta.uchiva.mobile.data.competitions.PointAction
+import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
+import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
+import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.ui.RequestState
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -112,9 +114,10 @@ internal class CompetitionScreenState(
             val saved = session.authenticated { repository.changeScoringMode(it, current.summary.id, game.id, action) }
             modeAction = null
             scoringModeNotice = saved.modeVersion?.takeIf { saved.scoringMode == ScoringMode.Single }?.let { game.id to it }
-            refreshAfterWrite(current.summary.id, saved)
-        } finally {
-            requestCompetitionRefresh()
+            applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null || saved.history == null)
+        } catch (error: Exception) {
+            if (error !is CancellationException) requestCompetitionRefresh()
+            throw error
         }
     }
 
@@ -139,7 +142,7 @@ internal class CompetitionScreenState(
         if (game.id != displayed.id || !canTakeOver(game)) return@run
         try {
             val saved = session.authenticated { repository.takeOverScoring(it, current.summary.id, game.id, game.modeVersion) }
-            refreshAfterWrite(current.summary.id, saved)
+            applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null || saved.history == null)
         } catch (error: ApiFailure) {
             if (error.status == 403 || error.status == 409) requestCompetitionRefresh()
             throw error
@@ -155,14 +158,16 @@ internal class CompetitionScreenState(
         val sessionVersion = session.version
         if (game.id != competitionGameId || !canFinish(game)) return@run
         try {
-            session.authenticated { repository.dismissGame(it, current.summary.id, game.id, version) }
+            val saved = session.authenticated { repository.dismissGame(it, current.summary.id, game.id, version) }
+            applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null)
             if (session.version == sessionVersion && competition?.summary?.id == current.summary.id &&
                 competitionGameId == game.id) {
                 savedCompetition.selectGame(null)
                 navigate(CompetitionDestination.Detail)
             }
-        } finally {
-            requestCompetitionRefresh()
+        } catch (error: Exception) {
+            if (error !is CancellationException) requestCompetitionRefresh()
+            throw error
         }
     }
 
@@ -218,16 +223,8 @@ internal class CompetitionScreenState(
     private fun startCompetitionWatch() {
         val current = competition ?: return
         if (!foreground || !viewingDetail || watchJob?.isActive == true) return
-        if (!current.summary.isOpen) {
-            if (competitionGameId == null) return
-            watchJob = scope.launch {
-                while (foreground && viewingDetail && competitionGameId != null) {
-                    requestCompetitionRefresh()
-                    delay(30_000)
-                }
-            }
-            return
-        }
+        // Closed competitions are immutable; never open SSE or poll them.
+        if (!current.summary.isOpen) return
         val subscription = Any()
         activeSubscription = subscription
         watchJob = scope.launch { watchCompetition(current.summary.id, subscription) }
@@ -255,10 +252,17 @@ internal class CompetitionScreenState(
         stopCompetitionWatch()
     }
 
-    private fun refreshAfterWrite(competitionId: String, saved: CompetitionGame) {
+    private fun applyMutation(
+        competitionId: String,
+        saved: CompetitionGame,
+        fallbackHistory: GameHistory? = null,
+        forceRefresh: Boolean = false,
+    ) {
         cancelCompetitionRefresh()
-        savedCompetition.applyGame(competitionId, saved)
-        requestCompetitionRefresh()
+        savedCompetition.applyGame(competitionId, saved, fallbackHistory)
+        if (forceRefresh || saved.competitionRevision == null) {
+            requestCompetitionRefresh()
+        }
     }
 
     fun refreshCompetition() = requestCompetitionRefresh(reportError = true)
@@ -299,7 +303,6 @@ internal class CompetitionScreenState(
                         competitionRefreshProblem = null
                         if (wasOpen && !snapshot.summary.isOpen) {
                             stopCompetitionWatch()
-                            startCompetitionWatch()
                             break
                         }
                     } else if (remainingRetries > 0) {
@@ -327,11 +330,11 @@ internal class CompetitionScreenState(
     private suspend fun watchCompetition(id: String, subscription: Any) = coroutineScope {
         if (session.credential == null) return@coroutineScope
         val sessionVersion = session.version
-        requestCompetitionRefresh()
         val polling = launch {
             while (activeSubscription === subscription) {
                 delay(Random.nextLong(27_000, 33_001))
-                if (activeSubscription === subscription) requestCompetitionRefresh()
+                // Fallback polling only runs while SSE is disconnected.
+                if (activeSubscription === subscription && !liveConnected) requestCompetitionRefresh()
             }
         }
         var retryMs = 1_000L
@@ -344,10 +347,17 @@ internal class CompetitionScreenState(
                         repository.events(token, id).collect { event ->
                             if (activeSubscription !== subscription) return@collect
                             when (event) {
-                                CompetitionEvent.Ready -> {
+                                is CompetitionEvent.Ready -> {
                                     liveConnected = true
                                     retryMs = 1_000
-                                    requestCompetitionRefresh()
+                                    val eventRev = event.revision
+                                    val currentRev = competition?.revision ?: -1L
+                                    if (eventRev == null || eventRev > currentRev) {
+                                        requestCompetitionRefresh(eventRev)
+                                    }
+                                }
+                                CompetitionEvent.Heartbeat -> {
+                                    liveConnected = true
                                 }
                                 is CompetitionEvent.Changed -> requestCompetitionRefresh(event.revision)
                             }
@@ -383,7 +393,9 @@ internal class CompetitionScreenState(
         savedCompetition.selectGame(null)
         requests.clearMessage()
         navigate(CompetitionDestination.Detail)
-        requestCompetitionRefresh()
+        if (!liveConnected && competition?.summary?.isOpen == true) {
+            requestCompetitionRefresh()
+        }
     }
 
     fun addCompetitionGame(setup: CompetitionGameSetup) = requests.run {
@@ -397,18 +409,20 @@ internal class CompetitionScreenState(
             throw error
         }
         gameStarted(current.summary.id, added)
-        refreshAfterWrite(current.summary.id, added)
-        savedCompetition.selectGame(added.id)
+        val initialHistory = added.historyVersion?.let { GameHistory(version = it, undo = null, redo = null) }
+        applyMutation(current.summary.id, added, fallbackHistory = initialHistory)
+        savedCompetition.selectGame(added.id, competition?.revision)
         navigate(CompetitionDestination.Scoreboard)
     }
 
     fun openCompetitionGame(id: String) = requests.run {
-        if (competition == null) return@run
-        cancelCompetitionRefresh()
-        savedCompetition.selectGame(id)
+        val current = competition ?: return@run
+        savedCompetition.selectGame(id, current.revision)
         navigate(CompetitionDestination.Scoreboard)
         startCompetitionWatch()
-        requestCompetitionRefresh()
+        if (!liveConnected && current.summary.isOpen) {
+            requestCompetitionRefresh()
+        }
     }
 
     suspend fun openInvitedGame(competitionId: String, gameId: String) {
@@ -447,7 +461,17 @@ internal class CompetitionScreenState(
         unconfirmedPoints = unconfirmedPoints + (gameId to action)
         try {
             val saved = session.authenticated { repository.awardPoint(it, current.summary.id, gameId, action) }
-            refreshAfterWrite(current.summary.id, saved)
+            val synthesizedHistory = if (saved.history == null && saved.historyVersion != null) {
+                val playerName = current.summary.roster.firstOrNull { it.id == action.playerId }?.displayName ?: "Player"
+                GameHistory(
+                    version = saved.historyVersion,
+                    undo = CorrectionTarget(action.actionId, "Point for $playerName"),
+                    redo = null,
+                )
+            } else {
+                null
+            }
+            applyMutation(current.summary.id, saved, fallbackHistory = synthesizedHistory)
             confirmedPoint = ConfirmedPoint(saved, action.playerId)
             unconfirmedPoints = unconfirmedPoints - gameId
         } catch (error: ApiFailure) {
@@ -486,7 +510,7 @@ internal class CompetitionScreenState(
         savedCompetition.pendingCorrections += gameId to action
         try {
             val saved = session.authenticated { repository.correctGame(it, current.summary.id, gameId, action) }
-            refreshAfterWrite(current.summary.id, saved)
+            applyMutation(current.summary.id, saved)
             savedCompetition.rejectedCorrectionVersions -= gameId
             savedCompetition.pendingCorrections -= gameId
         } catch (error: ApiFailure) {
@@ -532,8 +556,9 @@ internal class CompetitionScreenState(
         }
         rematchRequest = null
         gameStarted(current.summary.id, created)
-        refreshAfterWrite(current.summary.id, created)
-        savedCompetition.selectGame(created.id)
+        val initialHistory = created.historyVersion?.let { GameHistory(version = it, undo = null, redo = null) }
+        applyMutation(current.summary.id, created, fallbackHistory = initialHistory)
+        savedCompetition.selectGame(created.id, competition?.revision)
     }
 
     fun abandonCompetitionGame() = requests.run {
@@ -542,7 +567,7 @@ internal class CompetitionScreenState(
         if (!current.summary.isOpen || game.status != CompetitionGameStatus.InProgress) return@run
         try {
             val saved = session.authenticated { repository.abandonGame(it, current.summary.id, game.id) }
-            refreshAfterWrite(current.summary.id, saved)
+            applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null || saved.history == null)
             unconfirmedPoints = unconfirmedPoints - game.id
         } catch (error: ApiFailure) {
             if (error.status == 409) {

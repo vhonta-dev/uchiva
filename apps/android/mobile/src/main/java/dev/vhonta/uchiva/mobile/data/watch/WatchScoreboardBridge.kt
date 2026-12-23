@@ -9,11 +9,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionEvent
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionRepository
-import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
-import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
-import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
-import dev.vhonta.uchiva.mobile.data.competitions.PointAction
-import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
+import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
@@ -24,22 +20,27 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCorrection
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
+import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
 import dev.vhonta.uchiva.shared.scoreboard.WatchScoreboardProtocol
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
-import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
-import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
 import dev.vhonta.uchiva.shared.scoreboard.uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
+import kotlin.coroutines.resume
+
+private const val READINESS_THROTTLE_MILLIS = 600_000L
+private const val WATCH_STREAM_IDLE_MILLIS = 600_000L
 
 internal class WatchScoreboardBridge(
     context: Context,
@@ -53,10 +54,11 @@ internal class WatchScoreboardBridge(
     private val messages = Wearable.getMessageClient(context)
     private val capabilities = Wearable.getCapabilityClient(context)
     private val readinessLock = Mutex()
-    private var lastReadyReport: Pair<Int, Long>? = null
-    private data class Subscription(val game: WatchGame, val job: Job)
+    private data class ReadinessReport(val version: Int, val ready: Boolean, val reportedAt: Long)
+    private var lastReadyReport: ReadinessReport? = null
+    private class StreamState(var lastRevision: Long, var lastActiveAt: Long)
+    private data class Subscription(val game: WatchGame, val state: StreamState, val job: Job)
     private val subscriptions = mutableMapOf<String, Subscription>()
-    private var warmedAt: Long? = null
 
     fun publish(competitionId: String, saved: CompetitionGame) {
         val accountId = session.account?.player?.id ?: return
@@ -89,8 +91,6 @@ internal class WatchScoreboardBridge(
     suspend fun reportReadiness() = readinessLock.withLock {
         if (session.account?.player == null) return@withLock
         val version = session.version
-        val now = SystemClock.elapsedRealtime()
-        if (lastReadyReport?.let { it.first == version && now - it.second < 60_000L } == true) return@withLock
         val ready = withTimeoutOrNull(4_000L) {
             suspendCancellableCoroutine<Boolean?> { continuation ->
                 capabilities.getCapability(WatchScoreboardProtocol.twoWatchCapability, CapabilityClient.FILTER_REACHABLE)
@@ -100,9 +100,16 @@ internal class WatchScoreboardBridge(
             }
         } ?: return@withLock
         if (version != session.version) return@withLock
+        val now = SystemClock.elapsedRealtime()
+        val previous = lastReadyReport
+        if (previous != null && previous.version == version && previous.ready == ready &&
+            now - previous.reportedAt < READINESS_THROTTLE_MILLIS
+        ) {
+            return@withLock
+        }
         try {
             session.authenticated { token -> competitions.reportWatchReadiness(token, ready) }
-            lastReadyReport = version to now
+            lastReadyReport = ReadinessReport(version, ready, now)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -115,7 +122,6 @@ internal class WatchScoreboardBridge(
         val accountId = session.account?.player?.id ?: return reply("signed_out")
         val prefix = WatchScoreboardProtocol.path
         if (path == "$prefix/offers" || path == "$prefix/snapshot") {
-            warmUp()
             scope.launch { reportReadiness() }
         }
         return when (path) {
@@ -127,7 +133,7 @@ internal class WatchScoreboardBridge(
             }
             "$prefix/command" -> {
                 val command = decode(payload, WatchCommand::read) ?: return reply("invalid")
-                if (command.game.accountId != accountId) reply("account_changed") else submit(command)
+                if (command.game.accountId != accountId) reply("account_changed") else submit(nodeId, command)
             }
             "$prefix/open_on_phone" -> {
                 val (game, invitationId) = decode(payload) { WatchGame.read(it) to it.uuid("invitationId") }
@@ -135,22 +141,6 @@ internal class WatchScoreboardBridge(
                 if (game.accountId != accountId) reply("account_changed") else openOnPhone(game, invitationId)
             }
             else -> reply("unavailable")
-        }
-    }
-
-    // Start the API container while the watch opens a game, so its first point does not wait for a cold start.
-    private fun warmUp() {
-        val now = SystemClock.elapsedRealtime()
-        if (warmedAt?.let { now - it < 60_000L } == true) return
-        warmedAt = now
-        scope.launch {
-            try {
-                session.authenticated { token -> WatchScoreboardApiClient(token).warmUp() }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // The watch request that follows reports its own failure.
-            }
         }
     }
 
@@ -169,23 +159,27 @@ internal class WatchScoreboardBridge(
         return reply(openInvitation(game.accountId, invitation))
     }
 
-    private suspend fun offers(accountId: String): JSONObject {
+    private suspend fun offers(accountId: String): JSONObject = coroutineScope {
         val remembered = references.getString(accountId, null)?.let {
             WatchGame.read(JSONObject(it)).takeIf { game -> game.accountId == accountId }
         }
-        val active = try {
-            session.authenticated { token -> WatchScoreboardApiClient(token).activeGames() }
-        } catch (error: ApiFailure) {
-            if (error.status != 404) throw error
-            null // Older backends only offer phone-created games and invitations.
+        val activeDeferred = async {
+            try {
+                session.authenticated { token -> WatchScoreboardApiClient(token).activeGames() }
+            } catch (error: ApiFailure) {
+                if (error.status != 404) throw error
+                null // Older backends only offer phone-created games and invitations.
+            }
         }
-        val invitation = session.authenticated(invitations::list).firstOrNull()
-        if (session.account?.player?.id != accountId) return reply("account_changed")
+        val invitationsDeferred = async { session.authenticated(invitations::list) }
+        val active = activeDeferred.await()
+        val invitation = invitationsDeferred.await().firstOrNull()
+        if (session.account?.player?.id != accountId) return@coroutineScope reply("account_changed")
         val created = if (active == null) remembered else if (active.length() > 0) {
             val game = active.getJSONObject(0)
             WatchGame(accountId, game.uuid("competitionId"), game.uuid("gameId"))
         } else null
-        return reply("ok").put("accountId", accountId).put("created", created?.json())
+        reply("ok").put("accountId", accountId).put("created", created?.json())
             .put("activeGames", active)
             .put("invited", invitation?.let {
                 WatchGame(accountId, it.competitionId, it.gameId).json()
@@ -250,54 +244,67 @@ internal class WatchScoreboardBridge(
         return reply("ok").put("snapshot", view.json())
     }
 
-    private suspend fun submit(command: WatchCommand): JSONObject {
+    private suspend fun submit(nodeId: String, command: WatchCommand): JSONObject {
         val reference = command.game
 
         // NestJS resolves an existing action ID before testing the current score or history.
         // Forward the original request even if its first delivery already finished or corrected the game.
         return session.authenticated { token ->
-            when (command.kind) {
-                WatchCommandKind.Rematch -> {
-                    require(command.targetId == reference.gameId)
-                    val game = competitions.rematch(
-                        token, reference.competitionId, reference.gameId,
-                        RematchAction(command.actionId, requireNotNull(command.expectedSequence)),
-                    )
-                    check(game.rematchOfId == reference.gameId && session.account?.player?.id == reference.accountId)
-                    val link = WatchRematch(game.id, requireNotNull(game.createdRevision))
-                    publish(reference.competitionId, game)
-                    return@authenticated reply("saved").put("actionId", command.actionId)
-                        .put("source", reference.json()).put("rematch", link.json())
-                }
+            if (command.kind == WatchCommandKind.Rematch) {
+                require(command.targetId == reference.gameId)
+                val game = competitions.rematch(
+                    token, reference.competitionId, reference.gameId,
+                    RematchAction(command.actionId, requireNotNull(command.expectedSequence)),
+                )
+                check(game.rematchOfId == reference.gameId && session.account?.player?.id == reference.accountId)
+                val link = WatchRematch(game.id, requireNotNull(game.createdRevision))
+                publish(reference.competitionId, game)
+                return@authenticated reply("saved").put("actionId", command.actionId)
+                    .put("source", reference.json()).put("rematch", link.json())
+            }
+
+            val (actionPath, body) = when (command.kind) {
                 WatchCommandKind.Abandon -> {
                     require(command.targetId == reference.gameId)
-                    competitions.abandonGame(token, reference.competitionId, reference.gameId)
+                    "abandon" to JSONObject()
                 }
-                WatchCommandKind.Finish -> competitions.dismissGame(
-                    token, reference.competitionId, reference.gameId, requireNotNull(command.expectedSequence),
-                )
-                WatchCommandKind.Point -> competitions.awardPoint(
-                    token, reference.competitionId, reference.gameId, PointAction(command.targetId, command.actionId, command.modeVersion, command.expectedSequence),
-                )
-                WatchCommandKind.TakeOver -> competitions.takeOverScoring(
-                    token, reference.competitionId, reference.gameId, command.modeVersion,
-                )
+                WatchCommandKind.Finish -> "dismiss" to JSONObject()
+                    .put("expectedHistoryVersion", requireNotNull(command.expectedSequence))
+                WatchCommandKind.Point -> "points" to JSONObject()
+                    .put("playerId", command.targetId)
+                    .put("actionId", command.actionId)
+                    .put("modeVersion", command.modeVersion)
+                    .put("expectedSequence", command.expectedSequence)
+                WatchCommandKind.TakeOver -> "scorer" to JSONObject()
+                    .put("modeVersion", command.modeVersion)
                 WatchCommandKind.ScoringMode -> {
                     require(command.targetId == reference.gameId)
-                    competitions.changeScoringMode(token, reference.competitionId, reference.gameId,
-                        ScoringModeAction(requireNotNull(command.scoringMode), requireNotNull(command.modeVersion), command.actionId))
+                    "scoring-mode" to JSONObject()
+                        .put("mode", requireNotNull(command.scoringMode).wireValue)
+                        .put("modeVersion", requireNotNull(command.modeVersion))
+                        .put("actionId", command.actionId)
                 }
                 WatchCommandKind.Undo, WatchCommandKind.Redo -> {
-                    val direction = if (command.kind == WatchCommandKind.Undo) CorrectionDirection.Undo else CorrectionDirection.Redo
-                    val action = CorrectionAction(
-                        direction, command.actionId, requireNotNull(command.expectedSequence),
-                        CorrectionTarget(command.targetId, ""), command.modeVersion,
-                    )
-                    competitions.correctGame(token, reference.competitionId, reference.gameId, action)
+                    val endpoint = if (command.kind == WatchCommandKind.Undo) "undo" else "redo"
+                    endpoint to JSONObject()
+                        .put("actionId", command.actionId)
+                        .put("expectedSequence", requireNotNull(command.expectedSequence))
+                        .put("targetId", command.targetId)
+                        .put("modeVersion", command.modeVersion)
                 }
+                WatchCommandKind.Rematch -> error("Handled above")
             }
-            if (session.account?.player?.id != reference.accountId) return@authenticated reply("account_changed")
-            WatchScoreboardApiClient(token).saved(reference, command.actionId)
+
+            val read = WatchScoreboardApiClient(token).submitScoreboard(reference, actionPath, body)
+            if (session.account?.player?.id != reference.accountId) {
+                return@authenticated reply("account_changed")
+            }
+            if (read.competitionOpen) {
+                subscribe(nodeId, reference, read.snapshot.revision)
+            }
+            reply("saved")
+                .put("actionId", command.actionId)
+                .put("snapshot", read.snapshot.json())
         }
     }
 
@@ -311,36 +318,67 @@ internal class WatchScoreboardBridge(
     }
 
     private fun subscribe(nodeId: String, game: WatchGame, revision: Long) {
+        val now = SystemClock.elapsedRealtime()
         val active = subscriptions[nodeId]
-        if (active?.game == game && active.job.isActive) return
+        if (active?.game == game && active.job.isActive) {
+            active.state.lastActiveAt = now
+            if (revision > active.state.lastRevision) active.state.lastRevision = revision
+            return
+        }
         active?.job?.cancel()
         val version = session.version
-        val subscription = scope.launch {
-            // Foreground watch reads renew this short-lived stream. Reads recover from missed hints.
-            withTimeoutOrNull(20_000L) {
+        val streamState = StreamState(revision, now)
+        val job = scope.launch {
+            var retryMs = 1_000L
+            while (session.version == version &&
+                SystemClock.elapsedRealtime() - streamState.lastActiveAt < WATCH_STREAM_IDLE_MILLIS
+            ) {
                 try {
-                    var lastRevision = revision
                     session.authenticated { token ->
                         competitions.events(token, game.competitionId).collect { event ->
                             if (session.version != version) return@collect
-                            if (event is CompetitionEvent.Changed) {
-                                if (event.revision <= lastRevision) return@collect
-                                lastRevision = event.revision
+                            when (event) {
+                                is CompetitionEvent.Ready -> {
+                                    retryMs = 1_000L
+                                    val eventRev = event.revision
+                                    if (eventRev != null && eventRev <= streamState.lastRevision) return@collect
+                                    if (eventRev != null) streamState.lastRevision = eventRev
+                                    messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
+                                }
+                                CompetitionEvent.Heartbeat -> {
+                                    retryMs = 1_000L
+                                    if (SystemClock.elapsedRealtime() - streamState.lastActiveAt >= WATCH_STREAM_IDLE_MILLIS) {
+                                        throw CancellationException("Watch stream idle timeout")
+                                    }
+                                }
+                                is CompetitionEvent.Changed -> {
+                                    if (event.revision <= streamState.lastRevision) return@collect
+                                    streamState.lastRevision = event.revision
+                                    messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
+                                }
                             }
-                            messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (error: ApiFailure) {
+                    if (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED") break
                 } catch (_: Exception) {
-                    // The watch still refreshes from the saved snapshot.
+                    // Reconnect with capped exponential backoff while the watch remains active.
                 }
+                if (session.version != version ||
+                    SystemClock.elapsedRealtime() - streamState.lastActiveAt >= WATCH_STREAM_IDLE_MILLIS
+                ) {
+                    break
+                }
+                delay(retryMs)
+                retryMs = (retryMs * 2).coerceAtMost(30_000L)
             }
         }
-        subscriptions[nodeId] = Subscription(game, subscription)
-        subscription.invokeOnCompletion {
+        subscriptions[nodeId] = Subscription(game, streamState, job)
+        job.invokeOnCompletion {
             scope.launch {
-                if (subscriptions[nodeId]?.job == subscription) subscriptions.remove(nodeId)
+                if (subscriptions[nodeId]?.job == job) subscriptions.remove(nodeId)
             }
         }
     }
