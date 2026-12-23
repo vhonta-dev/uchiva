@@ -1,0 +1,29 @@
+# Uchiva
+
+> Open-source table tennis scoring, match tracking, and competition management across Apple Watch, Wear OS, iPhone, Android, and web. Built at [vhonta.dev](https://vhonta.dev).
+
+## Status & Access
+
+Uchiva is currently in **internal testing**. New accounts require manual approval before joining competitions.
+
+How to request a seat:
+1. Open [https://uchiva.vhonta.dev/](https://uchiva.vhonta.dev/) and sign in with **Google** or **Apple** so your player profile is created.
+2. Email **Vitalii Honta** at `info@vhonta.dev` with the address you signed in with to ask for an internal testing seat.
+
+## Key Features
+
+- **Live scoreboard**: Track scores and next-server order across web, phones, and paired watches.
+- **Two-watch scoring**: With two paired Apple Watch or Wear OS devices, each player scores their own points using tap or swipe controls. The organizer can take over if a player disconnects.
+- **Competitions**: Create competitions, manage rosters, and play games to 11 or 21 while followers watch live scores from a browser.
+- **Watch cues and rematch**: Perimeter wave cue for switching hands, brief celebration with optional haptics for the winner, and one-tap rematch from the wrist.
+- **Head-to-head stats**: Weekly and monthly wins on web and phone, plus rally-by-rally lead margins and key moments.
+
+## Links
+
+- Public overview: https://uchiva.vhonta.dev/about
+- Web app (sign-in): https://uchiva.vhonta.dev/
+- Source code (web, backend, Android, Wear OS, iOS, watchOS): https://github.com/vhonta-dev/uchiva
+- Apple app build instructions: https://github.com/vhonta-dev/uchiva/tree/main/apps/apple
+- Parent lab: https://vhonta.dev/
+- Privacy policy: https://uchiva.vhonta.dev/privacy
+- Account deletion: https://uchiva.vhonta.dev/delete-account
