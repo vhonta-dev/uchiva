@@ -33,7 +33,7 @@ jobs:
   publish-internal:
     name: Publish iPhone and Apple Watch to TestFlight Internal Only
     needs: verify-tag
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     environment: android-release
     concurrency: uchiva-apple-testflight-internal
