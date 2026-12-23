@@ -999,7 +999,11 @@ test("NestJS player and competition API persists and authorizes requests through
             ).rematch,
             { gameId: child.id, createdRevision: child.createdRevision },
           );
-          assert.deepEqual(await rematch(), child);
+          const { competitionRevision: replayedRev, ...replayedChild } =
+            await rematch();
+          const { competitionRevision: childRev, ...initialChild } = child;
+          assert.equal(replayedRev, childRev + 1);
+          assert.deepEqual(replayedChild, initialChild);
           // Earlier deployments could leave several simultaneous games. Each remains resolvable.
           const overlapping = (
             await request("competitions/active-games", { email: maya.email })
@@ -1787,17 +1791,23 @@ async function checkCompetitionApi(
     },
   );
   assert.equal(await savedRevision(), beforeDismissal);
-  const dismissed11 = { ...finished11, dismissalRevision: beforeDismissal + 1 };
+  const dismissed11 = {
+    ...finished11,
+    dismissalRevision: beforeDismissal + 1,
+    competitionRevision: beforeDismissal + 1,
+  };
   assert.deepEqual(
     await Promise.all([dismiss(finished11), dismiss(finished11)]),
     [dismissed11, dismissed11],
   );
   assert.equal(await savedRevision(), dismissed11.dismissalRevision);
+  const { competitionRevision: _dismissedRev, ...dismissedGame11 } =
+    dismissed11;
   assert.deepEqual(
     (await request(competitionPath, { email: sam })).games.find(
       ({ id }) => id === game11.id,
     ),
-    dismissed11,
+    dismissedGame11,
   );
   const rematch = (game, options = {}) =>
     request(`${options.path ?? competitionPath}/games/${game.id}/rematch`, {
@@ -1896,7 +1906,9 @@ async function checkCompetitionApi(
     1,
   );
   const rematchSnapshot = await request(competitionPath, { email: sam });
-  assert.deepEqual(rematchSnapshot.games[0], replay);
+  const { competitionRevision: replayRev, ...replayGame } = replay;
+  assert.equal(replayRev, rematchSnapshot.revision);
+  assert.deepEqual(rematchSnapshot.games[0], replayGame);
   assert.equal(replay.creatorId, patId);
   assert.equal(replay.target, 21);
   assert.equal(replay.status, "in_progress");
@@ -2042,13 +2054,24 @@ async function checkCompetitionApi(
   assert.equal(closedView.undo, null);
   assert.ok(Number.isFinite(Date.parse(ended.endedAt)));
   const results = new Map(ended.games.map((game) => [game.id, game]));
-  assert.deepEqual(results.get(game11.id), dismissed11);
+  const stripCompetitionRevision = ({ competitionRevision: _, ...game }) =>
+    game;
+  assert.deepEqual(
+    results.get(game11.id),
+    stripCompetitionRevision(dismissed11),
+  );
   assert.deepEqual(results.get(game21.id), {
-    ...finished21,
+    ...stripCompetitionRevision(finished21),
     historyVersion: finished21.historyVersion + 1,
   });
-  assert.deepEqual(results.get(replay.id), abandonedReplay);
-  assert.deepEqual(results.get(abandoned.id), partial);
+  assert.deepEqual(
+    results.get(replay.id),
+    stripCompetitionRevision(abandonedReplay),
+  );
+  assert.deepEqual(
+    results.get(abandoned.id),
+    stripCompetitionRevision(partial),
+  );
   assert.equal(results.get(historyGame.id).status, "abandoned");
   assert.equal(results.get(historyGame.id).players[0].score, race.code ? 2 : 3);
   if (!race.code)
@@ -2401,7 +2424,9 @@ test("account deletion completes durable, verified erasure while unrelated scori
         `${appUrl}/api/competitions/${competition.id}/events`,
         await authFixture.bearer(maya.email),
       );
-      assert.deepEqual(await stream.read(), { event: "ready", data: {} });
+      const readyFrame = await stream.read();
+      assert.equal(readyFrame.event, "ready");
+      assert.equal(Number.isSafeInteger(readyFrame.data.revision), true);
       return { competition, stream };
     }),
   );

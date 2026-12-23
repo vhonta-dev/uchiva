@@ -875,6 +875,7 @@ export class CompetitionsDao {
         commands,
         conflict: outcome === "reopened" && availability?.conflict === true,
         revision: applied ? version?.revision : undefined,
+        currentRevision: version?.revision,
       };
     };
     return outcome === "reopened"

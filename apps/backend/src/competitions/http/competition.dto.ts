@@ -123,3 +123,9 @@ export class DismissGame {
   @Max(Number.MAX_SAFE_INTEGER)
   expectedHistoryVersion!: number;
 }
+
+export class GameMutationView {
+  @IsOptional()
+  @IsIn(["scoreboard"])
+  view?: "scoreboard";
+}

@@ -218,7 +218,10 @@ export async function checkGameHistoryApi({
     403,
   );
   const stream = await subscribeCompetition(fetchHttp, eventUrl, phone);
-  assert.deepEqual(await stream.read(), { event: "ready", data: {} });
+  assert.deepEqual(await stream.read(), {
+    event: "ready",
+    data: { revision: (await snapshot()).revision },
+  });
   const first = await current();
   assert.equal(game.historyVersion, 1);
   assert.deepEqual(first.history, { version: 1, undo: null, redo: null });
@@ -300,7 +303,10 @@ export async function checkGameHistoryApi({
 
   const beforeUndo = await snapshot();
   const undoStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
-  assert.deepEqual(await undoStream.read(), { event: "ready", data: {} });
+  assert.deepEqual(await undoStream.read(), {
+    event: "ready",
+    data: { revision: beforeUndo.revision },
+  });
   const [reopened, retry] = await Promise.all([
     correct("undo", undoWinningPoint),
     correct("undo", undoWinningPoint, { session: phone }),
@@ -319,7 +325,9 @@ export async function checkGameHistoryApi({
     "Retry cannot emit a duplicate revision",
   );
   await undoStream.close();
-  assert.deepEqual((await snapshot(phone)).games[0], reopened);
+  const { competitionRevision: reopenedRev, ...reopenedGame } = reopened;
+  assert.equal(reopenedRev, beforeUndo.revision + 1);
+  assert.deepEqual((await snapshot(phone)).games[0], reopenedGame);
   await correct("redo", undoWinningPoint, {
     status: 409,
     code: "CORRECTION_ACTION_CONFLICT",
@@ -364,7 +372,10 @@ export async function checkGameHistoryApi({
   await score(owner.id);
   const source = await current();
   const rematchStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
-  assert.deepEqual(await rematchStream.read(), { event: "ready", data: {} });
+  assert.deepEqual(await rematchStream.read(), {
+    event: "ready",
+    data: { revision: (await snapshot()).revision },
+  });
   const [rematch, edit] = await Promise.all([
     send(`${gamePath}/rematch`, { session: web, data: {}, status: [201, 409] }),
     correct("undo", makeCorrection(source, "undo"), { status: [200, 409] }),
@@ -395,7 +406,11 @@ export async function checkGameHistoryApi({
     status: 409,
     code: "GAME_HISTORY_LOCKED",
   });
-  assert.deepEqual(await correct("undo", undoWinningPoint), locked);
+  const { competitionRevision: _lockedRev, ...replayedLocked } = await correct(
+    "undo",
+    undoWinningPoint,
+  );
+  assert.deepEqual(replayedLocked, locked);
   assert.deepEqual(await current(), locked);
   const saved = await snapshot();
   assert.deepEqual(saved, await snapshot(phone));
@@ -436,7 +451,10 @@ export async function checkGameHistoryApi({
   assert.equal(redo.status, "abandoned");
 
   const closeStream = await subscribeCompetition(fetchHttp, eventUrl, phone);
-  assert.deepEqual(await closeStream.read(), { event: "ready", data: {} });
+  assert.deepEqual(await closeStream.read(), {
+    event: "ready",
+    data: { revision: (await snapshot()).revision },
+  });
   const [close, correction] = await Promise.all([
     send(`${path}/end`, { session: competitionOrganizer, data: {} }),
     correct(

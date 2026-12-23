@@ -30,31 +30,69 @@ export async function applyCompetitionWrite(
 ) {
   const { queryKey } = competitionQuery(id, viewerId);
   await client.cancelQueries({ queryKey, exact: true });
+  let needsRefresh = false;
   client.setQueryData(queryKey, (current) => {
     if ("games" in saved) {
+      if (saved.revision === undefined) needsRefresh = true;
       return current?.revision !== undefined && saved.revision === undefined
         ? { ...saved, revision: current.revision }
         : saved;
     }
-    if (!current || current.status === "ended") return current;
-    if (!current.games.some((game) => game.id === saved.id)) {
-      return { ...current, games: [...current.games, saved] };
+    if (!current || current.status === "ended") {
+      needsRefresh = true;
+      return current;
     }
+    const { competitionRevision, ...gameWithoutRevision } = saved;
+    if (competitionRevision === undefined) needsRefresh = true;
+    const revision =
+      competitionRevision !== undefined
+        ? Math.max(current.revision ?? 0, competitionRevision)
+        : current.revision;
+
+    if (!current.games.some((game) => game.id === saved.id)) {
+      if (saved.rematchOfId) needsRefresh = true;
+      const inserted: CompetitionGame =
+        !gameWithoutRevision.history &&
+        gameWithoutRevision.historyVersion === 1 &&
+        gameWithoutRevision.creatorId === viewerId
+          ? {
+              ...gameWithoutRevision,
+              history: { version: 1, undo: null, redo: null },
+            }
+          : gameWithoutRevision;
+      return {
+        ...current,
+        ...(revision !== undefined && { revision }),
+        games: [inserted, ...current.games],
+      };
+    }
+
     return {
       ...current,
+      ...(revision !== undefined && { revision }),
       games: current.games.map((game) => {
         if (game.id !== saved.id) return game;
-        if (!coversGame(saved, game)) return game;
-        if (
-          !saved.history &&
-          game.history &&
-          saved.historyVersion === game.history.version &&
-          saved.modeVersion === game.modeVersion
-        )
+        if (!coversGame(saved, game)) {
+          needsRefresh = true;
           return game;
-        return saved;
+        }
+        if (
+          !gameWithoutRevision.history &&
+          game.history &&
+          gameWithoutRevision.historyVersion === game.history.version &&
+          gameWithoutRevision.modeVersion === game.modeVersion &&
+          gameWithoutRevision.creatorId === game.creatorId
+        ) {
+          return { ...gameWithoutRevision, history: game.history };
+        }
+        if (!gameWithoutRevision.history) {
+          needsRefresh = true;
+        }
+        return gameWithoutRevision;
       }),
     };
   });
-  scheduleCompetitionRefresh(client, id, viewerId);
+  if (needsRefresh) {
+    scheduleCompetitionRefresh(client, id, viewerId);
+  }
 }

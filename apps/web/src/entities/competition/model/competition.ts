@@ -28,6 +28,7 @@ export type CompetitionGame = {
   id: string;
   creatorId: string;
   competitionId: string;
+  competitionRevision?: number;
   target: 11 | 21;
   createdAt: string;
   endedAt: string | null;

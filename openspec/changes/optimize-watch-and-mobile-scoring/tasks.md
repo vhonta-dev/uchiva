@@ -2,10 +2,10 @@
 
 ## 1. Backend Additive Contracts (`apps/backend`)
 
-- [ ] 1.1 Include competition `revision` in game write responses (`createGame`, `rematch`, `awardPoint`, `correctGame`, `takeOverScoring`, `updateScoringMode`, `abandonGame`, `dismissGame`).
-- [ ] 1.2 Add optional `?view=scoreboard` support on watch-callable game mutation routes (`points`, `undo`, `redo`, `scorer`, `scoring-mode`, `abandon`, `dismiss`) returning the authoritative compact `WatchScoreboardResponse` in 1 round trip.
-- [ ] 1.3 Emit `event: ready\ndata: {"revision":<n>}\n\n` from `GET /api/competitions/:id/events` using the lightweight revision lookup.
-- [ ] 1.4 Add backend integration tests in `deploy/` verifying `?view=scoreboard` responses, mutation `revision` accuracy, SSE `ready` revision payloads, and backwards compatibility when `?view=scoreboard` is omitted.
+- [x] 1.1 Include competition `revision` in game write responses (`createGame`, `rematch`, `awardPoint`, `correctGame`, `takeOverScoring`, `updateScoringMode`, `abandonGame`, `dismissGame`).
+- [x] 1.2 Add optional `?view=scoreboard` support on watch-callable game mutation routes (`points`, `undo`, `redo`, `scorer`, `scoring-mode`, `abandon`, `dismiss`) returning the authoritative compact `WatchScoreboardResponse` in 1 round trip.
+- [x] 1.3 Emit `event: ready\ndata: {"revision":<n>}\n\n` from `GET /api/competitions/:id/events` using the lightweight revision lookup.
+- [x] 1.4 Add backend integration tests in `deploy/` verifying `?view=scoreboard` responses, mutation `revision` accuracy, SSE `ready` revision payloads, and backwards compatibility when `?view=scoreboard` is omitted.
 
 ## 2. Apple Watch & iPhone (`apps/apple`)
 
@@ -24,5 +24,5 @@
 
 ## 4. Web Sync Alignment (`apps/web`)
 
-- [ ] 4.1 Update `apps/web/src/entities/competition/model/refresh.ts` and `use-competition-live.ts` to apply mutation `revision` in place and skip `ready` refetches when revision matches.
+- [x] 4.1 Update `apps/web/src/entities/competition/model/refresh.ts` and `use-competition-live.ts` to apply mutation `revision` in place and skip `ready` refetches when revision matches.
 - [ ] 4.2 Run `npm run check` and verify end-to-end live scoring across web, Android phone + Wear OS emulator, and iPhone + Apple Watch simulator (confirming 1 HTTP request per watch point, zero duplicate SSE streams, and consistent reconciliation on reconnect/conflict).
