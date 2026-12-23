@@ -20,6 +20,7 @@ Uchiva's paired watch scoring relies on a chain: `Watch (Wear OS / Apple Watch) 
 ## Contract & Boundary Changes
 
 ### 1. Backwards-Compatible Backend API Additions (`apps/backend`)
+
 - **Mutation `revision` field:** Add `competitionRevision: number` (or `revision: number` alongside existing `CompetitionGame` fields) to the JSON response of:
   - `POST /api/competitions/:id/games`
   - `POST /api/competitions/:id/games/:gameId/rematch`
@@ -39,6 +40,7 @@ Uchiva's paired watch scoring relies on a chain: `Watch (Wear OS / Apple Watch) 
   - Clients compare `ready.revision` against their saved `competition.revision`: if equal, they skip refetching `GET /api/competitions/:id`; if newer (or unknown), they reconcile immediately.
 
 ### 2. Apple Watch & iPhone (`apps/apple`)
+
 - **Apple Watch (`WatchStore.swift`, `WatchLink.swift`):**
   - Split `sync()` into dedicated `deliverOutbox()` and `refreshSnapshot()` / `refreshOffers()` tasks.
   - Recording a point (`point()`) persists to the outbox on a dedicated serial background actor/queue (off `@MainActor`) and immediately invokes `deliverOutbox()` without waiting for `.offers` or `.snapshot`.
@@ -54,6 +56,7 @@ Uchiva's paired watch scoring relies on a chain: `Watch (Wear OS / Apple Watch) 
   - Switch `APIClient` from `URLSessionConfiguration.ephemeral` to `.default` with a bounded `URLCache` (e.g. `16 MiB` memory / `64 MiB` disk), preserving `httpShouldSetCookies = false` and `NoRedirect`, move SSE stream reading/decoding off `@MainActor`, add `NSCache` + in-flight task deduplication for avatars, parallelize `Directory.load()` with `async let`, and call `getIDToken(forcingRefresh: false)` right after fresh sign-in.
 
 ### 3. Wear OS & Android Phone (`apps/android`)
+
 - **Wear OS & Phone Bridge (`WatchScoreboardBridge.kt`, `WatchScoreboardApiClient.kt`, `WatchScoreboardState.kt`, `PendingWatchCommand.kt`):**
   - Remove Cloudflare-era `warmUp()` (`GET /api/health` every 60s) and `STARTUP_GRACE_MILLIS = 30_000L`.
   - Fix `WatchScoreboardBridge.subscribe` so `CompetitionEvent.Ready` only pushes `changed` if `event.revision > lastKnownRevision` (never blindly forwarding `Ready` as `changed`).
@@ -68,6 +71,7 @@ Uchiva's paired watch scoring relies on a chain: `Watch (Wear OS / Apple Watch) 
   - Parallelize startup & directory loads (`me` followed by concurrent `competitions`, `players`, `friendships`, `invitations`), switch fresh sign-in to `getIdToken(false)`, and enable R8 (`isMinifyEnabled = true`, plus checked-in ProGuard/R8 keep rules for Firebase/Kotlin/JSON) on `mobile` and `wear` release builds.
 
 ### 4. Web Minimal Sync Alignment (`apps/web`)
+
 - Update `apps/web/src/entities/competition/model/refresh.ts` and `use-competition-live.ts` to store `revision` returned from mutation responses (avoiding unconditional `scheduleCompetitionRefresh()` after every point) and compare `ready.revision` on SSE connect/reconnect before refetching.
 
 ## Data Ownership & Failure Handling
