@@ -53,6 +53,15 @@ function competitionView(row: CompetitionRow, roster: RosterRow[]) {
   };
 }
 
+function withCompetitionRevision<Game extends Record<string, unknown>>(
+  body: Game,
+  competitionRevision: number | undefined,
+) {
+  return competitionRevision === undefined
+    ? body
+    : { ...body, competitionRevision };
+}
+
 function gameView(game: CompetitionGameHistoryRow) {
   const tied =
     game.status === "in_progress" &&
@@ -512,7 +521,7 @@ export class CompetitionsService {
             "This action ID belongs to another request.",
           );
         }
-        return { game, successor };
+        return { competition, game, successor };
       }
       if (
         competition.ended_at !== null &&
@@ -548,10 +557,17 @@ export class CompetitionsService {
           "The result changed. Check the game before starting a rematch.",
         );
       }
-      return { game, successor };
+      return { competition, game, successor };
     };
-    const { game, successor } = await resolve();
-    if (successor) return { body: gameView(successor), revision: undefined };
+    const { competition, game, successor } = await resolve();
+    if (successor)
+      return {
+        body: withCompetitionRevision(
+          gameView(successor),
+          competition.revision,
+        ),
+        revision: undefined,
+      };
     const created = await this.dao.createGame({
       id: randomUUID(),
       competitionId: id,
@@ -568,10 +584,19 @@ export class CompetitionsService {
       expectedHistoryVersion: expected,
     });
     if (created.game)
-      return { body: gameView(created.game), revision: created.revision };
+      return {
+        body: withCompetitionRevision(gameView(created.game), created.revision),
+        revision: created.revision,
+      };
     const latest = await resolve();
     if (latest.successor)
-      return { body: gameView(latest.successor), revision: undefined };
+      return {
+        body: withCompetitionRevision(
+          gameView(latest.successor),
+          latest.competition.revision,
+        ),
+        revision: undefined,
+      };
     if (created.conflict) throw playerBusy();
     throw apiError(
       409,
@@ -604,7 +629,10 @@ export class CompetitionsService {
       if (conflict) throw playerBusy();
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
     }
-    return { body: gameView(game), revision };
+    return {
+      body: withCompetitionRevision(gameView(game), revision),
+      revision,
+    };
   }
 
   async dismissGame(
@@ -633,7 +661,13 @@ export class CompetitionsService {
         "Refresh the game before finishing it.",
       );
     }
-    return { body: saved, revision: result.revision };
+    return {
+      body: withCompetitionRevision(
+        saved,
+        result.revision ?? result.competition?.revision,
+      ),
+      revision: result.revision,
+    };
   }
 
   async awardPoint(
@@ -672,7 +706,7 @@ export class CompetitionsService {
           { kind: "switch_hands", competitionId: id, gameId },
         );
       }
-      return { body: saved, revision };
+      return { body: withCompetitionRevision(saved, revision), revision };
     }
     requireCompetition(competition);
     const current = requireGame(updated);
@@ -729,7 +763,10 @@ export class CompetitionsService {
         "This point action was already used for a different player.",
       );
     }
-    return { body: gameView(current), revision: undefined };
+    return {
+      body: withCompetitionRevision(gameView(current), competition?.revision),
+      revision: undefined,
+    };
   }
 
   async changeScoringMode(input: ScoringModeAction) {
@@ -751,7 +788,13 @@ export class CompetitionsService {
         "This action ID was already used for a different request.",
       );
     }
-    return { body: gameView(game), revision: result.revision };
+    return {
+      body: withCompetitionRevision(
+        gameView(game),
+        result.revision ?? result.competition?.revision,
+      ),
+      revision: result.revision,
+    };
   }
 
   async takeOverScoring(
@@ -806,7 +849,13 @@ export class CompetitionsService {
           players.find((player) => player.id === callerId)?.display_name ?? "",
       });
     }
-    return { body: gameView(saved), revision };
+    return {
+      body: withCompetitionRevision(
+        gameView(saved),
+        revision ?? savedCompetition.revision,
+      ),
+      revision,
+    };
   }
 
   async correct(
@@ -843,12 +892,15 @@ export class CompetitionsService {
     if (saved.action) {
       requireMatchingCorrection(saved.action, operation, request);
       return {
-        body: {
-          ...gameView(game),
-          ...(canCorrect(game, actorId) && {
-            history: correctionView(game, saved.commands, actorId),
-          }),
-        },
+        body: withCompetitionRevision(
+          {
+            ...gameView(game),
+            ...(canCorrect(game, actorId) && {
+              history: correctionView(game, saved.commands, actorId),
+            }),
+          },
+          saved.competition?.revision,
+        ),
         revision: undefined,
       };
     }
@@ -895,10 +947,13 @@ export class CompetitionsService {
       );
     }
     return {
-      body: {
-        ...view,
-        history: correctionView(updated, result.commands, actorId),
-      },
+      body: withCompetitionRevision(
+        {
+          ...view,
+          history: correctionView(updated, result.commands, actorId),
+        },
+        result.revision ?? result.currentRevision,
+      ),
       revision: result.revision,
     };
   }
@@ -930,7 +985,10 @@ export class CompetitionsService {
     }
     if (abandoned || current.status === "abandoned") {
       return {
-        body: gameView(current),
+        body: withCompetitionRevision(
+          gameView(current),
+          revision ?? competition.revision,
+        ),
         revision: abandoned ? revision : undefined,
       };
     }

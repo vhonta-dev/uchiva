@@ -30,6 +30,7 @@ import {
   AwardPoint,
   CorrectGame,
   DismissGame,
+  GameMutationView,
   GamePair,
   NewCompetition,
   NewCompetitionGame,
@@ -48,6 +49,19 @@ export class CompetitionsController {
     @Inject(CompetitionEventsService)
     private readonly events: CompetitionEventsService,
   ) {}
+
+  private async mutationResponse<Value>(
+    actorId: string,
+    competitionId: string,
+    gameId: string,
+    body: Value,
+    view?: "scoreboard",
+  ) {
+    if (view === "scoreboard") {
+      return this.competitions.scoreboard(actorId, competitionId, gameId);
+    }
+    return body;
+  }
 
   @Get()
   async list(@VerifiedPlayer() player: PlayerRow | undefined) {
@@ -88,8 +102,8 @@ export class CompetitionsController {
         "Open live updates from the app origin.",
       );
     }
-    await this.competitions.requireRevision(id);
-    this.events.subscribe(id, response, principal.expiresAt);
+    const revision = await this.competitions.requireRevision(id);
+    this.events.subscribe(id, response, principal.expiresAt, revision);
   }
 
   @Post()
@@ -170,10 +184,16 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: AwardPoint,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (await this.competitions.awardPoint(actor.id, id, gameId, input))
-      .body;
+    const { body } = await this.competitions.awardPoint(
+      actor.id,
+      id,
+      gameId,
+      input,
+    );
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/scorer")
@@ -183,16 +203,16 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: ScoringVersion,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (
-      await this.competitions.takeOverScoring(
-        actor.id,
-        id,
-        gameId,
-        input?.modeVersion,
-      )
-    ).body;
+    const { body } = await this.competitions.takeOverScoring(
+      actor.id,
+      id,
+      gameId,
+      input?.modeVersion,
+    );
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/scoring-mode")
@@ -202,17 +222,17 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: UpdateScoringMode,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (
-      await this.competitions.changeScoringMode({
-        ...input,
-        competitionId: id,
-        gameId,
-        actorId: actor.id,
-        actionId: input.actionId.toLowerCase(),
-      })
-    ).body;
+    const { body } = await this.competitions.changeScoringMode({
+      ...input,
+      competitionId: id,
+      gameId,
+      actorId: actor.id,
+      actionId: input.actionId.toLowerCase(),
+    });
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/dismiss")
@@ -222,16 +242,16 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: DismissGame,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (
-      await this.competitions.dismissGame(
-        actor.id,
-        id,
-        gameId,
-        input.expectedHistoryVersion,
-      )
-    ).body;
+    const { body } = await this.competitions.dismissGame(
+      actor.id,
+      id,
+      gameId,
+      input.expectedHistoryVersion,
+    );
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/undo")
@@ -241,11 +261,17 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: CorrectGame,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (
-      await this.competitions.correct(actor.id, id, gameId, "undo", input)
-    ).body;
+    const { body } = await this.competitions.correct(
+      actor.id,
+      id,
+      gameId,
+      "undo",
+      input,
+    );
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/redo")
@@ -255,11 +281,17 @@ export class CompetitionsController {
     @Param("id") id: string,
     @Param("gameId") gameId: string,
     @Body() input: CorrectGame,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (
-      await this.competitions.correct(actor.id, id, gameId, "redo", input)
-    ).body;
+    const { body } = await this.competitions.correct(
+      actor.id,
+      id,
+      gameId,
+      "redo",
+      input,
+    );
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/abandon")
@@ -268,9 +300,11 @@ export class CompetitionsController {
     @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("id") id: string,
     @Param("gameId") gameId: string,
+    @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
-    return (await this.competitions.abandon(actor.id, id, gameId)).body;
+    const { body } = await this.competitions.abandon(actor.id, id, gameId);
+    return this.mutationResponse(actor.id, id, gameId, body, query.view);
   }
 
   @Post(":id/end")

@@ -100,7 +100,22 @@ function Scoreboard({
   const point = useMutation({
     mutationFn: (action: PointAction) =>
       awardPoint(competition.id, game.id, action),
-    onSuccess: refreshSaved,
+    onSuccess: (saved, action) =>
+      refreshSaved(
+        saved.historyVersion !== undefined && !saved.history
+          ? {
+              ...saved,
+              history: {
+                version: saved.historyVersion,
+                undo: {
+                  targetId: action.actionId,
+                  label: `Point for ${displayName(competition, action.playerId)}`,
+                },
+                redo: null,
+              },
+            }
+          : saved,
+      ),
     onError: refresh,
   });
 

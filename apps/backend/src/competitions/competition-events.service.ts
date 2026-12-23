@@ -116,7 +116,12 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  subscribe(id: string, response: ServerResponse, expiresAt: number) {
+  subscribe(
+    id: string,
+    response: ServerResponse,
+    expiresAt: number,
+    initialRevision?: number,
+  ) {
     const remaining = Math.min(leaseMs, expiresAt * 1000 - Date.now());
     if (remaining <= 0 || !Number.isFinite(remaining)) {
       throw apiError(
@@ -209,6 +214,10 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
     this.count++;
     response.once("close", remove);
     response.once("error", remove);
-    subscriber.send(ready);
+    subscriber.send(
+      initialRevision === undefined
+        ? ready
+        : `event: ready\ndata: ${JSON.stringify({ revision: initialRevision })}\n\n`,
+    );
   }
 }

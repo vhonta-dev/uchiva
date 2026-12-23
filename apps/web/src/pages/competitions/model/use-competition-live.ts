@@ -110,11 +110,26 @@ export function useCompetitionLive(
         window.clearTimeout(watchdog);
         watchdog = window.setTimeout(lost, 40_000);
       }
-      stream.addEventListener("ready", () => {
+      stream.addEventListener("ready", (message: MessageEvent<string>) => {
         if (source !== stream) return;
         attempts = 0;
         setConnected(true);
         heard();
+        try {
+          const { revision } = JSON.parse(message.data);
+          const applied = client.getQueryData(
+            competitionQuery(id, viewerId).queryKey,
+          )?.revision;
+          if (
+            Number.isSafeInteger(revision) &&
+            applied !== undefined &&
+            revision <= applied
+          ) {
+            return;
+          }
+        } catch {
+          // Missing or unusable ready payload falls back to a snapshot refresh.
+        }
         void refresh();
       });
       stream.addEventListener("heartbeat", heard);
@@ -163,9 +178,9 @@ export function useCompetitionLive(
         void client.cancelQueries({ queryKey, exact: true });
       } else if (!active && !denied) {
         active = true;
-        void refresh();
         schedulePoll();
         if (open) connect();
+        else void refresh();
       }
     }
 
