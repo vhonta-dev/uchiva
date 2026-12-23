@@ -59,7 +59,8 @@ final class CompetitionStore {
             watchers[id] = existing
         } else {
             let task = Task { [weak self] in
-                await self?.runWatcher(id)
+                guard let self else { return }
+                await self.runWatcher(id)
             }
             watchers[id] = Watcher(count: 1, task: task)
         }
