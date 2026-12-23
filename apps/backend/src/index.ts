@@ -7,6 +7,7 @@ import { apiValidation } from "./api-errors.ts";
 import { AppModule } from "./app.module.ts";
 
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
+app.disable("x-powered-by");
 app.use(
   (_request: IncomingMessage, response: ServerResponse, next: () => void) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
@@ -25,6 +26,11 @@ app.useBodyParser("raw", { type: "application/octet-stream", limit: "5mb" });
 app.setGlobalPrefix("api");
 app.useGlobalPipes(apiValidation);
 const webRoot = new URL("../../web/dist/", import.meta.url);
+app.useStaticAssets(fileURLToPath(new URL("assets/", webRoot)), {
+  prefix: "/assets/",
+  maxAge: "1y",
+  immutable: true,
+});
 app.useStaticAssets(fileURLToPath(webRoot));
 const publicRoot = new URL("../../web/dist-about/", import.meta.url);
 app.useStaticAssets(fileURLToPath(publicRoot));
@@ -69,4 +75,6 @@ for (const path of ["/games", "/games/:id"]) {
     );
 }
 app.enableShutdownHooks();
-await app.listen(Number(process.env.PORT ?? 3000));
+const server = await app.listen(Number(process.env.PORT ?? 3000));
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;

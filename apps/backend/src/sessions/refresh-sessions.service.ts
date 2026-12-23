@@ -10,8 +10,13 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const refreshFormat = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/;
 const recoveryWindow = 120;
 
+let cachedRecoveryKey: { raw: string; key: Buffer } | undefined;
+
 function recoveryKey() {
   const encoded = process.env.APPLICATION_SESSION_RECOVERY_KEY ?? "";
+  if (cachedRecoveryKey && cachedRecoveryKey.raw === encoded) {
+    return cachedRecoveryKey.key;
+  }
   const key = Buffer.from(encoded, "base64url");
   if (key.length !== 32 || key.toString("base64url") !== encoded) {
     throw apiError(
@@ -20,6 +25,7 @@ function recoveryKey() {
       "Session renewal is temporarily unavailable.",
     );
   }
+  cachedRecoveryKey = { raw: encoded, key };
   return key;
 }
 

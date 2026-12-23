@@ -4,17 +4,21 @@ Uchiva's Android and iPhone account controls link to `/delete-account`. That pag
 
 ## Processing and retries
 
-NestJS runs the bounded account-deletion processor on an in-process interval with graceful shutdown. PostgreSQL stores the durable deletion job, claim lease, next attempt time, recorded Firebase UID, and unfinished work. Before returning acceptance, Uchiva persists an immutable private deletion receipt at `deletion-receipts/<job-id>.json` in the enrolled Google Cloud Storage bucket (`ASSET_BUCKET`).
+The unified daily Kubernetes `CronJob` (`uchiva-housekeeping`, running `node apps/backend/dist/account-deletion/run-housekeeping.js` with `PGPOOL_MAX=1`) drains pending account deletions alongside expired tombstones, expired/revoked sessions, stale watch readiness rows, and retired avatar objects. PostgreSQL stores the durable deletion job, claim lease, next attempt time, recorded Firebase UID, and unfinished work. Before returning acceptance, Uchiva persists an immutable private deletion receipt at `deletion-receipts/<job-id>.json` in the enrolled Google Cloud Storage bucket (`ASSET_BUCKET`).
 
 A request remains queued until:
 
 - PostgreSQL profile, friendship, roster, invitation, push subscription, approval, session, and associated game records are removed.
-- Google Cloud Storage confirms the player's avatar prefix is empty (serialized per player via PostgreSQL advisory lock so an in-flight upload cannot recreate a purged object).
+- Google Cloud Storage confirms the player's avatar prefix is empty (serialized per player via PostgreSQL advisory lock on the DB lease check, with the GCS HTTP purge executed outside any open database transaction so an in-flight upload cannot recreate a purged object).
 - Firebase Authentication confirms the exact recorded Firebase UID is removed (a missing original UID on retry is treated as an idempotent success).
 
-Long jobs continue across intervals. The processor retries transient storage or Firebase errors with backoff, and an expired lease becomes eligible again. Committed competition revisions publish PostgreSQL `NOTIFY` events so live SSE viewers refresh.
+The daily worker runs with a bounded wall-clock budget and handles `SIGTERM` gracefully. Transient storage or Firebase errors retry with backoff, and an expired lease becomes eligible again. Committed competition revisions publish PostgreSQL `NOTIFY` events so live SSE viewers refresh. To run cleanup immediately outside the daily 04:30 UTC schedule, trigger a one-off job from the CronJob:
 
-Inspect pod logs and sanitized error summaries in Google Cloud Observability to diagnose a backlog. Verify the application pod is healthy, PostgreSQL connectivity is intact, and workload identity credentials can reach GCS (`GOOGLE_APPLICATION_CREDENTIALS`) and Firebase Identity Toolkit (`FIREBASE_ADMIN_CREDENTIALS`). Keep raw player IDs, email addresses, Firebase UIDs, and object keys out of incident notes and logs. After fixing the underlying issue, let the next eligible interval resume. Preserve deletion jobs, receipts, and account fences during release rollbacks.
+```sh
+kubectl -n uchiva create job --from=cronjob/uchiva-housekeeping manual-housekeeping
+```
+
+Inspect CronJob pod logs and sanitized error summaries in Google Cloud Observability to diagnose a backlog. Verify the application pod is healthy, PostgreSQL connectivity is intact, and workload identity credentials can reach GCS (`GOOGLE_APPLICATION_CREDENTIALS`) and Firebase Identity Toolkit (`FIREBASE_ADMIN_CREDENTIALS`). Keep raw player IDs, email addresses, Firebase UIDs, and object keys out of incident notes and logs. After fixing the underlying issue, trigger a manual run or let the next daily schedule resume. Preserve deletion jobs, receipts, and account fences during release rollbacks.
 
 ## Restores and provider data
 
