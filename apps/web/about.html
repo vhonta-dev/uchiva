@@ -8,17 +8,91 @@
       content="Uchiva is an open-source table tennis scoring and competition app for watches, phones, and browsers. Currently in internal testing."
     />
     <link rel="canonical" href="https://uchiva.vhonta.dev/about" />
+    <meta name="theme-color" content="#15243e" />
+    <meta property="og:site_name" content="Uchiva" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://uchiva.vhonta.dev/about" />
     <meta property="og:title" content="Uchiva — Table tennis scoring" />
     <meta
       property="og:description"
-      content="Open-source table tennis scoring, match tracking, and competition management across web, phones, and watches."
+      content="Open-source table tennis scoring, match tracking, and competition management across Apple Watch, Wear OS, iPhone, Android, and web. Currently in internal testing."
     />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://uchiva.vhonta.dev/og-uchiva.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Uchiva live table tennis scoreboard on iPhone and Apple Watch"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Uchiva — Table tennis scoring" />
+    <meta
+      name="twitter:description"
+      content="Open-source table tennis scoring, match tracking, and competition management across watches, phones, and browsers."
+    />
+    <meta name="twitter:image" content="https://uchiva.vhonta.dev/og-uchiva.png" />
     <link rel="icon" href="/public/uchiva.png" type="image/png" />
     <link rel="stylesheet" href="/src/pages/about/about.css" />
     <title>Uchiva | Table tennis scoring</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://uchiva.vhonta.dev/about#app",
+            "name": "Uchiva",
+            "url": "https://uchiva.vhonta.dev/about",
+            "applicationCategory": "SportsApplication",
+            "operatingSystem": "Web, Android, Wear OS, iOS, watchOS",
+            "description": "Open-source platform for table tennis scoring, match tracking, and competition management across watches, phones, and browsers.",
+            "image": "https://uchiva.vhonta.dev/og-uchiva.png",
+            "isAccessibleForFree": true,
+            "softwareHelp": "https://github.com/vhonta-dev/uchiva",
+            "sameAs": "https://github.com/vhonta-dev/uchiva",
+            "author": {
+              "@type": "Organization",
+              "name": "vhonta.dev",
+              "url": "https://vhonta.dev/"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How do I get access to Uchiva during internal testing?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sign in at https://uchiva.vhonta.dev/ using Google or Apple so your player profile is created, then email Vitalii at info@vhonta.dev with the address you signed in with to request an internal testing seat."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which devices does Uchiva support?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Uchiva runs on web browsers, Android phones, Wear OS watches, iPhone, and Apple Watch, including two-watch scoring where each player scores their own points."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Uchiva open source?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The web app, backend, Android, Wear OS, iPhone, and Apple Watch apps are open source on GitHub at https://github.com/vhonta-dev/uchiva."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="uchiva-header about-header">

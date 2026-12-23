@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /about
+Allow: /llms.txt
+Allow: /sitemap.xml
+Allow: /og-uchiva.png
+Disallow: /api/
+Disallow: /admin/
+Disallow: /account/
+
+Sitemap: https://uchiva.vhonta.dev/sitemap.xml
