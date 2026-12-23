@@ -10,8 +10,65 @@ import { PlayersDao } from "./persistence/players.dao.ts";
 import { privatePlayer } from "./player.view.ts";
 import { accountPendingDeletion, PlayersService } from "./players.service.ts";
 
+const maxAvatarCacheBytes = 24 * 1024 * 1024;
+
+class AvatarLruCache {
+  private readonly entries = new Map<string, Uint8Array>();
+  private totalBytes = 0;
+
+  constructor(private readonly maxBytes = maxAvatarCacheBytes) {}
+
+  get(key: string): Uint8Array | undefined {
+    const bytes = this.entries.get(key);
+    if (!bytes) return undefined;
+    this.entries.delete(key);
+    this.entries.set(key, bytes);
+    return bytes;
+  }
+
+  set(key: string, bytes: Uint8Array) {
+    if (bytes.byteLength > this.maxBytes) return;
+    const existing = this.entries.get(key);
+    if (existing) {
+      this.totalBytes -= existing.byteLength;
+      this.entries.delete(key);
+    }
+    this.entries.set(key, bytes);
+    this.totalBytes += bytes.byteLength;
+    while (this.totalBytes > this.maxBytes) {
+      const oldest = this.entries.entries().next().value as
+        | [string, Uint8Array]
+        | undefined;
+      if (!oldest) break;
+      this.entries.delete(oldest[0]);
+      this.totalBytes -= oldest[1].byteLength;
+    }
+  }
+
+  delete(key: string) {
+    const existing = this.entries.get(key);
+    if (!existing) return;
+    this.entries.delete(key);
+    this.totalBytes -= existing.byteLength;
+  }
+}
+
+function matchesIfNoneMatch(header: string | undefined, etag: string) {
+  if (!header) return false;
+  return header.split(",").some((raw) => {
+    const candidate = raw.trim();
+    if (candidate === "*") return true;
+    const normalized = candidate.startsWith("W/")
+      ? candidate.slice(2).trim()
+      : candidate;
+    return normalized === etag;
+  });
+}
+
 @Injectable()
 export class AvatarsService {
+  private readonly cache = new AvatarLruCache();
+
   constructor(
     @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(PlayersDao) private readonly dao: PlayersDao,
@@ -69,6 +126,11 @@ export class AvatarsService {
         "Your photo changed. Refresh and try again.",
       );
     }
+    if (previous) this.cache.delete(previous);
+    this.cache.set(
+      key,
+      new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    );
     return { player: privatePlayer(outcome.player) };
   }
 
@@ -83,6 +145,7 @@ export class AvatarsService {
         "Your photo changed. Refresh and try again.",
       );
     }
+    if (previous) this.cache.delete(previous);
     return { player: privatePlayer(saved) };
   }
 
@@ -93,6 +156,7 @@ export class AvatarsService {
       try {
         await this.storage.delete(object_key);
         await this.dao.removeAvatarFromQueue(object_key);
+        this.cache.delete(object_key);
         cleaned++;
       } catch {
         console.error("Could not remove retired avatar");
@@ -114,14 +178,24 @@ export class AvatarsService {
     identity: string | PlayerRow | undefined,
     id: string,
     version: string,
+    ifNoneMatch?: string,
   ) {
     await this.players.resolvePlayer(identity);
     const key = await this.dao.avatarFor(id);
     const missing = () =>
       apiError(404, "AVATAR_NOT_FOUND", "This photo is unavailable.");
     if (!key || key !== `${id}/${version}`) throw missing();
+    const etag = `"${version}"`;
+    if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+      return { etag, notModified: true as const };
+    }
+    const cached = this.cache.get(key);
+    if (cached) {
+      return { etag, notModified: false as const, bytes: cached };
+    }
     const bytes = await this.storage.read(key);
     if (!bytes) throw missing();
-    return bytes;
+    this.cache.set(key, bytes);
+    return { etag, notModified: false as const, bytes };
   }
 }

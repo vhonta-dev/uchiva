@@ -39,7 +39,13 @@ export class AvatarStorage {
           Authorization: `Bearer ${token}`,
           ...(bytes && { "Content-Type": contentType }),
         },
-        ...(bytes && { body: Uint8Array.from(bytes) }),
+        ...(bytes && {
+          body: new Uint8Array(
+            bytes.buffer,
+            bytes.byteOffset,
+            bytes.byteLength,
+          ),
+        }),
       });
     } catch {
       throw storageUnavailable();

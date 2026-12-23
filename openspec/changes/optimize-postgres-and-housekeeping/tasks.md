@@ -22,19 +22,19 @@
 
 ## 3. Unified Daily Housekeeping Worker (`apps/backend`)
 
-- [ ] 3.1 Implement `apps/backend/src/account-deletion/run-housekeeping.ts` (`PGPOOL_MAX=1`, graceful `SIGTERM`, bounded wall-clock budget) draining due `account_deletions` (using `FOR UPDATE SKIP LOCKED`), pruning expired `firebase_deletion_tombstones`, pruning expired/revoked auth & `watch_readiness` rows, and purging eligible `avatar_cleanup` GCS objects.
-- [ ] 3.2 Remove the unconditional 15-second `setInterval` from `AccountDeletionService.onModuleInit()`, retaining explicit test/manual batch invocation.
-- [ ] 3.3 Review `apps/web/delete-account.html`, `apps/web/privacy.html`, and `docs/release/account-deletion.md` and update copy if needed to reflect daily scheduled deletion completion.
+- [x] 3.1 Implement `apps/backend/src/account-deletion/run-housekeeping.ts` (`PGPOOL_MAX=1`, graceful `SIGTERM`, bounded wall-clock budget) draining due `account_deletions` (using `FOR UPDATE SKIP LOCKED`), pruning expired `firebase_deletion_tombstones`, pruning expired/revoked auth & `watch_readiness` rows, and purging eligible `avatar_cleanup` GCS objects.
+- [x] 3.2 Remove the unconditional 15-second `setInterval` from `AccountDeletionService.onModuleInit()`, retaining explicit test/manual batch invocation.
+- [x] 3.3 Review `apps/web/delete-account.html`, `apps/web/privacy.html`, and `docs/release/account-deletion.md` and update copy if needed to reflect daily scheduled deletion completion.
 
 ## 4. Backend HTTP, SSE & Avatar Caching (`apps/backend`)
 
-- [ ] 4.1 Set `server.keepAliveTimeout = 65_000`, `server.headersTimeout = 66_000`, `app.disable("x-powered-by")`, and `maxAge: "1y", immutable: true` for Vite `/assets/*` in `apps/backend/src/index.ts`.
-- [ ] 4.2 Override `Cache-Control: private, max-age=31536000, immutable` and `ETag` (`304`) on `GET /api/players/:id/avatar/:version`, add a bounded 24 MiB in-memory LRU avatar cache, and remove the redundant `Uint8Array.from` copy in `avatar-storage.client.ts`.
-- [ ] 4.3 Extend `CompetitionEventsService` `leaseMs` to `840_000`, fix TCP backpressure handling (`drain`), and add exponential backoff + warning logs on `LISTEN` reconnects.
-- [ ] 4.4 Memoize JWT signing and recovery key parsing in `access-token.ts` and `refresh-sessions.service.ts` keyed by raw env string.
+- [x] 4.1 Set `server.keepAliveTimeout = 65_000`, `server.headersTimeout = 66_000`, `app.disable("x-powered-by")`, and `maxAge: "1y", immutable: true` for Vite `/assets/*` in `apps/backend/src/index.ts`.
+- [x] 4.2 Override `Cache-Control: private, max-age=31536000, immutable` and `ETag` (`304`) on `GET /api/players/:id/avatar/:version`, add a bounded 24 MiB in-memory LRU avatar cache, and remove the redundant `Uint8Array.from` copy in `avatar-storage.client.ts`.
+- [x] 4.3 Extend `CompetitionEventsService` `leaseMs` to `840_000`, fix TCP backpressure handling (`drain`), and add exponential backoff + warning logs on `LISTEN` reconnects.
+- [x] 4.4 Memoize JWT signing and recovery key parsing in `access-token.ts` and `refresh-sessions.service.ts` keyed by raw env string.
 
 ## 5. Verification & Docs (`deploy/`, root docs)
 
-- [ ] 5.1 Add/update PostgreSQL integration tests in `deploy/` covering migration `0005` (`EXPLAIN` index usage spot-checks, FK delete cascade without seq scans), concurrent scoring in separate competitions under scoped locks, `game_metrics` parity with undo/redo, avatar `304`/LRU caching, and `run-housekeeping.js` draining deletions + tombstones + expired sessions + retired avatars.
-- [ ] 5.2 Update `ARCHITECTURE.md` and `apps/backend/AGENTS.md` to document scoped locking, daily housekeeping `CronJob`, and updated pool/SSE contracts.
-- [ ] 5.3 Run `npm run check`, `npm test` (against isolated TLS PostgreSQL container), and `npm run build` end-to-end.
+- [x] 5.1 Add/update PostgreSQL integration tests in `deploy/` covering migration `0005` (`EXPLAIN` index usage spot-checks, FK delete cascade without seq scans), concurrent scoring in separate competitions under scoped locks, `game_metrics` parity with undo/redo, avatar `304`/LRU caching, and `run-housekeeping.js` draining deletions + tombstones + expired sessions + retired avatars.
+- [x] 5.2 Update `ARCHITECTURE.md` and `apps/backend/AGENTS.md` to document scoped locking, daily housekeeping `CronJob`, and updated pool/SSE contracts.
+- [x] 5.3 Run `npm run check`, `npm test` (against isolated TLS PostgreSQL container), and `npm run build` end-to-end.

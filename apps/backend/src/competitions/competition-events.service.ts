@@ -1,6 +1,7 @@
 import type { ServerResponse } from "node:http";
 import {
   Injectable,
+  Logger,
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
@@ -9,8 +10,11 @@ import { apiError } from "../api-errors.ts";
 import { postgresConfig } from "../infrastructure/database/postgres.ts";
 
 const channel = "uchiva_competition_revision";
-const leaseMs = 120_000;
+const leaseMs = 840_000;
 const heartbeatMs = 15_000;
+const backpressureTimeoutMs = 10_000;
+const initialReconnectDelayMs = 1_000;
+const maxReconnectDelayMs = 30_000;
 const maxPerCompetition = 24;
 const maxSubscribers = 96;
 
@@ -19,8 +23,10 @@ const ready = "event: ready\ndata: {}\n\n";
 
 @Injectable()
 export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(CompetitionEventsService.name);
   private client: Client | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  private reconnectDelayMs = initialReconnectDelayMs;
   private stopped = false;
   private listening = false;
   private readonly subscribers = new Map<string, Set<Subscriber>>();
@@ -53,12 +59,22 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
       if (this.client !== client) return;
       this.client = undefined;
       this.listening = false;
+      const delay = this.reconnectDelayMs;
+      this.reconnectDelayMs = Math.min(
+        this.reconnectDelayMs * 2,
+        maxReconnectDelayMs,
+      );
+      if (!this.stopped) {
+        this.logger.warn(
+          `Competition events listener disconnected; reconnecting in ${delay}ms.`,
+        );
+      }
       void client
         .end()
         .catch(() => undefined)
         .finally(() => {
           if (this.stopped) return;
-          this.reconnectTimer = setTimeout(() => void this.connect(), 1000);
+          this.reconnectTimer = setTimeout(() => void this.connect(), delay);
           this.reconnectTimer.unref();
         });
     };
@@ -91,6 +107,7 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
       await client.query(`LISTEN ${channel}`);
       if (this.client !== client || this.stopped) return;
       this.listening = true;
+      this.reconnectDelayMs = initialReconnectDelayMs;
       for (const subscribers of this.subscribers.values()) {
         for (const subscriber of subscribers) subscriber.send(ready);
       }
@@ -125,16 +142,57 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
     response.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     response.setHeader("Cache-Control", "private, no-store, no-transform");
     response.setHeader("X-Accel-Buffering", "no");
+
+    let paused = false;
+    let pendingFrame: string | undefined;
+    let drainTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const onDrain = () => {
+      clearTimeout(drainTimer);
+      drainTimer = undefined;
+      paused = false;
+      if (response.destroyed) {
+        subscriber.close();
+        return;
+      }
+      if (pendingFrame !== undefined) {
+        const next = pendingFrame;
+        pendingFrame = undefined;
+        subscriber.send(next);
+      }
+    };
+
     const remove = () => {
       if (!subscribers.delete(subscriber)) return;
       clearInterval(heartbeat);
       clearTimeout(expiry);
+      clearTimeout(drainTimer);
+      response.off("drain", onDrain);
       this.count--;
       if (!subscribers.size) this.subscribers.delete(id);
     };
+
     const subscriber: Subscriber = {
       send(frame) {
-        if (response.destroyed || !response.write(frame)) subscriber.close();
+        if (response.destroyed) {
+          subscriber.close();
+          return;
+        }
+        if (paused) {
+          if (!pendingFrame || !frame.startsWith("event: heartbeat")) {
+            pendingFrame = frame;
+          }
+          return;
+        }
+        if (!response.write(frame)) {
+          paused = true;
+          drainTimer = setTimeout(
+            () => subscriber.close(),
+            backpressureTimeoutMs,
+          );
+          drainTimer.unref();
+          response.once("drain", onDrain);
+        }
       },
       close() {
         remove();

@@ -1,10 +1,13 @@
+import type { ServerResponse } from "node:http";
 import {
   Body,
   Controller,
   Get,
+  Headers,
   Inject,
   Param,
   Post,
+  Res,
   StreamableFile,
 } from "@nestjs/common";
 import type { PlayerRow } from "../../infrastructure/database/schema.ts";
@@ -35,12 +38,23 @@ export class AvatarsController {
     @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("id") id: string,
     @Param("version") version: string,
+    @Headers("if-none-match") ifNoneMatch: string | undefined,
+    @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    return new StreamableFile(
-      await this.avatars.readAvatar(player, id, version),
-      {
-        type: "image/webp",
-      },
+    const result = await this.avatars.readAvatar(
+      player,
+      id,
+      version,
+      ifNoneMatch,
     );
+    response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    response.setHeader("ETag", result.etag);
+    if (result.notModified) {
+      response.statusCode = 304;
+      return;
+    }
+    return new StreamableFile(result.bytes, {
+      type: "image/webp",
+    });
   }
 }

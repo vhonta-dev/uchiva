@@ -3,7 +3,6 @@ import {
   Injectable,
   Logger,
   type OnModuleDestroy,
-  type OnModuleInit,
 } from "@nestjs/common";
 import { sql } from "kysely";
 import { apiError } from "../api-errors.ts";
@@ -22,10 +21,15 @@ import {
 } from "./persistence/account-deletion.dao.ts";
 
 @Injectable()
-export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
+export class AccountDeletionService implements OnModuleDestroy {
   private readonly logger = new Logger(AccountDeletionService.name);
-  private timer: ReturnType<typeof setInterval> | undefined;
-  private processing: Promise<{ revisions: Revision[] }> | undefined;
+  private processing:
+    | Promise<{
+        revisions: Revision[];
+        claimed: boolean;
+        prunedTombstones: number;
+      }>
+    | undefined;
   private stopped = false;
 
   constructor(
@@ -37,20 +41,8 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
     @Inject(PlayerIdentityDao) private readonly identities: PlayerIdentityDao,
   ) {}
 
-  onModuleInit() {
-    this.timer = setInterval(
-      () =>
-        void this.runScheduled().catch(() =>
-          this.logger.warn("Account deletion processing will retry."),
-        ),
-      15_000,
-    );
-    this.timer.unref();
-  }
-
   async onModuleDestroy() {
     this.stopped = true;
-    clearInterval(this.timer);
     await this.processing?.catch(() => undefined);
   }
 
@@ -164,7 +156,11 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
 
   runScheduled() {
     if (this.stopped || this.processing)
-      return Promise.resolve({ revisions: [] });
+      return Promise.resolve({
+        revisions: [],
+        claimed: false,
+        prunedTombstones: 0,
+      });
     this.processing = this.runBatch().finally(() => {
       this.processing = undefined;
     });
@@ -172,9 +168,9 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async runBatch() {
-    await this.dao.pruneTombstones(Date.now());
+    const prunedTombstones = await this.dao.pruneTombstones(Date.now());
     const job = await this.dao.claim(Date.now());
-    if (!job) return { revisions: [] };
+    if (!job) return { revisions: [], claimed: false, prunedTombstones };
     const revisions = new Map<string, Revision>();
     const deadline = Date.now() + 10_000;
     let failed = false;
@@ -199,7 +195,11 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn("An account deletion claim will expire before retry.");
       }
     }
-    return { revisions: [...revisions.values()] };
+    return {
+      revisions: [...revisions.values()],
+      claimed: true,
+      prunedTombstones,
+    };
   }
 
   private async process(job: Job) {

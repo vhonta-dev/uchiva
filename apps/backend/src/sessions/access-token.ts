@@ -12,14 +12,30 @@ const encode = (value: object) =>
 const decode = (part: string) =>
   JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
 
+let cachedSigningKeys:
+  | {
+      rawActive: string | undefined;
+      rawKeys: string | undefined;
+      value: { active: string; keys: Map<string, Buffer> };
+    }
+  | undefined;
+
 export function appSessionRequired() {
   return apiError(401, "APPLICATION_SESSION_REQUIRED", "Sign in to continue.");
 }
 
 function signingKeys() {
+  const rawActive = process.env.APPLICATION_SESSION_KEY_ID;
+  const rawKeys = process.env.APPLICATION_SESSION_KEYS;
+  if (
+    cachedSigningKeys &&
+    cachedSigningKeys.rawActive === rawActive &&
+    cachedSigningKeys.rawKeys === rawKeys
+  ) {
+    return cachedSigningKeys.value;
+  }
   try {
-    const active = process.env.APPLICATION_SESSION_KEY_ID;
-    const configured = JSON.parse(process.env.APPLICATION_SESSION_KEYS ?? "{}");
+    const configured = JSON.parse(rawKeys ?? "{}");
     const keys = new Map<string, Buffer>();
     for (const [id, value] of Object.entries(configured)) {
       if (
@@ -33,8 +49,10 @@ function signingKeys() {
         throw new Error();
       keys.set(id, key);
     }
-    if (!active || !keys.has(active)) throw new Error();
-    return { active, keys };
+    if (!rawActive || !keys.has(rawActive)) throw new Error();
+    const parsed = { active: rawActive, keys };
+    cachedSigningKeys = { rawActive, rawKeys, value: parsed };
+    return parsed;
   } catch {
     throw apiError(
       503,
