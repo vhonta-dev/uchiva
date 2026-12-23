@@ -215,7 +215,9 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
       const roster = await this.dao.removeOneRosterEntry(profileJob);
       if (roster) return roster;
       if (await this.dao.removeRelationships(profileJob)) return "continue";
-      const purged = await this.database.playerStorage(
+      // Verify the deletion lease in a short DB-only transaction before running
+      // GCS HTTP purge outside any open database transaction.
+      const leaseActive = await this.database.playerStorage(
         job.playerId,
         async (transaction) => {
           const {
@@ -224,10 +226,11 @@ export class AccountDeletionService implements OnModuleInit, OnModuleDestroy {
             await sql`SELECT job_id FROM account_deletions WHERE job_id=${job.jobId} AND lease_id=${job.leaseId}`.execute(
               transaction,
             );
-          if (!pending) return false;
-          return this.storage.purgePlayer(profileJob.playerId);
+          return Boolean(pending);
         },
       );
+      if (!leaseActive) return "yield";
+      const purged = await this.storage.purgePlayer(profileJob.playerId);
       if (!purged) return "yield";
     }
     if (job.firebaseUid) await this.firebase.deleteUser(job.firebaseUid);

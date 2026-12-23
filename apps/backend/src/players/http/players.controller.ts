@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post } from "@nestjs/common";
 import { apiError, apiValidation } from "../../api-errors.ts";
-import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
+import type { PlayerRow } from "../../infrastructure/database/schema.ts";
+import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { PlayersService } from "../players.service.ts";
 import { ProfileUpdate } from "./profile-update.dto.ts";
 
@@ -11,14 +12,14 @@ export class PlayersController {
   ) {}
 
   @Get("me")
-  me(@VerifiedIdentity() identity: string | undefined) {
-    return this.players.me(identity);
+  me(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.players.me(player);
   }
 
   @Post("me/profile")
   @HttpCode(200)
   async updateProfile(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Body() body: unknown,
   ) {
     if (
@@ -37,11 +38,11 @@ export class PlayersController {
       type: "body",
       metatype: ProfileUpdate,
     });
-    return this.players.updateProfile(identity, update);
+    return this.players.updateProfile(player, update);
   }
 
   @Get("players")
-  list(@VerifiedIdentity() identity: string | undefined) {
-    return this.players.list(identity);
+  list(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.players.list(player);
   }
 }

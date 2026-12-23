@@ -20,7 +20,14 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     await runtime.destroy();
     await migration.destroy();
   });
-  assert.equal(postgresConfig("runtime", fixture.runtime).max, 4);
+  const runtimeConfig = postgresConfig("runtime", fixture.runtime);
+  assert.equal(runtimeConfig.max, 4);
+  assert.equal(runtimeConfig.keepAlive, true);
+  assert.equal(
+    postgresConfig("runtime", { ...fixture.runtime, PGPOOL_MAX: "6" }).max,
+    6,
+  );
+  assert.equal(postgresConfig("housekeeping", fixture.runtime).max, 1);
   assert.equal(postgresConfig("migration", fixture.migration).max, 2);
   assert.throws(
     () =>
@@ -50,6 +57,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       ["0002-player-identity", "Success"],
       ["0003-competition-events", "Success"],
       ["0004-firebase-deletions", "Success"],
+      ["0005-performance-indexes", "Success"],
     ],
   );
   assert.deepEqual(await migrateToLatest(migration), []);
@@ -67,13 +75,13 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       "application_sessions",
       "avatar_cleanup",
       "competition_games",
-      "competition_point_actions",
       "competition_roster",
       "competitions",
       "firebase_deletion_tombstones",
       "game_commands",
       "game_events",
       "game_invitations",
+      "game_metrics",
       "game_scoring_mode_actions",
       "player_approval_decisions",
       "player_friendships",

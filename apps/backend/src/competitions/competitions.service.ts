@@ -8,6 +8,7 @@ import {
   applyCorrection,
   correctionTargets,
   correctionView,
+  correctionViewFromTargets,
   rallyHistory,
 } from "./game-corrections.ts";
 import {
@@ -221,13 +222,25 @@ export class CompetitionsService {
     return { games: await this.dao.activeGames(actorId) };
   }
 
+  async requireRevision(id: string) {
+    const revision = await this.dao.revision(id);
+    if (revision === undefined) {
+      throw apiError(
+        404,
+        "COMPETITION_NOT_FOUND",
+        "The competition does not exist.",
+      );
+    }
+    return revision;
+  }
+
   async detail(id: string, viewerId: string | null = null) {
-    const { competition, roster, games, commands } = await this.dao.detail(
+    const { competition, roster, games, targets } = await this.dao.detail(
       id,
       viewerId,
     );
     const saved = requireCompetition(competition);
-    const commandsByGame = Map.groupBy(commands, (command) => command.game_id);
+    const targetsByGame = new Map(targets.map((row) => [row.game_id, row]));
     return {
       ...competitionView(saved, roster),
       revision: saved.revision,
@@ -235,9 +248,9 @@ export class CompetitionsService {
         ...gameView(game),
         ...(viewerId &&
           canCorrect(game, viewerId) && {
-            history: correctionView(
+            history: correctionViewFromTargets(
               game,
-              commandsByGame.get(game.id) ?? [],
+              targetsByGame.get(game.id),
               viewerId,
             ),
           }),
@@ -634,33 +647,8 @@ export class CompetitionsService {
       expectedSequence?: number;
     },
   ) {
-    const { competition, game: found } = await this.dao.findWithGame(
-      id,
-      gameId,
-    );
-    requireCompetition(competition);
-    const game = requireGame(found);
-    const organizer = game.creator_id === callerId;
-    if (
-      !organizer &&
-      callerId !== game.first_player_id &&
-      callerId !== game.second_player_id
-    ) {
-      requireGameOrganizer(game, callerId);
-    }
     const playerId = input.playerId.toLowerCase();
     const actionId = input.actionId.toLowerCase();
-    if (
-      playerId !== game.first_player_id &&
-      playerId !== game.second_player_id
-    ) {
-      throw apiError(
-        400,
-        "INVALID_SCORING_PLAYER",
-        "Choose a player in this game.",
-      );
-    }
-
     // A former scorer may resend a point whose first delivery committed
     // before another player took over. The saved action still counts.
     const point: Omit<PointOperation, "occurredAt"> = {
@@ -672,9 +660,40 @@ export class CompetitionsService {
       modeVersion: input.modeVersion ?? undefined,
       expectedSequence: input.expectedSequence ?? undefined,
     };
-    const { action, updated, applied, revision } =
+    const { competition, action, updated, applied, revision } =
       await this.dao.recordPoint(point);
+    if (applied) {
+      const saved = gameView(updated);
+      if (saved.switchHands) {
+        this.push.notify(
+          callerId === updated.first_player_id
+            ? updated.second_player_id
+            : updated.first_player_id,
+          { kind: "switch_hands", competitionId: id, gameId },
+        );
+      }
+      return { body: saved, revision };
+    }
+    requireCompetition(competition);
     const current = requireGame(updated);
+    const organizer = current.creator_id === callerId;
+    if (
+      !organizer &&
+      callerId !== current.first_player_id &&
+      callerId !== current.second_player_id
+    ) {
+      requireGameOrganizer(current, callerId);
+    }
+    if (
+      playerId !== current.first_player_id &&
+      playerId !== current.second_player_id
+    ) {
+      throw apiError(
+        400,
+        "INVALID_SCORING_PLAYER",
+        "Choose a player in this game.",
+      );
+    }
     if (!action) {
       if (current.scoring_mode_version !== (point.modeVersion ?? 0))
         throw staleMode();
@@ -710,16 +729,7 @@ export class CompetitionsService {
         "This point action was already used for a different player.",
       );
     }
-    const saved = gameView(current);
-    if (applied && saved.switchHands) {
-      this.push.notify(
-        callerId === current.first_player_id
-          ? current.second_player_id
-          : current.first_player_id,
-        { kind: "switch_hands", competitionId: id, gameId },
-      );
-    }
-    return { body: saved, revision };
+    return { body: gameView(current), revision: undefined };
   }
 
   async changeScoringMode(input: ScoringModeAction) {
@@ -862,6 +872,7 @@ export class CompetitionsService {
       request,
       projection,
       outcome,
+      [game.first_player_id, game.second_player_id],
     );
     const updated = requireGame(result.game);
     if (!result.action) {

@@ -1,7 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "kysely";
 import { Database } from "../../infrastructure/database/database.ts";
-import { queries } from "../../infrastructure/database/schema.ts";
+import {
+  type ApprovalStatus,
+  queries,
+} from "../../infrastructure/database/schema.ts";
 
 type Session = {
   id: string;
@@ -110,10 +113,23 @@ export class SessionsDao {
 
   async findActiveIdentity(id: string, now: number) {
     const [session] = await this.database.query(
-      sql<Session & { email: string; firebaseUid: string | null }>`
-        SELECT ${sessionFields}, (SELECT email FROM players WHERE players.id = player_id) AS email,
-          (SELECT firebase_uid FROM players WHERE players.id=player_id) AS "firebaseUid"
-        FROM application_sessions WHERE ${activeSession(id, now)}
+      sql<
+        Session & {
+          email: string;
+          firebaseUid: string | null;
+          displayName: string;
+          createdAt: string;
+          avatarKey: string | null;
+          approvalStatus: ApprovalStatus;
+        }
+      >`
+        SELECT s.id, s.player_id AS "playerId", s.issued_at AS "issuedAt", s.expires_at AS "expiresAt",
+          p.email, p.firebase_uid AS "firebaseUid", p.display_name AS "displayName",
+          p.created_at AS "createdAt", p.avatar_key AS "avatarKey", p.approval_status AS "approvalStatus"
+        FROM application_sessions AS s
+        JOIN active_players AS p
+          ON p.id = s.player_id AND p.approval_status = 'approved' AND p.firebase_uid = s.firebase_uid
+        WHERE s.id = ${id} AND s.issued_at <= ${now} AND s.expires_at > ${now} AND s.revoked_at IS NULL
       `.compile(queries),
     );
     return session;
@@ -140,7 +156,7 @@ export class SessionsDao {
       const [session] = await this.database.mutate(update);
       return session;
     }
-    return this.database.write(async (transaction) => {
+    return this.database.transaction(async (transaction) => {
       const {
         rows: [session],
       } = await transaction.executeQuery(update);

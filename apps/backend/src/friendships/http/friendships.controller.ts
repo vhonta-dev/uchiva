@@ -7,7 +7,8 @@ import {
   ParseUUIDPipe,
   Post,
 } from "@nestjs/common";
-import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
+import type { PlayerRow } from "../../infrastructure/database/schema.ts";
+import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { FriendshipsService } from "../friendships.service.ts";
 
 const playerUuid = new ParseUUIDPipe({ version: "4" });
@@ -20,25 +21,25 @@ export class FriendshipsController {
   ) {}
 
   @Get()
-  list(@VerifiedIdentity() identity: string | undefined) {
-    return this.friendships.list(identity);
+  list(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.friendships.list(player);
   }
 
   @Post(":playerId/request")
   @HttpCode(200)
   send(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("playerId", playerUuid) playerId: string,
   ) {
-    return this.friendships.send(identity, playerId);
+    return this.friendships.send(player, playerId);
   }
 
   @Post(":playerId/accept")
   @HttpCode(200)
   accept(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("playerId", playerUuid) playerId: string,
   ) {
-    return this.friendships.accept(identity, playerId);
+    return this.friendships.accept(player, playerId);
   }
 }

@@ -1,6 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
-import type { FriendshipRow } from "../infrastructure/database/schema.ts";
+import type {
+  FriendshipRow,
+  PlayerRow,
+} from "../infrastructure/database/schema.ts";
 import { PlayersService } from "../players/players.service.ts";
 import { FriendshipsDao } from "./persistence/friendships.dao.ts";
 
@@ -37,8 +40,8 @@ export class FriendshipsService {
     @Inject(FriendshipsDao) private readonly dao: FriendshipsDao,
   ) {}
 
-  async list(identity: string | undefined) {
-    const caller = await this.players.require(identity);
+  async list(identity: string | PlayerRow | undefined) {
+    const caller = await this.players.resolvePlayer(identity);
     const relationships = await this.dao.list(caller.id);
     return {
       relationships: relationships.map((row) =>
@@ -47,8 +50,8 @@ export class FriendshipsService {
     };
   }
 
-  async send(identity: string | undefined, playerId: string) {
-    const caller = await this.players.require(identity);
+  async send(identity: string | PlayerRow | undefined, playerId: string) {
+    const caller = await this.players.resolvePlayer(identity);
     const otherId = playerId.toLowerCase();
     const pair = pairFor(caller.id, otherId);
     const target = await this.dao.hasPlayer(otherId);
@@ -71,8 +74,8 @@ export class FriendshipsService {
     return relationshipView(saved, caller.id);
   }
 
-  async accept(identity: string | undefined, playerId: string) {
-    const caller = await this.players.require(identity);
+  async accept(identity: string | PlayerRow | undefined, playerId: string) {
+    const caller = await this.players.resolvePlayer(identity);
     const otherId = playerId.toLowerCase();
     const pair = pairFor(caller.id, otherId);
     const saved = await this.dao.accept(pair, otherId);

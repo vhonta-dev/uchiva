@@ -7,7 +7,8 @@ import {
   Post,
   StreamableFile,
 } from "@nestjs/common";
-import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
+import type { PlayerRow } from "../../infrastructure/database/schema.ts";
+import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { AvatarsService } from "../avatars.service.ts";
 
 @Controller()
@@ -18,25 +19,25 @@ export class AvatarsController {
 
   @Post("me/avatar")
   uploadAvatar(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Body() body: unknown,
   ) {
-    return this.avatars.uploadAvatar(identity, body);
+    return this.avatars.uploadAvatar(player, body);
   }
 
   @Post("me/avatar/remove")
-  removeAvatar(@VerifiedIdentity() identity: string | undefined) {
-    return this.avatars.removeAvatar(identity);
+  removeAvatar(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.avatars.removeAvatar(player);
   }
 
   @Get("players/:id/avatar/:version")
   async readAvatar(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("id") id: string,
     @Param("version") version: string,
   ) {
     return new StreamableFile(
-      await this.avatars.readAvatar(identity, id, version),
+      await this.avatars.readAvatar(player, id, version),
       {
         type: "image/webp",
       },

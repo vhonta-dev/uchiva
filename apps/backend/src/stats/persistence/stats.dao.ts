@@ -4,6 +4,7 @@ import type { CompetitionGameRow } from "../../competitions/persistence/competit
 import type { CorrectionCommandRow } from "../../competitions/persistence/game-history.queries.ts";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
+import type { GameMetricsRow } from "../game-metrics-persistence.ts";
 
 type OpponentRow = {
   id: string;
@@ -28,6 +29,23 @@ export type PairHistoryRow = {
     [Key in keyof TimedCommand]: TimedCommand[Key] | null;
   };
 
+export type PairSummaryGameRow = {
+  id: string;
+  competition_id: string;
+  first_player_id: string;
+  second_player_id: string;
+  target: 11 | 21;
+  winner_id: string | null;
+  created_at: string;
+} & {
+  [Key in keyof GameMetricsRow]: GameMetricsRow[Key] | null;
+};
+
+const pairPredicate = (viewerId: string, opponentId: string) => sql`
+  least(first_player_id, second_player_id) = least(${viewerId}::text, ${opponentId}::text)
+  AND greatest(first_player_id, second_player_id) = greatest(${viewerId}::text, ${opponentId}::text)
+`;
+
 @Injectable()
 export class StatsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
@@ -48,6 +66,54 @@ export class StatsDao {
       FROM opponents AS o JOIN active_players AS p ON p.id = o.id
       ORDER BY lower(p.display_name), p.id
     `.compile(queries),
+    );
+  }
+
+  async pairSummary(viewerId: string, opponentId: string) {
+    const [[counts], games] = await this.database.batch([
+      sql<{ excluded_games: number }>`
+        SELECT count(*) FILTER (WHERE status <> 'finished')::int AS excluded_games
+        FROM available_competition_games
+        WHERE ${pairPredicate(viewerId, opponentId)}
+      `.compile(queries),
+      sql<PairSummaryGameRow>`
+        SELECT g.id, g.competition_id, g.first_player_id, g.second_player_id,
+          g.target, g.winner_id, g.created_at,
+          gm.game_id, gm.first_points, gm.second_points, gm.lead_changes,
+          gm.first_biggest_lead, gm.second_biggest_lead, gm.turning_point,
+          gm.first_longest_run, gm.second_longest_run, gm.winner_deficit, gm.deuce,
+          gm.first_gp_opportunities, gm.first_gp_converted, gm.first_gp_saved,
+          gm.second_gp_opportunities, gm.second_gp_converted, gm.second_gp_saved,
+          gm.start_ms, gm.end_ms, gm.duration_ms, gm.intervals_json,
+          gm.median_interval_ms, gm.mean_interval_ms
+        FROM available_competition_games AS g
+        LEFT JOIN game_metrics AS gm ON gm.game_id = g.id
+        WHERE least(g.first_player_id, g.second_player_id) = least(${viewerId}::text, ${opponentId}::text)
+          AND greatest(g.first_player_id, g.second_player_id) = greatest(${viewerId}::text, ${opponentId}::text)
+          AND g.status = 'finished'
+        ORDER BY g.created_at DESC, g.id DESC
+      `.compile(queries),
+    ]);
+    return { excludedGames: counts?.excluded_games ?? 0, games };
+  }
+
+  commandsForGames(gameIds: readonly string[]) {
+    if (!gameIds.length) return Promise.resolve([]);
+    return this.database.query(
+      sql<TimedCommand & { game_id: string }>`
+        SELECT c.game_id, c.command_id, c.kind, c.target_command_id,
+          c.request_json::jsonb ->> 'playerId' AS player_id,
+          e.occurred_at
+        FROM game_commands AS c
+        JOIN game_events AS e ON e.game_id = c.game_id AND e.command_id = c.command_id
+          AND e.kind = CASE c.kind
+            WHEN 'award_point' THEN 'point_awarded' WHEN 'abandon' THEN 'abandoned'
+            WHEN 'undo' THEN 'undone' WHEN 'redo' THEN 'redone'
+          END
+        WHERE c.game_id = ANY(${sql.val(gameIds)}::text[])
+          AND c.kind IN ('award_point', 'abandon', 'undo', 'redo')
+        ORDER BY c.game_id, e.sequence
+      `.compile(queries),
     );
   }
 
@@ -86,8 +152,7 @@ export class StatsDao {
       WITH pair_games AS (
         SELECT id, competition_id, target, status, winner_id, created_at
         FROM available_competition_games
-        WHERE (first_player_id = ${viewerId} AND second_player_id = ${opponentId})
-          OR (second_player_id = ${viewerId} AND first_player_id = ${opponentId})
+        WHERE ${pairPredicate(viewerId, opponentId)}
       ), selected_games AS (${selection})
       SELECT g.id AS game_id, g.competition_id,
         g.target, g.status, g.winner_id, g.created_at,

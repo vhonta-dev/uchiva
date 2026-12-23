@@ -33,6 +33,13 @@ export const VerifiedIdentity = createParamDecorator(
     ]?.email,
 );
 
+export const VerifiedPlayer = createParamDecorator(
+  (_data, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<ApplicationSessionRequest>()[
+      applicationPrincipal
+    ]?.player,
+);
+
 @Injectable()
 export class ApplicationSessionGuard implements CanActivate {
   constructor(

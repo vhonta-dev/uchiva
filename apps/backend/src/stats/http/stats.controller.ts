@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, ParseUUIDPipe, Query } from "@nestjs/common";
-import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
+import type { PlayerRow } from "../../infrastructure/database/schema.ts";
+import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { StatsService } from "../stats.service.ts";
 
 @Controller("stats")
@@ -7,27 +8,27 @@ export class StatsController {
   constructor(@Inject(StatsService) private readonly stats: StatsService) {}
 
   @Get("opponents")
-  opponents(@VerifiedIdentity() identity: string | undefined) {
-    return this.stats.opponents(identity);
+  opponents(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.stats.opponents(player);
   }
 
   @Get("head-to-head")
   headToHead(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Query("opponentId", new ParseUUIDPipe({ version: "4" }))
     opponentId: string,
     @Query("timeZone") timeZone: string | undefined,
   ) {
-    return this.stats.headToHead(identity, opponentId, timeZone);
+    return this.stats.headToHead(player, opponentId, timeZone);
   }
 
   @Get("head-to-head/games")
   olderGames(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Query("opponentId", new ParseUUIDPipe({ version: "4" }))
     opponentId: string,
     @Query("before", new ParseUUIDPipe({ version: "4" })) before: string,
   ) {
-    return this.stats.olderGames(identity, opponentId, before);
+    return this.stats.olderGames(player, opponentId, before);
   }
 }
