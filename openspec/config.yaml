@@ -9,24 +9,27 @@ context: |
   Support iPhone through the responsive web app and a native SwiftUI app.
   Pair iPhone and Apple Watch through Watch Connectivity.
 
-  Use the Charger Health stack as the target architecture. Android, iPhone, and
-  the web dashboard share a NestJS HTTP API under /api. Use strict TypeScript on
+  Android, iPhone, and the web dashboard share a single NestJS HTTP API under
+  /api, served together with the React web app and public pages from one
+  container on the shared Google Cloud K3s platform. Use strict TypeScript on
   Node.js 26 with npm 11 workspaces, the NestJS Express adapter, and
   class-validator and class-transformer for request validation.
-  Store application data in Cloudflare D1. NestJS owns persistence, compiles
-  SQLite queries with Kysely, and sends them through a private container
-  intercept to a Worker entrypoint bound to D1.
-  Keep versioned D1 migrations in deploy/migrations.
+  Store application data in Cloud SQL PostgreSQL. NestJS owns persistence,
+  compiles PostgreSQL queries with Kysely, and connects over verified TLS with
+  separate runtime and migration roles. Keep versioned PostgreSQL migrations in
+  apps/backend/src/infrastructure/database/migrations. Store private avatars and
+  deletion receipts in private Google Cloud Storage. Authenticate users with
+  Firebase Authentication (Google and Apple) and issue Uchiva application
+  sessions with owner-managed account approval.
   Use the Wear OS Data Layer for paired Android phone and Wear OS communication.
 
   Build the web dashboard with React 19, Vite, React Router in Declarative
   Mode, and TanStack Query for server state. Use Tailwind CSS 4 and shadcn/ui
   with Radix primitives. Follow Charger Health's Feature-Sliced Design layout.
 
-  An optional pinned Nix shell can provide Node.js and npm for backend and web
-  development. Use Android Studio for Android SDKs and emulators and Xcode for
-  Apple SDKs and simulators. Use Biome for linting and formatting. Run D1 integration tests
-  against isolated local bindings with Node's test runner and Miniflare.
+  Use Android Studio for Android SDKs and emulators and Xcode for Apple SDKs
+  and simulators. Use Biome for linting and formatting. Run backend integration
+  tests against isolated local PostgreSQL containers with Node's test runner.
 
 rules:
   proposal:
@@ -35,6 +38,6 @@ rules:
     - Organize requirements by product capability. Name a platform in a requirement or scenario when its observable behavior differs.
   design:
     - Describe affected app boundaries and define any changed watch-to-phone or client-to-API contracts, including data ownership and failure handling.
-    - Map implementation changes to workspaces and native targets. For persistence changes, describe how NestJS connects to D1, where access is enforced, and how migrations are applied.
+    - Map implementation changes to workspaces and native targets. For persistence changes, describe how NestJS connects to PostgreSQL, where access is enforced, and how migrations are applied.
   tasks:
     - Group implementation and verification by affected workspace or native target. Include an end-to-end check for changed cross-app flows.

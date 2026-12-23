@@ -20,6 +20,3 @@
 !apps/web/src/**/*.css
 !apps/web/public/
 !apps/web/public/uchiva.png
-!deploy/
-deploy/*
-!deploy/migration-data.mjs

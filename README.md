@@ -6,31 +6,31 @@
 
 Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match tracking, and competition management on web and native phone and watch apps. Table tennis is the first supported sport. The name draws on the shape shared by a Japanese handheld fan and a table tennis paddle, and the English word “achieve.”
 
-[![CI](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/vitaliihonta/uchiva/actions/workflows/ci.yml)
+[![CI](https://github.com/vhonta-dev/uchiva/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/vhonta-dev/uchiva/actions/workflows/ci.yml)
 [![License: BSD 3-Clause](https://img.shields.io/badge/license-BSD_3--Clause-blue)](LICENSE)
 [![React](https://img.shields.io/badge/React-web-61DAFB?logo=react&logoColor=61DAFB)](apps/web)
 [![NestJS](https://img.shields.io/badge/NestJS-API-E0234E?logo=nestjs&logoColor=E0234E)](apps/backend)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Android-7F52FF?logo=kotlin&logoColor=7F52FF)](apps/android)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-hosting-F38020?logo=cloudflare&logoColor=F38020)](wrangler.jsonc)
+[![Google Cloud](https://img.shields.io/badge/Google_Cloud-hosting-4285F4?logo=googlecloud&logoColor=4285F4)](Dockerfile)
 
 Create a competition, invite players, and follow live scores on your phone or in a browser. Score by touch on a paired Wear OS watch or try the iPhone and Apple Watch apps from source. Game history supports scoring corrections and rematches.
 
-See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance requires a Cloudflare Access invitation. See [local development](#backend-and-web) and [self-hosting](#private-cloudflare-deployment) to run your own instance.
+See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance uses Google or Apple sign-in with owner approval. See [local development](#backend-and-web) and [container deployment](#google-cloud-image-publication) to build and run the service.
 
 | Path                                         | Project                                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [`apps/web`](apps/web)                       | Responsive dashboard with React, Vite, React Router, TanStack Query, Tailwind CSS, and shadcn/ui |
-| [`apps/backend`](apps/backend)               | NestJS API shared by the web and native phone apps                                               |
+| [`apps/backend`](apps/backend)               | NestJS API shared by the web and native phone apps, with PostgreSQL migrations and GCS storage   |
 | [`apps/android/mobile`](apps/android/mobile) | Android phone app in Kotlin and Jetpack Compose                                                  |
 | [`apps/android/wear`](apps/android/wear)     | Wear OS app in Kotlin and Compose for Wear OS                                                    |
 | [`apps/apple`](apps/apple)                   | iPhone and paired Apple Watch apps in SwiftUI                                                    |
-| [`deploy`](deploy)                           | Cloudflare Worker and D1 migrations, with R2 for avatars                                         |
+| [`deploy`](deploy)                           | PostgreSQL/Firebase/GCS integration test suite, container smoke test, and image publishing       |
 
 See [Architecture](ARCHITECTURE.md) for the data flow and [OpenSpec](openspec/specs) for product requirements.
 
 ## iPhone and Apple Watch
 
-Open [the Apple project](apps/apple/Uchiva.xcodeproj) in Xcode. Use the **Uchiva** scheme for iPhone and **UchivaWatch** for Apple Watch. The Apple apps are available as source builds. See the [Apple development and release guide](apps/apple/README.md) to pair devices, configure the iPhone OAuth callback, and verify a staging match.
+Open [the Apple project](apps/apple/Uchiva.xcodeproj) in Xcode. Use the **Uchiva** scheme for iPhone and **UchivaWatch** for Apple Watch. The Apple apps are available as source builds. See the [Apple development and release guide](apps/apple/README.md) to pair devices, verify Firebase sign-in, and run a staging match.
 
 ## Backend and web
 
@@ -44,21 +44,20 @@ npm run dev
 
 Open `http://localhost:5173` for the dashboard. Vite proxies `/api` to NestJS on port 3000. The dashboard checks `GET /api/health`, which returns `{"status":"ok"}`. Run `npm run dev:api` and `npm run dev:web` if you prefer separate terminals. Set `PORT` before starting development to change the API port. Pass `-- --port 5174` to `npm run dev:web` to change the dashboard port.
 
-To serve the built dashboard and API on the same origin, run `npm run build` followed by `npm start` and open `http://localhost:3000`.
+To serve the built dashboard, public pages (`/about`, `/privacy`, `/delete-account`), and API on the same origin, run `npm run build && npm run build:about -w @uchiva/web` followed by `npm start` and open `http://localhost:3000`.
 
 ### Local integration tests
 
 Run `npm test` (also part of `npm run check`) with Docker and OpenSSL available.
-The candidate API runs against isolated PostgreSQL databases with verified TLS
-and separate migration and application roles. The historical D1 and Worker
-fixtures remain to exercise the source schema and export compatibility. No
-remote credentials are needed for these tests.
+The API runs against isolated PostgreSQL databases with verified TLS and separate
+migration and application roles, alongside synthetic Firebase, GCS, SSE, and Web
+Push fixtures. No remote credentials are needed for these tests.
 
 ### PostgreSQL migration development
 
-The Google Cloud migration uses PostgreSQL 17, Kysely and certificate-verified
-connections. With Docker running and OpenSSL available, run the isolated
-foundation test from the repository root:
+Uchiva uses PostgreSQL 17, Kysely and certificate-verified connections. With
+Docker running and OpenSSL available, run the isolated foundation test from the
+repository root:
 
 ```sh
 npm run build -w @uchiva/backend
@@ -100,19 +99,15 @@ Synthetic signed-token and administrative-boundary tests run with
 Set `UCHIVA_OWNER_FIREBASE_UID` to the owner's independently verified Firebase
 UID. The owner needs an approved Uchiva account. The administration API
 allows the owner to approve new profile requests and suspend access while
-retaining game history. For a migrated player whose Apple relay address
-differs from the original account, first verify ownership through the support
+retaining game history. For a player whose Apple relay address differs from
+an existing unlinked profile, first verify ownership through the support
 channel and confirm the new Firebase UID in the dedicated Firebase project.
 Only the owner can link an otherwise unlinked existing profile; an established
 UID or a UID already associated with another profile is rejected.
 
-See [GCP migration runbook](GCP-MIGRATION.md) for the protected D1 snapshot,
-PostgreSQL import, R2 asset inventory and verified GCS copy, and coordinated
-cutover rehearsal.
-
 ### Private assets, Web Push and deletion recovery
 
-The candidate runtime uses the enrolled `ASSET_BUCKET` with the projected-token
+The runtime uses the enrolled `ASSET_BUCKET` with the projected-token
 external account configuration at `GOOGLE_APPLICATION_CREDENTIALS`. Avatars use
 immutable `<player-id>/<version-id>.webp` keys. The backend performs all reads
 and mutations with scoped credentials. Live competition updates use a dedicated
@@ -120,9 +115,9 @@ PostgreSQL listener and authenticated SSE at `/api/competitions/:id/events`.
 
 For Web Push, supply `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
 and `WEB_PUSH_PROXY_URL` pointing to the enrolled HTTP CONNECT proxy service.
-Keep the original VAPID key pair if it can be transferred through protected
-configuration. With a replacement key, exclude the incompatible source push
-subscriptions from import and ask browsers to disable and re-enable alerts.
+Generate a new VAPID key pair with `node deploy/generate-vapid-keys.mjs` when
+setting up a fresh environment; keep the pair stable once browsers subscribe,
+because rotating the public key invalidates saved subscriptions.
 The sender accepts approved HTTPS push-service endpoints, uses the restricted
 proxy with end-to-end TLS, follows no redirects and removes expired subscriptions
 on 404 or 410. Push delivery is best effort after scoring commits.
@@ -135,11 +130,10 @@ cleanup, avatar erasure and deletion of the exact Firebase user. A missing
 original Firebase UID is an idempotent success. The short-lived database
 UID tombstone expires after two hours to cover in-flight verified proofs.
 
-The shared onboarding must configure and verify a receipt-prefix lifecycle
-covering the actual backup recovery period. The authorized recovery operator
-retrieves the retained receipts into a protected directory (`0700`, files
-`0600`) before opening application writes on a restored database. Apply the
-current schema, then run with the migration-role connection from the root:
+To reconcile accepted deletions when restoring a database backup, retrieve the
+retained receipts into a protected directory (`0700`, files `0600`) before
+opening application writes on the restored database. Apply the current schema,
+then run with the migration-role connection from the root:
 
 ```sh
 npm run build -w @uchiva/backend
@@ -151,131 +145,32 @@ restored accounts, revokes restored credentials and requeues deletion jobs.
 Keep the restored database isolated until all requeued jobs complete and the
 operator verifies affected profiles, Firebase identities, assets and unrelated
 games. Investigate any identity or job conflict before making the restore
-available. Receipt retention and operator access require the shared onboarding's
-verified lifecycle and IAM configuration before production rollout.
+available.
 
-## Firebase client verification (GCP candidate)
+## Firebase client verification
 
-The candidate clients use the registered `vhonta-uchiva-auth` Firebase project and `auth.uchiva.vhonta.dev` auth domain. The public Firebase SDK identifiers are bundled with each platform. Web uses Google and Apple provider pop-ups and exchanges the ID token for HttpOnly Uchiva cookies. Android uses Credential Manager for Google and Firebase's managed Apple provider flow. iPhone uses Google Sign-In and native Sign in with Apple. The existing app IDs and signing configuration are required. No Firebase service-account key or OAuth client secret belongs in a client build.
+The clients use the registered `vhonta-uchiva-auth` Firebase project and `auth.uchiva.vhonta.dev` auth domain. The public Firebase SDK identifiers are bundled with each platform. Web uses Google and Apple provider pop-ups and exchanges the ID token for HttpOnly Uchiva cookies. Android uses Credential Manager for Google and Firebase's managed Apple provider flow. iPhone uses Google Sign-In and native Sign in with Apple. The existing app IDs and signing configuration are required. No Firebase service-account key or OAuth client secret belongs in a client build.
 
-Point a debug Android build at the isolated candidate with `-PuchivaApplicationSessionOrigin=https://<approved-candidate-host>` and set the iPhone `UCHIVA_API_ORIGIN` build configuration to the same approved HTTPS origin. Use a candidate hostname authorized in the Firebase project. The Android and Apple watches continue through the corresponding paired phone and use Uchiva's device session and scoped scoring transport.
+Point a debug Android build at an isolated staging host with `-PuchivaApplicationSessionOrigin=https://<approved-candidate-host>` and set the iPhone `UCHIVA_API_ORIGIN` build configuration to the same approved HTTPS origin. Use a hostname authorized in the Firebase project. The Android and Apple watches continue through the corresponding paired phone and use Uchiva's device session and scoped scoring transport.
 
-On the candidate, test Google and Apple sign-in on each platform, cancel sign-in, retry offline failures and renew after restart. Verify an existing migrated player's ID, a new applicant's approval restriction, owner decisions and assisted identity linking, sign-out and deletion, independent device sessions, and both paired watch flows. Test the web with desktop and mobile Safari and restricted storage, and verify the public pages at desktop and phone sizes. See [GCP migration runbook](GCP-MIGRATION.md) for cutover and recovery.
+Verify Google and Apple sign-in on each platform, cancel sign-in, retry offline failures and renew after restart. Check an existing player's profile, a new applicant's approval restriction, owner decisions and assisted identity linking, sign-out and deletion, independent device sessions, and both paired watch flows. Test the web with desktop and mobile Safari and restricted storage, and verify `/about`, `/privacy`, and `/delete-account` at desktop and phone sizes.
 
-## Private Cloudflare deployment
+## Google Cloud image publication
 
-For the coordinated production hostname and repository transition, follow the [Uchiva migration runbook](UCHIVA-MIGRATION.md).
+The protected-main `Publish Uchiva image` workflow in
+[`.github/workflows/publish-image.yml`](.github/workflows/publish-image.yml) uses the
+`uchiva-publish` GitHub environment and the enrolled repository-specific Artifact
+Registry identity. The environment configures `GCP_PROJECT_ID`,
+`GCP_WORKLOAD_IDENTITY_PROVIDER`, and `GCP_SERVICE_ACCOUNT` from the shared
+platform output and restricts deployment to `main`.
 
-The Cloudflare Worker routes traffic to the NestJS container, which sleeps after five idle minutes. Cloudflare Access controls who can sign in. The Worker binds D1 for game data, and private R2 for avatars.
-
-1. Enable Workers Paid and Cloudflare Zero Trust in your account. Create a D1 database and a private R2 bucket. Start Docker and authenticate Wrangler in that account.
-2. Update `wrangler.jsonc` with your custom hostname, D1 database name and ID, R2 bucket name, and Access team URL. Set `APPLICATION_SESSION_ORIGIN` to the HTTPS origin of your custom hostname. Keep `workers_dev` and `preview_urls` disabled.
-3. Configure the Access application, its Allow policy, and the application-session variables and secrets described in [Stage Uchiva application sessions](#stage-uchiva-application-sessions). Enable Managed OAuth if you want Android sign-in.
-4. From the repository root, apply the schema with `make d1-migrate-remote`, then deploy with `npx wrangler@4.171.1 deploy --keep-vars`.
-5. In separate private browser sessions, verify that an approved account can sign in and open `/api/health` and `/api/db/health`, and that an account outside the Access policy is denied.
-
-### Verify Android Managed OAuth in staging
-
-In **Zero Trust → Access controls → Applications**, edit the self-hosted
-application that covers the staging Worker hostname and its API. Under
-**Advanced settings**, enable **Managed OAuth** and add the Android client's
-exact redirect URI `dev.vhonta.uchiva:/oauth/callback` under **Allowed
-redirect URIs** when configuring dynamic client registration. Save the application. This is a Cloudflare policy change
-and takes effect independently of Worker deploys.
-
-Check discovery on the phone app’s sign-in resource. For a staging build,
-replace the hostname with the staging hostname.
-
-```sh
-curl -sS -i https://uchiva.vhonta.dev/.well-known/cloudflare-access-protected-resource/api/session/access
-```
-
-Expect the response to name the protected resource and list an Access issuer
-in `authorization_servers`. Open that issuer’s `/.well-known/oauth-authorization-server`
-and verify it advertises registration, authorization, and token endpoints. If
-the resource response omits OAuth support, check the Access application that
-covers `/api/session/access`.
-
-For the phone check, sign in through the Android system browser using the
-authorization code flow with S256 PKCE and the staging API resource indicator.
-Confirm the returned bearer credential can call `/api/health`. Verify the
-Worker sees the same Access email for that account in Android and Safari, and
-that missing and expired credentials are denied. Keep tester emails and tokens
-out of the repository.
-
-Before the rebrand, the Ping Pong staging debug APK completed browser sign-in and reached the API
-on a physical phone during the trial. The staged API returned an OAuth
-challenge when called without a token. The trial owner confirmed the staging authentication checks.
-
-### Stage Uchiva application sessions
-
-Use a separate HTTPS origin for application-session testing. Give the staging
-Worker a staging D1 database and private avatar bucket. Keep the existing
-origin and its Access application available for legacy clients.
-
-1. Route the staging hostname to the Worker. Set `APPLICATION_SESSION_ORIGIN`
-   to its exact HTTPS origin without a trailing slash. Scope the staging
-   Cloudflare Access application to `/auth/access` and `/api/session/access`,
-   retain the approved-tester policy, and set
-   `APPLICATION_SESSION_ACCESS_AUD` to that application's audience. Set
-   `APPLICATION_SESSION_ACCESS_ISSUER` to the Access team’s HTTPS origin. Enable
-   Managed OAuth for the Android callback and confirm that discovery and token
-   exchange work for the resource `https://<staging-host>/api/session/access`.
-2. Set Worker secrets `APPLICATION_SESSION_KEY_ID`,
-   `APPLICATION_SESSION_KEYS`, and `APPLICATION_SESSION_RECOVERY_KEY`. The
-   signing key value is a JSON object mapping key IDs to base64url-encoded
-   random keys of at least 32 bytes. Use an independent base64url-encoded
-   32-byte recovery key. Restart the staging container when changing its
-   environment. Retain the previous signing key during rotation for the
-   lifetime of outstanding access JWTs. For switch-hands alerts, run
-   `node deploy/generate-vapid-keys.mjs` and set its output as the Worker
-   secrets `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Keep the pair stable,
-   because a new public key invalidates every saved browser subscription.
-3. Verify the staging `DB` binding and apply the pending migrations required by the staging build before deploying. Open the staging web app and confirm that it
-   shows Sign in, the bootstrap denies an unapproved account, and a signed-in
-   player can open `/api/db/health`. Check that the legacy origin still
-   uses its existing Access login.
-4. From `apps/android`, build with
-   `./gradlew -PuchivaApplicationSessionOrigin=https://<staging-host> :mobile:assembleDebug :wear:assembleDebug`.
-   After installing on the phone and paired watch, verify new and existing
-   accounts, restart recovery, renewal after Access expires, live game
-   reconnection, and sign-out on one device while another stays signed in.
-   Repeat browser checks on desktop and Safari on iPhone.
-
-To roll back the client rollout, restore the previous Access configuration, origin, and matching APKs. Keep the existing backend data and migration ledger.
-
-### Publish the public showcase
-
-Wrangler builds `/about`, `/privacy`, `/delete-account` and their assets as
-Worker Static Assets. See the [privacy publication instructions](docs/release/privacy-policy.md)
-for the contact and effective date.
-The **Open Uchiva** button opens the app at `/`.
-
-If a Cloudflare Access application covers the whole hostname, make `/about`,
-`/about-assets/*`, `/privacy` and `/delete-account` public. Use public path
-overrides or path-specific Access applications with a Bypass policy for those
-paths. Keep sign-in and account deletion requests authenticated.
-[Cloudflare Access application paths](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)
-
-After deployment, open `/about` in a signed-out browser and confirm the page
-and all screenshots load. Follow **Open Uchiva** and verify that an
-invited player can sign in and a non-invited player cannot play. Then update
-the GitHub repository’s **Website** field to point to `/about`.
-
-### Configure D1 for the container
-
-1. Keep the existing production `database_id` for the `DB` binding in `wrangler.jsonc`. Keep the committed SQL files and filenames in `deploy/migrations`. D1 tracks applied migrations in the database's `d1_migrations` table. [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
-2. Before deploying, run `npx wrangler@4.171.1 d1 migrations list DB --remote` from the repository root and review the pending SQL. If `0011_game_event_history.sql` is pending on an existing production database, pause the rollout and plan the cutover. It clears competition and game history and requires stopping the Worker first.
-3. If the pending migrations are ready to apply, run `make d1-migrate-remote` before deploying the code that needs them. Use `make d1-migrate-local` for a local D1 database.
-4. After deploying, sign in and open `/api/db/health`. Expect
-   `{"status":"ok"}`. NestJS sends the query over the private container
-   intercept to the Worker entrypoint holding the D1 binding.
-
-### Deploy with Cloudflare Workers Builds
-
-Connect the repository to the existing Worker under **Settings → Builds**. Set the production branch to `main`, the root directory to the repository root, and the deploy command to `npx --yes wrangler@4.171.1 deploy --keep-vars`. The Dockerfile builds the API and web app. Keep preview builds off for this Worker. [Deploy containers with Workers Builds](https://developers.cloudflare.com/containers/guides/deploy/#deploy-with-workers-builds)
-
-Require the GitHub CI checks on `main` to gate merges. Workers Builds deploys on a push to `main`, so follow the [D1 migration steps](#configure-d1-for-the-container) before merging code that requires a new schema.
+Dispatch the workflow from `main`. It runs `npm run check`, builds the production
+container image (`Dockerfile`, including the web dashboard and public pages),
+exercises startup and `/api/health` / `/api/db/health` against an isolated
+PostgreSQL database via [`deploy/container-smoke.mjs`](deploy/container-smoke.mjs),
+and publishes the resulting immutable digest. Platform deployment and database
+migration jobs are managed through the shared `vhonta-dev/infra` and GitOps
+repositories.
 
 ## Android and Galaxy Watch
 
@@ -289,8 +184,6 @@ cd apps/android
 ```
 
 Both apps use the application ID `dev.vhonta.uchiva`. Install both with the same signing identity so they can communicate over the Wear OS Data Layer. Builds default to `https://uchiva.vhonta.dev`. To point a phone debug build at your own deployment, pass `-PuchivaApplicationSessionOrigin=https://<your-host>`. See the [Google Play release runbook](docs/release/google-play-release.md) for signing, bundles and Internal Testing.
-
-Existing Ping Pong APK users need to install both Uchiva APKs as separate apps and sign in again on the phone. Saved credentials and preferences belong to the old installations. Your existing player profile, competitions and game history are available after sign-in with the same approved account. You can uninstall the old apps after verifying the new pair.
 
 ### Local phone emulator on Apple Silicon
 
@@ -315,7 +208,7 @@ After the home screen appears, open a second terminal and build, install, and la
 ./apps/android/emulator install
 ```
 
-For browser sign-in, you can pass an official Firefox Android ARM64 release APK from Mozilla. The script installs it, sets Firefox as the default browser, and launches the app. Use the same install command without the APK on subsequent builds. [Mozilla Firefox Android releases](https://archive.mozilla.org/pub/fenix/releases/)
+For browser-assisted sign-in testing, you can optionally pass an official Firefox Android ARM64 release APK from Mozilla to install it and set it as the default browser. Use the same install command without the APK on subsequent builds. [Mozilla Firefox Android releases](https://archive.mozilla.org/pub/fenix/releases/)
 
 ```sh
 ./apps/android/emulator install ~/Downloads/firefox-arm64.apk
@@ -329,12 +222,9 @@ Run these from the repository root. `make help` lists the targets.
 make install              # npm ci
 make dev                  # API and web development servers
 make check                # formatting, tokens, types, and tests
-make test                 # gateway tests with isolated local D1
+make test                 # backend and PostgreSQL integration tests
 make build                # backend and web production build
 make start                # production-style API server
-make d1-migrate-local    # apply D1 migrations to local storage
-make d1-migrate-remote   # apply D1 migrations to the configured remote DB
-make deploy-worker       # deploy Worker and container
 make release-tag          # create and push a timestamped version tag
 make android-build        # phone and Wear OS debug APKs
 make android-release      # timestamped phone and Wear OS release APKs
@@ -346,11 +236,7 @@ make emulator-start       # build the phone APK and start the emulator
 make emulator-install     # build, install, and launch the phone app
 ```
 
-To install Firefox for browser sign-in, run `./apps/android/emulator install ~/Downloads/firefox-arm64.apk`.
-
 The build targets `android-release` and `android-release-desktop` save APKs in `apps/android/build/releases/` under the build timestamp. Both APK names use the same local `YYYY-MM-DD-HH-MM-SS` suffix, for example `mobile-release-2026-12-07-14-35-20.apk`. `make android-release-desktop` copies that build's APKs to `~/Desktop`. Set `ANDROID_RELEASE_DESKTOP` to use a different destination.
-
-The remote migration and deployment targets act on the Cloudflare account and database selected by Wrangler. Confirm `wrangler.jsonc` points to the intended resources and authenticate Wrangler before running either target. Apply remote migrations before deploying code that needs the schema.
 
 ### Install a published Wear OS APK
 
@@ -360,19 +246,13 @@ Sign in to GitHub CLI with `gh auth login` and find the watch serial with `adb d
 
 ```sh
 download_dir=$(mktemp -d)
-gh release download --repo vitaliihonta/uchiva --pattern wear-release.apk --dir "$download_dir" &&
+gh release download --repo vhonta-dev/uchiva --pattern wear-release.apk --dir "$download_dir" &&
   adb -s WATCH_SERIAL install -r "$download_dir/wear-release.apk"
 ```
 
-### Check the Cloudflare Access sign-in label
-
-If the hosted login shows an unexpected application name, check the application matching the Uchiva hostname and sign-in path in **Zero Trust → Access controls → Applications**. Its name controls the application label. [Cloudflare Access applications](https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/update/)
-
-If the unexpected label is the organization heading, inspect **Zero Trust → Reusable components → Custom pages → Access login page**. Organization branding applies across the account's Access applications. Verify the resulting login in a fresh private browser window. [Cloudflare Access login page](https://developers.cloudflare.com/cloudflare-one/reusable-components/custom-pages/access-login-page/)
-
 ## GitHub Actions
 
-The [CI workflow](.github/workflows/ci.yml) runs the formatting, type, token, and gateway tests, builds the API, web app, and container, lints and builds both Android apps, and tests and builds the Apple apps. It runs on pull requests, pushes to `main`, and manual runs. For deployment, see [Cloudflare Workers Builds](#deploy-with-cloudflare-workers-builds).
+The [CI workflow](.github/workflows/ci.yml) runs formatting, type, token, and integration tests, builds the API, web app, public pages, and container, lints and builds both Android apps, and tests and builds the Apple apps. It runs on pull requests, pushes to `main`, and manual runs. For container publishing, see [Google Cloud image publication](#google-cloud-image-publication).
 
 ### Android releases
 
@@ -385,7 +265,7 @@ Create an `android-release` GitHub environment restricted to version tags (`v*`)
 
 Check out the release commit from `main` and run `make release-tag`. It tags the current commit using local time in `vYYYY-MM-DD-HH-MM` format, such as `v2026-12-08-14-35`, and pushes the tag to `origin`. GitHub Actions derives the displayed version `2026.12.8` for all four phone and watch apps and assigns their build numbers automatically. Releases on the same day share the displayed version and have distinct build numbers.
 
-The [Android release workflow](.github/workflows/android-release.yml) signs the phone and watch APKs and AABs from that tag. Each APK and its matching AAB share a version and certificate. The workflow attaches the APKs and license to a draft [GitHub Release](https://github.com/vitaliihonta/uchiva/releases) and makes all four files available in the Actions artifact. Follow the [Play publishing setup](docs/release/google-play-release.md#publish-to-internal-testing-from-github) to enable automatic submission of both AABs to Internal Testing. Review the GitHub draft and publish it when ready.
+The [Android release workflow](.github/workflows/android-release.yml) signs the phone and watch APKs and AABs from that tag. Each APK and its matching AAB share a version and certificate. The workflow attaches the APKs and license to a draft [GitHub Release](https://github.com/vhonta-dev/uchiva/releases) and makes all four files available in the Actions artifact. Follow the [Play publishing setup](docs/release/google-play-release.md#publish-to-internal-testing-from-github) to enable automatic submission of both AABs to Internal Testing. Review the GitHub draft and publish it when ready.
 
 ### Apple releases
 

@@ -1,8 +1,4 @@
-// Keep pending logout and renewal operations on previously deployed origins.
-const storagePrefix =
-  window.location.origin === "https://uchiva.vhonta.dev"
-    ? "uchiva"
-    : "ping-pong";
+const storagePrefix = "uchiva";
 const renewalKey = `${storagePrefix}-renewal`;
 export const signOutKey = `${storagePrefix}-signed-out`;
 export const sessionChangeKey = `${storagePrefix}-session-changed`;

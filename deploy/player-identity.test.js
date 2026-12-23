@@ -328,7 +328,8 @@ test("pending registration, owner approval and revocation keep one player identi
     (await post("session/bootstrap", "invalid", {}, spoofed)).status,
     401,
   );
-  const native = await post("session/access", "owner-proof");
+  assert.equal((await post("session/access", "owner-proof")).status, 404);
+  const native = await post("session/bootstrap", "owner-proof");
   assert.equal(native.status, 200);
   const nativeSession = await native.json();
   assert.equal(nativeSession.player.id, ownerId);

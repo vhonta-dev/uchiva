@@ -1,6 +1,58 @@
 import { apiError } from "../apps/backend/dist/api-errors.js";
 import { AvatarStorage } from "../apps/backend/dist/infrastructure/avatars/avatar-storage.client.js";
 
+// In-memory object-store fixture for backend integration tests.
+export function memoryObjectStore() {
+  const objects = new Map();
+  const toBuffer = (value) => {
+    if (typeof value === "string") return Buffer.from(value, "utf8");
+    if (Buffer.isBuffer(value)) return Buffer.from(value);
+    if (ArrayBuffer.isView(value)) {
+      return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    }
+    return Buffer.from(value);
+  };
+  return {
+    async get(key) {
+      const bytes = objects.get(key);
+      if (!bytes) return null;
+      return {
+        async arrayBuffer() {
+          return bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength,
+          );
+        },
+        async text() {
+          return bytes.toString("utf8");
+        },
+      };
+    },
+    async head(key) {
+      return objects.has(key) ? { key } : null;
+    },
+    async put(key, value) {
+      objects.set(key, toBuffer(value));
+    },
+    async delete(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        objects.delete(key);
+      }
+    },
+    async list({ prefix = "", limit } = {}) {
+      const matched = [...objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .sort();
+      const truncated = limit !== undefined && matched.length > limit;
+      const slice = truncated ? matched.slice(0, limit) : matched;
+      return {
+        objects: slice.map((key) => ({ key })),
+        truncated,
+      };
+    },
+  };
+}
+
 // Local object-store fixture. The app still exercises its PostgreSQL upload
 // and purge serialization through the real service entry points.
 export function fixtureAvatarStore(t, app, bucket, options = {}) {

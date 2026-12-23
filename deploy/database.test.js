@@ -1,20 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
-import {
-  DummyDriver,
-  Kysely,
-  SqliteAdapter,
-  SqliteIntrospector,
-  SqliteQueryCompiler,
-  sql,
-} from "kysely";
-import { Miniflare } from "miniflare";
-import {
-  executeD1,
-  executeD1Batch,
-} from "../apps/backend/src/infrastructure/database/d1.client.ts";
+import { FirebaseIdentityService } from "../apps/backend/dist/infrastructure/firebase/firebase-identity.js";
+import { PushClient } from "../apps/backend/dist/infrastructure/push.client.js";
 import {
   firebaseProof,
   fixtureSessions,
@@ -22,496 +10,18 @@ import {
   testApplicationKeys,
   testIdentity,
 } from "./application-auth.test-support.js";
-import { postgresTestDatabase } from "./postgres.test-support.js";
-
-const queries = new Kysely({
-  dialect: {
-    createAdapter: () => new SqliteAdapter(),
-    createDriver: () => new DummyDriver(),
-    createIntrospector: (db) => new SqliteIntrospector(db),
-    createQueryCompiler: () => new SqliteQueryCompiler(),
-  },
-});
-
-import { FirebaseIdentityService } from "../apps/backend/dist/infrastructure/firebase/firebase-identity.js";
-import { PushClient } from "../apps/backend/dist/infrastructure/push.client.js";
 import {
   fixtureAvatarStore,
+  memoryObjectStore,
   unavailablePhotoStore,
 } from "./avatar-store.test-support.js";
 import { subscribeCompetition } from "./competition-events.test-support.js";
-import { d1Hostname, fetchD1 } from "./d1-gateway.js";
 import {
   assertGameHistory,
   checkGameHistoryApi,
 } from "./game-history.test-support.js";
-import { fetchPrivateSite } from "./private-site.js";
+import { postgresTestDatabase } from "./postgres.test-support.js";
 import { createAnalyticsFixture } from "./stats.test-support.js";
-
-function executeLocally(database, query) {
-  return executeD1(query, async (url, options) => {
-    assert.equal(url, `http://${d1Hostname}/query`);
-    assert.equal(options.redirect, "error");
-    assert.equal(options.headers.Authorization, undefined);
-    return fetchD1(new Request(url, options), database);
-  });
-}
-
-function localBindings(t) {
-  const local = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: "uchiva-test",
-          compatibilityDate: "2026-12-03",
-          manifest: {
-            mainModule: "test.mjs",
-            modules: {
-              "test.mjs": { type: "esm", contents: "export default {};" },
-            },
-          },
-          env: {
-            DB: { type: "d1", id: "uchiva-integration-test" },
-            AVATARS: { type: "r2", name: "avatars-test" },
-          },
-          exports: {},
-        },
-      },
-    ],
-  });
-  t.after(() => local.dispose());
-  return local;
-}
-
-function openLocalDatabase(t) {
-  return localBindings(t).getD1Database("DB");
-}
-
-test("backend sends compiled SQL to the private D1 query endpoint", async (t) => {
-  const rows = await executeLocally(
-    await openLocalDatabase(t),
-    queries.selectNoFrom((eb) => eb.val(1).as("ready")).compile(),
-  );
-  assert.equal(rows[0].ready, 1);
-});
-
-test("D1 transport rejects wrong hosts, routes, methods, and payloads", async () => {
-  const url = `http://${d1Hostname}/query`;
-  assert.equal(
-    (await fetchD1(new Request("https://uchiva.example.com/query"))).status,
-    404,
-  );
-  assert.equal(
-    (await fetchD1(new Request(`http://${d1Hostname}/health`))).status,
-    404,
-  );
-  assert.equal((await fetchD1(new Request(url))).status, 405);
-  const post = (body) =>
-    new Request(url, { method: "POST", body: JSON.stringify(body) });
-  assert.equal(
-    (await fetchD1(post({ sql: "select ?", params: [{}] }))).status,
-    400,
-  );
-  assert.equal(
-    (await fetchD1(post({ sql: "select ?", params: [1] }))).status,
-    503,
-  );
-  await assert.rejects(
-    executeLocally(
-      undefined,
-      queries.selectNoFrom((eb) => eb.val(1).as("ready")).compile(),
-    ),
-    /request failed/,
-  );
-});
-
-test("the migration enforces player identity and valid games", async (t) => {
-  const database = await openLocalDatabase(t);
-  await migrate(database);
-  await checkMigrationAndOperations(database);
-  const oldGames = await database.prepare("SELECT * FROM games").all();
-  await migrate(database, "0002_competitions.sql");
-  assert.deepEqual(
-    (await database.prepare("SELECT * FROM games").all()).results,
-    oldGames.results,
-  );
-
-  const first = oldGames.results[0].creator_player_id;
-  const second = oldGames.results[0].opponent_player_id;
-  await database
-    .prepare(
-      "INSERT INTO competitions (id, organizer_id, created_at) VALUES ('competition', ?, 'now')",
-    )
-    .bind(first)
-    .run();
-  await database
-    .prepare("INSERT INTO competition_roster VALUES ('competition', ?)")
-    .bind(first)
-    .run();
-  await assert.rejects(
-    database.prepare("UPDATE competitions SET type = 'bracket'").run(),
-    /CHECK/,
-  );
-  const insertGame = (opponent, target) =>
-    database
-      .prepare(
-        "INSERT INTO competition_games (id, competition_id, creator_id, first_player_id, second_player_id, target, created_at) VALUES ('game', 'competition', ?, ?, ?, ?, 'now')",
-      )
-      .bind(first, first, opponent, target)
-      .run();
-  await assert.rejects(insertGame(second, 11), /FOREIGN KEY/);
-  await assert.rejects(insertGame(first, 11), /CHECK/);
-  await database
-    .prepare("INSERT INTO competition_roster VALUES ('competition', ?)")
-    .bind(second)
-    .run();
-  await assert.rejects(insertGame(second, 15), /CHECK/);
-  await insertGame(second, 11);
-  await assert.rejects(
-    database.prepare("UPDATE competition_games SET first_score = 11").run(),
-    /CHECK/,
-  );
-  await assert.rejects(
-    database.prepare("UPDATE competition_games SET status = 'finished'").run(),
-    /CHECK/,
-  );
-  await database.batch([
-    database.prepare("UPDATE competition_games SET first_score = 1"),
-    database
-      .prepare(
-        "INSERT INTO competition_point_actions VALUES ('game', 'point', ?)",
-      )
-      .bind(first),
-    database
-      .prepare(
-        "INSERT INTO competitions (id, organizer_id, created_at, ended_at) VALUES ('ended', ?, 'now', 'later')",
-      )
-      .bind(first),
-    database
-      .prepare(
-        "INSERT INTO competition_roster VALUES ('ended', ?), ('ended', ?)",
-      )
-      .bind(first, second),
-    database
-      .prepare(
-        "INSERT INTO competition_games (id, competition_id, creator_id, first_player_id, second_player_id, target, created_at, first_score, status, winner_id) VALUES ('finished', 'ended', ?, ?, ?, 11, 'now', 11, 'finished', ?)",
-      )
-      .bind(first, first, second, first),
-  ]);
-
-  const snapshot = () =>
-    database
-      .batch([
-        database.prepare("SELECT * FROM players ORDER BY id"),
-        database.prepare(
-          "SELECT id, type, organizer_id, created_at, ended_at FROM competitions ORDER BY id",
-        ),
-        database.prepare(
-          "SELECT * FROM competition_roster ORDER BY competition_id, player_id",
-        ),
-        database.prepare("SELECT * FROM competition_games ORDER BY id"),
-        database.prepare(
-          "SELECT * FROM competition_point_actions ORDER BY game_id, action_id",
-        ),
-      ])
-      .then((rows) => rows.map(({ results }) => results));
-  const before = await snapshot();
-  await migrate(database, "0003_require_competition_for_games.sql");
-  assert.deepEqual(await snapshot(), before);
-  assert.deepEqual(
-    (
-      await database
-        .prepare("SELECT id, name FROM competitions ORDER BY id")
-        .all()
-    ).results,
-    [
-      { id: "competition", name: "Competition competition" },
-      { id: "ended", name: "Competition ended" },
-    ],
-  );
-  assert.deepEqual(
-    (await database.prepare("PRAGMA foreign_key_check").all()).results,
-    [],
-  );
-  await assert.rejects(
-    database.prepare("SELECT * FROM games").all(),
-    /no such table/,
-  );
-  await assert.rejects(
-    database
-      .prepare(
-        "INSERT INTO competitions (id, organizer_id, created_at) VALUES ('missing-name', ?, 'now')",
-      )
-      .bind(first)
-      .run(),
-    /Competition name is required/,
-  );
-  for (const name of ["", " \t\n", "\u00a0"]) {
-    await assert.rejects(
-      database.prepare("UPDATE competitions SET name = ?").bind(name).run(),
-      /Competition name is required/,
-    );
-  }
-  await migrate(database, "0004_game_timing_and_avatars.sql");
-  const preRevision = await snapshot();
-  await migrate(database, "0005_player_friendships.sql");
-  await migrate(database, "0006_competition_revision.sql");
-  assert.deepEqual(await snapshot(), preRevision);
-  const revision = () =>
-    database
-      .prepare("SELECT revision FROM competitions WHERE id = 'competition'")
-      .first("revision");
-  assert.equal(await revision(), 0);
-  await assert.rejects(
-    database.batch([
-      database.prepare(
-        "UPDATE competition_games SET first_score = 2 WHERE id = 'game'",
-      ),
-      database.prepare(
-        "UPDATE competition_games SET first_score = -1 WHERE id = 'game'",
-      ),
-    ]),
-    /CHECK/,
-  );
-  assert.equal(await revision(), 0);
-  await database
-    .prepare("UPDATE competition_games SET first_score = 2 WHERE id = 'game'")
-    .run();
-  assert.equal(await revision(), 1);
-  const beforeInvitations = await snapshot();
-  await migrate(database, "0007_competition_game_invitations.sql");
-  const afterInvitations = await snapshot();
-  afterInvitations[3] = afterInvitations[3].map(
-    ({ rematch_of_id, created_revision, ...game }) => {
-      assert.equal(rematch_of_id, null);
-      assert.equal(created_revision, null);
-      return game;
-    },
-  );
-  assert.deepEqual(afterInvitations, beforeInvitations);
-  assert.equal(
-    await database
-      .prepare("SELECT count(*) AS total FROM game_invitations")
-      .first("total"),
-    0,
-  );
-  const legacy = await database
-    .prepare(
-      "SELECT first_score, second_score, status FROM competition_games WHERE id = 'game'",
-    )
-    .first();
-  await migrate(database, "0015_first_serve.sql");
-  assert.deepEqual(
-    await database
-      .prepare(
-        "SELECT first_score, second_score, status, first_server_id, serve_revision FROM competition_games WHERE id = 'game'",
-      )
-      .first(),
-    { ...legacy, first_server_id: null, serve_revision: null },
-  );
-  assert.equal(
-    await database
-      .prepare(
-        "SELECT first_serve_strategy FROM competitions WHERE id = 'competition'",
-      )
-      .first("first_serve_strategy"),
-    "alternate",
-  );
-});
-
-async function migrate(database, file = "0001_players_and_games.sql") {
-  const migration = await readFile(
-    new URL(`./migrations/${file}`, import.meta.url),
-    "utf8",
-  );
-  const statements = migration.trim().split(/\n\s*\n/);
-  await database.batch(
-    statements.map((statement) => database.prepare(statement)),
-  );
-}
-
-async function migrateSchema(database, through, after) {
-  const files = (await readdir(new URL("./migrations/", import.meta.url)))
-    .filter((file) => file.endsWith(".sql"))
-    .sort();
-  const count = through ? files.indexOf(through) + 1 : files.length;
-  assert.ok(count > 0);
-  const start = after ? files.indexOf(after) + 1 : 0;
-  if (after) assert.ok(start > 0);
-  for (const file of files.slice(start, count)) await migrate(database, file);
-}
-
-test("removing aliases preserves existing player profiles", async (t) => {
-  const database = await openLocalDatabase(t);
-  await migrateSchema(database, "0015_first_serve.sql");
-  const playerId = randomUUID();
-  await database
-    .prepare(
-      "INSERT INTO players (id, email, display_name, created_at, aliases) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(
-      playerId,
-      "existing@example.com",
-      "Existing Player",
-      "now",
-      '["Former Alias"]',
-    )
-    .run();
-  await migrate(database, "0016_remove_player_aliases.sql");
-  const [player] = await executeLocally(
-    database,
-    queries.selectFrom("players").selectAll().compile(),
-  );
-  assert.equal(player.id, playerId);
-  assert.equal(player.display_name, "Existing Player");
-  assert.equal(player.email, "existing@example.com");
-  assert.equal(Object.hasOwn(player, "aliases"), false);
-});
-
-test("the game history cutover clears competitions and preserves players and friendships", async (t) => {
-  const database = await openLocalDatabase(t);
-  await migrateSchema(database, "0010_application_session_recovery.sql");
-  const organizer = "00000000-0000-4000-8000-000000000001";
-  const opponent = "00000000-0000-4000-8000-000000000002";
-  const time = "2026-12-06T15:00:00Z";
-  const insertCompetition = (id) =>
-    database
-      .prepare(
-        "INSERT INTO competitions (id, organizer_id, name, created_at) VALUES (?, ?, 'League', ?)",
-      )
-      .bind(id, organizer, time);
-  const insertRoster = (id) =>
-    database
-      .prepare("INSERT INTO competition_roster VALUES (?, ?), (?, ?)")
-      .bind(id, organizer, id, opponent);
-  const insertGame = (id, competitionId) =>
-    database
-      .prepare(
-        "INSERT INTO competition_games (id, competition_id, creator_id, first_player_id, second_player_id, target, created_at) VALUES (?, ?, ?, ?, ?, 11, ?)",
-      )
-      .bind(id, competitionId, organizer, organizer, opponent, time);
-  await database.batch([
-    database
-      .prepare(
-        "INSERT INTO players (id, email, display_name, created_at, avatar_key) VALUES (?, 'organizer@example.com', 'Organizer', ?, 'photo'), (?, 'opponent@example.com', 'Opponent', ?, NULL)",
-      )
-      .bind(organizer, time, opponent, time),
-    database
-      .prepare("INSERT INTO player_friendships VALUES (?, ?, ?, ?)")
-      .bind(organizer, opponent, opponent, time),
-    insertCompetition("old-competition"),
-    insertRoster("old-competition"),
-    insertGame("old-game", "old-competition"),
-    database
-      .prepare(
-        "UPDATE competition_games SET first_score = 11, winner_id = ?, status = 'finished', ended_at = ? WHERE id = 'old-game'",
-      )
-      .bind(organizer, time),
-    database
-      .prepare(
-        "INSERT INTO competition_point_actions VALUES ('old-game', 'point', ?)",
-      )
-      .bind(organizer),
-    database
-      .prepare(
-        "INSERT INTO competition_games (id, competition_id, creator_id, first_player_id, second_player_id, target, created_at, rematch_of_id, created_revision) SELECT 'old-rematch', competition_id, creator_id, first_player_id, second_player_id, target, ?, id, 3 FROM competition_games WHERE id = 'old-game'",
-      )
-      .bind(time),
-    database
-      .prepare(
-        "INSERT INTO game_invitations VALUES ('invite', 'old-game', ?, ?, NULL)",
-      )
-      .bind(opponent, time),
-  ]);
-
-  const retainedRows = async () => {
-    const results = await database.batch([
-      database.prepare("SELECT * FROM players ORDER BY id"),
-      database.prepare(
-        "SELECT * FROM player_friendships ORDER BY first_player_id, second_player_id",
-      ),
-    ]);
-    return results.map(({ results }) => results);
-  };
-  const before = await retainedRows();
-  await migrate(database, "0011_game_event_history.sql");
-
-  const cleared = await database.batch([
-    database.prepare("SELECT * FROM competitions"),
-    database.prepare("SELECT * FROM competition_roster"),
-    database.prepare("SELECT * FROM competition_games"),
-    database.prepare("SELECT * FROM competition_point_actions"),
-    database.prepare("SELECT * FROM game_invitations"),
-    database.prepare("SELECT * FROM game_commands"),
-    database.prepare("SELECT * FROM game_events"),
-    database.prepare("PRAGMA foreign_key_check"),
-  ]);
-  for (const { results } of cleared) assert.deepEqual(results, []);
-  assert.deepEqual(await retainedRows(), before);
-
-  await database.batch([
-    insertCompetition("new-competition"),
-    insertRoster("new-competition"),
-    insertGame("new-game", "new-competition"),
-    database
-      .prepare(
-        "INSERT INTO game_commands (game_id, command_id, kind, actor_id, request_json) VALUES ('new-game', 'create', 'create', ?, '{}')",
-      )
-      .bind(organizer),
-    database
-      .prepare(
-        "INSERT INTO game_events (game_id, sequence, event_id, command_id, occurred_at, kind, payload_json) VALUES ('new-game', 1, 'created', 'create', ?, 'created', '{}')",
-      )
-      .bind(time),
-  ]);
-  await assert.rejects(
-    database
-      .prepare(
-        "INSERT INTO game_events VALUES ('new-game', 2, 'point', 'missing', ?, 'point_awarded', '{}')",
-      )
-      .bind(time)
-      .run(),
-    /FOREIGN KEY/,
-  );
-});
-
-async function checkMigrationAndOperations(database) {
-  const creator = "3d13eb5e-2d38-4e51-86cd-47d1e4777a13";
-  const opponent = "b685eafd-4fc7-445a-9231-eb70581f695d";
-  const time = "2026-12-03T17:00:00Z";
-  const addPlayer = (id, email) =>
-    database
-      .prepare("INSERT INTO players VALUES (?, ?, ?, ?)")
-      .bind(id, email, "Player", time)
-      .run();
-
-  await addPlayer(creator, "creator@example.com");
-  await assert.rejects(addPlayer(opponent, "creator@example.com"), /UNIQUE/);
-  await assert.rejects(addPlayer("invalid", "opponent@example.com"), /CHECK/);
-
-  const startGame = (opponentId) =>
-    database
-      .prepare(
-        "INSERT INTO games (id, creator_player_id, opponent_player_id, started_at) VALUES (?, ?, ?, ?)",
-      )
-      .bind("game-1", creator, opponentId, time)
-      .run();
-
-  await assert.rejects(startGame(opponent), /FOREIGN KEY/);
-  await assert.rejects(startGame(creator), /CHECK/);
-  await addPlayer(opponent, "opponent@example.com");
-  await startGame(opponent);
-  await assert.rejects(
-    database.prepare("UPDATE games SET creator_score = 11").run(),
-    /CHECK/,
-  );
-  await database
-    .prepare(
-      "UPDATE games SET creator_score = 11, opponent_score = 8, closed_at = ?",
-    )
-    .bind(time)
-    .run();
-}
 
 test("PostgreSQL session storage preserves profiles and rotates and revokes sessions independently", async (t) => {
   const database = await postgresTestDatabase(t);
@@ -591,9 +101,8 @@ test("PostgreSQL session storage preserves profiles and rotates and revokes sess
 });
 
 test("NestJS player and competition API persists and authorizes requests through PostgreSQL", async (t) => {
-  const local = localBindings(t);
   const database = await postgresTestDatabase(t);
-  const bucket = await local.getR2Bucket("AVATARS");
+  const bucket = memoryObjectStore();
 
   const { NestFactory } = await import("@nestjs/core");
   const { AppModule } = await import("../apps/backend/dist/app.module.js");
@@ -1126,22 +635,6 @@ test("NestJS player and competition API persists and authorizes requests through
       avatarUrl: null,
     },
   );
-  const forward = {
-    PING_PONG: {
-      getByName: () => ({
-        fetch(incoming) {
-          const url = new URL(incoming.url);
-          return fetchHttp(new Request(appUrl + url.pathname, incoming));
-        },
-      }),
-    },
-  };
-  const ctx = {
-    access: { getIdentity: () => ({ email: alex }) },
-    waitUntil() {
-      assert.fail("A retired route cannot publish a revision");
-    },
-  };
   for (const [route, type, body] of [
     [
       "prepare",
@@ -1164,16 +657,6 @@ test("NestJS player and competition API persists and authorizes requests through
       body,
     };
     assert.equal((await fetchHttp(appUrl + path, init)).status, 404);
-    assert.equal(
-      (
-        await fetchPrivateSite(
-          new Request(`https://test.example${path}`, init),
-          forward,
-          ctx,
-        )
-      ).status,
-      404,
-    );
   }
   assert.deepEqual(await savedCompetition(), afterRename);
   const corrected = await request(`${gamePath}/undo`, {
@@ -1192,19 +675,6 @@ test("NestJS player and competition API persists and authorizes requests through
     async (analyticsTest) => {
       const fixture = await createAnalyticsFixture(request, database);
       const { maya, alex, june, lee, comeback, reverse, lastPointAt } = fixture;
-      const origin = "https://analytics.example.test";
-      const env = {
-        PING_PONG: {
-          getByName: () => ({
-            fetch: (incoming) => {
-              const url = new URL(incoming.url);
-              return fetchHttp(
-                new Request(appUrl + url.pathname + url.search, incoming),
-              );
-            },
-          }),
-        },
-      };
       const stats = (opponent, zone = "America/Los_Angeles") =>
         `stats/head-to-head?${new URLSearchParams({ opponentId: opponent.id, timeZone: zone })}`;
       const older = (opponent, before) =>
@@ -1232,12 +702,6 @@ test("NestJS player and competition API persists and authorizes requests through
         code: "APPLICATION_SESSION_REQUIRED",
       });
       assert.equal(databaseReads - readsBeforeUnregistered, 0);
-      const blocked = await fetchPrivateSite(
-        new Request(`${origin}/api/${stats(alex)}`),
-        env,
-        {},
-      );
-      assert.equal(blocked.status, 403);
       assert.deepEqual(await read("stats/opponents", maya.email), {
         opponents: [alex, june].map(({ id, displayName }) => ({
           id,
@@ -1794,51 +1258,6 @@ test("NestJS player and competition API persists and authorizes requests through
       assert.equal(rematch.scoringMode, "two-watch");
       assert.ok(rematch.players.every(({ score }) => score === 0));
     },
-  );
-});
-
-test("the private D1 batch validates requests and rolls back a failed batch", async (t) => {
-  const database = await openLocalDatabase(t);
-  const url = `http://${d1Hostname}/batch`;
-  const post = (body, destination = url) =>
-    fetchD1(
-      new Request(destination, { method: "POST", body: JSON.stringify(body) }),
-      database,
-    );
-  assert.equal((await post({ queries: [] })).status, 400);
-  assert.equal(
-    (await post({ queries: [{ sql: "select ?", params: [true] }] })).status,
-    400,
-  );
-  assert.equal(
-    (await post({}, "https://uchiva.example.com/batch")).status,
-    404,
-  );
-  assert.equal((await fetchD1(new Request(url), database)).status, 405);
-  const execute = (statements) =>
-    executeD1Batch(
-      statements.map((statement) => statement.compile(queries)),
-      (destination, options) => {
-        assert.equal(destination, url);
-        return fetchD1(new Request(destination, options), database);
-      },
-    );
-
-  await database.prepare("CREATE TABLE example (id INTEGER PRIMARY KEY)").run();
-  await assert.rejects(
-    execute([
-      sql`INSERT INTO example VALUES (${1})`,
-      sql`INSERT INTO example VALUES (${1})`,
-    ]),
-    /D1 request failed/,
-  );
-  assert.deepEqual(await execute([sql`SELECT id FROM example`]), [[]]);
-  assert.deepEqual(
-    await execute([
-      sql`INSERT INTO example VALUES (${2})`,
-      sql`SELECT id FROM example`,
-    ]),
-    [[], [{ id: 2 }]],
   );
 });
 
@@ -2650,9 +2069,8 @@ async function checkCompetitionApi(
 }
 
 test("account deletion completes durable, verified erasure while unrelated scoring continues", async (t) => {
-  const local = localBindings(t);
   const database = await postgresTestDatabase(t);
-  const bucket = await local.getR2Bucket("AVATARS");
+  const bucket = memoryObjectStore();
 
   const departed = {
     email: "former@example.test",
@@ -2980,48 +2398,21 @@ test("account deletion completes durable, verified erasure while unrelated scori
       return { competition, stream };
     }),
   );
-  const origin = "https://deletion.example.test";
   const revisionHints = [];
-  const env = {
-    DB: database,
-    PING_PONG: {
-      getByName: () => ({
-        fetch(incoming) {
-          const url = new URL(incoming.url);
-          return http(new Request(appUrl + url.pathname, incoming));
-        },
-      }),
+  const crossOrigin = await http(`${appUrl}/api/me/deletion`, {
+    method: "POST",
+    headers: {
+      Origin: "https://other.example.test",
+      Authorization: `Bearer ${firebaseProof(departed.email)}`,
+      "Content-Type": "application/json",
     },
-    COMPETITION_EVENTS: {
-      getByName: (id) => ({
-        async publish(revision) {
-          revisionHints.push({ id, revision });
-        },
-      }),
-    },
-  };
-  const ctx = { access: { getIdentity: () => ({ email: departed.email }) } };
-  const crossOrigin = await fetchPrivateSite(
-    new Request(`${origin}/api/me/deletion`, {
-      method: "POST",
-      headers: {
-        Origin: "https://other.example.test",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(confirmation),
-    }),
-    env,
-    ctx,
-  );
+    body: JSON.stringify(confirmation),
+  });
   assert.equal(crossOrigin.status, 403);
-  const spoofedJob = await fetchPrivateSite(
-    new Request(`${origin}/api/internal/account-deletion`, {
-      method: "POST",
-      headers: { "X-Ping-Pong-Account-Deletion-Job": "1" },
-    }),
-    env,
-    ctx,
-  );
+  const spoofedJob = await http(`${appUrl}/api/internal/account-deletion`, {
+    method: "POST",
+    headers: { "X-Ping-Pong-Account-Deletion-Job": "1" },
+  });
   assert.equal(spoofedJob.status, 404);
 
   await Promise.all([

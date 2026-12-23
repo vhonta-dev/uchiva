@@ -1,73 +1,42 @@
 # Uchiva architecture
 
-The responsive web, Android, and iPhone apps call one NestJS HTTP API. The public Cloudflare
-Worker enforces Cloudflare Access and forwards the verified email to the
-private NestJS container. NestJS owns player registration, game authorization,
-and persistence.
+The responsive web, Android, and iPhone apps share one NestJS HTTP API under `/api`. NestJS serves the authenticated React dashboard and the public `/about`, `/privacy`, and `/delete-account` pages from a single container on the shared Google Cloud K3s cluster behind Traefik HTTPS ingress. NestJS owns authentication verification, owner-managed player approval, game authorization, persistence, private avatar storage, live updates, Web Push, and account deletion processing.
 
-## Decision: Execute NestJS queries through a private D1 binding
+## Authentication and session boundary
 
-NestJS owns the database schema types and Kysely queries. It compiles
-parameterized SQLite statements and sends them to
-`POST http://ping-pong-db.internal/query`. The private HTTP transport is
-implemented through a Cloudflare container outbound intercept. The named
-Worker entrypoint prepares and binds the statement on `DB` and returns rows.
-Wrangler uses that same binding as the target for migrations in
-`deploy/migrations`.
+Clients sign in with Google or Apple through the dedicated `vhonta-uchiva-auth` Firebase Authentication project and send the Firebase ID token to `POST /api/session/bootstrap`. NestJS verifies the token signature, issuer, audience, expiry, and account status, resolves or links the player's Firebase UID, checks approval and deletion state, and issues a seven-day Uchiva application session (one-hour signed JWT access token plus a revocable refresh token). Web clients receive same-origin `HttpOnly` `Secure` cookies; native Android and iPhone apps receive bearer credentials and store them in Android Keystore or iOS Keychain.
 
-Feature DAOs own application queries and ordered batches. The shared
-[database provider](apps/backend/src/infrastructure/database/database.ts)
-passes compiled statements to the
-[D1 client](apps/backend/src/infrastructure/database/d1.client.ts).
-The [backend development guide](apps/backend/AGENTS.md) traces scoring from
-the route through the service and DAO.
+[`ApplicationSessionGuard`](apps/backend/src/sessions/http/application-session.guard.ts) enforces default-deny authorization across `/api`, validates same-origin headers on cookie mutations, and strips any forged legacy proxy headers.
 
-The public Worker has no route to the query entrypoint. The container runs with
-internet egress disabled. It has no database API token. NestJS is trusted
-with SQL access to the bound database and constructs all SQL itself.
-Client-supplied values go through parameter binding, and authorization stays
-in NestJS. The gateway handles transport and exposes generic errors.
+## Persistence and private storage
 
-Direct D1 REST was considered. It would remove the private transport but
-require internet egress and an account-scoped D1 credential in the container.
-The binding limits the transport to the configured database and avoids
-issuing or rotating that credential.
+NestJS owns the database schema types, Kysely query compilation, and versioned migrations in [`apps/backend/src/infrastructure/database/migrations`](apps/backend/src/infrastructure/database/migrations). It connects directly to Cloud SQL PostgreSQL over verified TLS (`PGSSLMODE` + `PGSSLROOTCERT`) with separate runtime and migration roles:
 
-Validate each environment by applying the migrations and checking
-`GET /api/db/health` through the signed-in application. Local integration tests
-exercise backend-compiled statements against isolated D1, including concurrent
-closure and rejected gateway requests.
+- Runtime connections use a bounded pool (up to four connections) plus one dedicated `LISTEN` connection for live events, staying within the shared five-connection budget.
+- Multi-query reads use `repeatable read` `read only` transactions for consistent snapshots.
+- Invariant-sensitive writes serialize short database transactions using transaction-scoped PostgreSQL advisory locks (`pg_advisory_xact_lock`) alongside database constraints and triggers.
+- Schema migrations run only under the migration role via `npm run migrate -w @uchiva/backend`.
+
+The shared [database provider](apps/backend/src/infrastructure/database/database.ts) and [PostgreSQL config](apps/backend/src/infrastructure/database/postgres.ts) wrap Kysely and `pg`. The [backend development guide](apps/backend/AGENTS.md) traces scoring from the route through the service and DAO.
+
+Private profile photos and immutable account-deletion receipts are stored in the enrolled private Google Cloud Storage bucket (`ASSET_BUCKET`) accessed via short-lived workload identity credentials in [`AvatarStorage`](apps/backend/src/infrastructure/avatars/avatar-storage.client.ts). Per-player database advisory locks serialize avatar uploads against account-deletion prefix purges.
+
+Validate each environment by applying migrations and checking `GET /api/health` and `GET /api/db/health`. Local integration tests exercise NestJS and Kysely against isolated TLS-verified PostgreSQL containers, including concurrent closure, session rotation, and account deletion.
 
 ## Live competition updates
 
-Competition details include a D1 revision committed with the game change.
-On a successful write, NestJS sends the committed competition ID and revision to
-the Worker in private response headers. The Worker strips those headers and can
-send a best-effort revision hint to a Durable Object for that competition.
-The relay holds bounded, short-lived server-sent event connections and no game
-data. Cloudflare Access and the existing registered-player check authorize each
-subscription before it reaches the relay.
+Competition details include a PostgreSQL revision committed with each game change. Inside the committing transaction, PostgreSQL emits a `NOTIFY` event with the competition ID and revision. [`CompetitionEventsService`](apps/backend/src/competitions/competition-events.service.ts) maintains a single dedicated `LISTEN` connection and dispatches lightweight revision hints to authenticated SSE subscribers at `GET /api/competitions/:id/events`. Streams hold no game data and enforce bounded subscriber capacity and session-capped two-minute leases.
 
-The web, Android phone, and iPhone clients treat events as requests to refresh the authenticated
-competition detail. Only the saved snapshot advances the displayed revision.
-Foreground polling also catches writes when a hint is lost or the stream is
-unavailable. All game writes still go through the ordinary NestJS HTTP routes.
+The web, Android phone, and iPhone clients treat events as requests to refresh the authenticated competition detail. Only the saved snapshot advances the displayed revision. Foreground polling catches writes if a hint is missed or the stream reconnects. All game writes go through ordinary NestJS HTTP routes.
 
-Apply the additive D1 migration before releasing code that reads the revision.
+## Web Push and account deletion
+
+[`PushClient`](apps/backend/src/infrastructure/push.client.ts) encrypts and sends best-effort Web Push alerts (switch-hands and scorer takeover) after scoring commits through the configured restricted HTTPS egress proxy (`WEB_PUSH_PROXY_URL`) using VAPID keys, removing expired subscriptions on `404`/`410`.
+
+[`AccountDeletionService`](apps/backend/src/account-deletion/account-deletion.service.ts) runs a bounded in-process interval processor with durable PostgreSQL claims and leases. Accepted deletions fence the account, revoke all sessions, write an immutable private receipt in GCS before returning, delete database records and GCS avatar objects, and remove the exact Firebase user. Restored backups reconcile accepted deletions via `reconcile-receipts.js` before opening traffic.
 
 ## Paired watch scoring
 
-Wear OS relays through Android using the Wear OS Data Layer. Apple Watch relays
-through iPhone using Watch Connectivity. The Apple pairing exchanges
-[versioned messages](apps/apple/Sources/UchivaCore/WatchProtocol.swift) for game
-offers, compact snapshots, scoring actions, and invitation handoff. The
-[iPhone bridge](apps/apple/iPhone/Watch/PhoneWatchBridge.swift) confirms the
-current player and sends the same authenticated game requests used by the phone UI.
-Session credentials stay in the iPhone Keychain.
+Wear OS relays through Android using the Wear OS Data Layer. Apple Watch relays through iPhone using Watch Connectivity. The Apple pairing exchanges [versioned messages](apps/apple/Sources/UchivaCore/WatchProtocol.swift) for game offers, compact snapshots, scoring actions, and invitation handoff. The [iPhone bridge](apps/apple/iPhone/Watch/PhoneWatchBridge.swift) confirms the current player and sends the same authenticated game requests used by the phone UI. Session credentials stay in the iPhone Keychain; watches hold no Firebase credentials.
 
-Apple Watch persists point intents before displaying them. It sends them in order
-with stable action IDs and derives the displayed score from its latest authorized
-snapshot and remaining local points. A lost reply triggers reconciliation with
-the phone. A different signed-in scope clears previous game data and pending
-actions. The Worker and NestJS remain authoritative for revisions, scoring access,
-and results.
+Both watches persist point intents before displaying them, send them in order with stable action IDs, and derive the displayed score from the latest authorized snapshot and remaining local points. A lost reply triggers reconciliation with the phone. A different signed-in scope clears previous game data and pending actions. NestJS and PostgreSQL remain authoritative for revisions, scoring access, and results.

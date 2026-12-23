@@ -76,7 +76,7 @@ export class SessionsController {
     return { enabled: true };
   }
 
-  @Post(["bootstrap", "access"])
+  @Post("bootstrap")
   @HttpCode(200)
   async bootstrap(
     @Req() request: IncomingMessage,

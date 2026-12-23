@@ -25,10 +25,7 @@
     "@biomejs/biome": "2.6.4",
     "@types/node": "26.6.6",
     "concurrently": "^10.1.0",
-    "miniflare": "5.20261203.0-beta",
+    "jose": "6.3.0",
     "typescript": "6.0.3"
-  },
-  "dependencies": {
-    "jose": "6.3.0"
   }
 }
