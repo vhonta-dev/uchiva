@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,28 +17,34 @@ import dev.vhonta.uchiva.mobile.data.players.FriendshipStatus
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal class PlayerDirectoryState(
     private val repository: PlayerRepository,
     private val session: SessionState,
     private val contentResolver: ContentResolver,
 ) {
-    private val avatarCache = LruCache<String, Bitmap>(24)
+    private val avatarCache = LruCache<String, Bitmap>(48)
+    private val inflightAvatars = mutableMapOf<String, CompletableDeferred<Bitmap?>>()
 
     var players by mutableStateOf<List<Player>?>(null)
         private set
     var friendships by mutableStateOf<Map<String, FriendshipStatus>?>(null)
         private set
 
-    suspend fun load() {
-        players = session.authenticated(repository::players)
-        friendships = session.authenticated(repository::friendships).associate { it.playerId to it.status }
+    suspend fun load() = coroutineScope {
+        val playersTask = async { session.authenticated(repository::players) }
+        val friendshipsTask = async { session.authenticated(repository::friendships) }
+        players = playersTask.await()
+        friendships = friendshipsTask.await().associate { it.playerId to it.status }
     }
 
     suspend fun updateFriendship(playerId: String, accept: Boolean) {
@@ -91,8 +98,13 @@ internal class PlayerDirectoryState(
     suspend fun cropAvatar(bitmap: Bitmap, region: Rect): ByteArray = withContext(Dispatchers.IO) {
         val cropped = Bitmap.createBitmap(bitmap, region.left, region.top, region.width(), region.height())
         val scaled = Bitmap.createScaledBitmap(cropped, 256, 256, true)
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            Bitmap.CompressFormat.JPEG
+        }
         ByteArrayOutputStream().use { output ->
-            if (!scaled.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+            if (!scaled.compress(format, 85, output)) {
                 throw ApiFailure(400, "INVALID_AVATAR", "Could not process this photo.")
             }
             output.toByteArray()
@@ -101,17 +113,41 @@ internal class PlayerDirectoryState(
 
     suspend fun avatar(path: String): Bitmap? {
         avatarCache.get(path)?.let { return it }
+        val (deferred, isOwner) = synchronized(inflightAvatars) {
+            val existing = inflightAvatars[path]
+            if (existing != null) {
+                existing to false
+            } else {
+                val created = CompletableDeferred<Bitmap?>()
+                inflightAvatars[path] = created
+                created to true
+            }
+        }
+        if (!isOwner) return deferred.await()
+
         return try {
-            session.authenticated { repository.avatar(it, path) }?.also { avatarCache.put(path, it) }
+            val loaded = session.authenticated { repository.avatar(it, path) }?.also { avatarCache.put(path, it) }
+            deferred.complete(loaded)
+            loaded
         } catch (cancelled: CancellationException) {
+            deferred.complete(null)
             throw cancelled
         } catch (_: Exception) {
+            deferred.complete(null)
             null
+        } finally {
+            synchronized(inflightAvatars) {
+                if (inflightAvatars[path] === deferred) inflightAvatars.remove(path)
+            }
         }
     }
 
     fun clear() {
         avatarCache.evictAll()
+        synchronized(inflightAvatars) {
+            inflightAvatars.values.forEach { it.complete(null) }
+            inflightAvatars.clear()
+        }
         players = null
         friendships = null
     }

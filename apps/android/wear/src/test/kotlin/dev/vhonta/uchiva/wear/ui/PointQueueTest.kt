@@ -160,14 +160,14 @@ class PointQueueTest {
             revision = 4, players = listOf(WatchPlayer(wearer, "Pat", 11), WatchPlayer(opponent, "Sam", 6)),
             result = "Pat wins", winnerId = wearer, canScore = false,
         )
-        advanceTimeBy(4_000)
+        advanceTimeBy(20_000)
         runCurrent()
         reply(win)
         assertTrue(state.victoryVisible)
         advanceTimeBy(120)
         runCurrent()
         assertEquals(1, celebrations)
-        advanceTimeBy(4_000)
+        advanceTimeBy(20_000)
         runCurrent()
         reply(win)
         assertFalse(state.victoryVisible)

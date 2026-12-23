@@ -42,7 +42,13 @@ internal class PlayerApiClient(private val token: String) {
 
     fun avatar(path: String): ByteArray {
         require(path.matches(avatarPath))
-        return requestBytes("$apiOrigin$path", bearer = token, accept = "image/webp", responseLimit = 256 * 1024)
+        return requestBytes(
+            "$apiOrigin$path",
+            bearer = token,
+            accept = "image/webp",
+            responseLimit = 256 * 1024,
+            allowCache = true,
+        )
     }
 
     private fun request(path: String, body: JSONObject? = null) = apiRequest(token, path, body)

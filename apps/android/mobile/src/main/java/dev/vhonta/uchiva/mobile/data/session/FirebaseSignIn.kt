@@ -47,7 +47,7 @@ internal class FirebaseSignIn(private val context: Context) {
                     task.await()
                 }
             }
-            return checkNotNull(result.user?.getIdToken(true)?.await()?.token)
+            return checkNotNull(result.user?.getIdToken(false)?.await()?.token)
         } catch (_: GetCredentialCancellationException) {
             return null
         } catch (error: GetCredentialException) {

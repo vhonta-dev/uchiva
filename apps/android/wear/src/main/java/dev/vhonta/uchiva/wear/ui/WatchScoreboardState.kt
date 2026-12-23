@@ -2,23 +2,22 @@ package dev.vhonta.uchiva.wear.ui
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
-import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.vhonta.uchiva.shared.scoreboard.GameOutcome
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
+import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
-import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
-import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
+import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.scoreboard.uuid
 import dev.vhonta.uchiva.wear.data.InvitationPhone
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,12 +27,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.util.UUID
 
 internal data class WatchInvitation(val id: String, val phoneId: String, val game: WatchGame?, val name: String?)
 private const val REFRESHING_SCORE = "Refreshing score…"
-private const val STARTING_SERVER = "Starting server…"
-// A cold API container can take up to 25 s to start. Treat early failures after opening a game as a start-up.
-private const val STARTUP_GRACE_MILLIS = 30_000L
+private const val OFFERS_POLL_MILLIS = 5_000L
+private const val LIVE_GAME_POLL_MILLIS = 20_000L
 
 internal class WatchScoreboardState(
     private val scope: CoroutineScope,
@@ -104,7 +103,6 @@ internal class WatchScoreboardState(
     private var generation = 0
     private var viewRevision: Long? = null
     private var highestViewedPoints = 0L
-    private var openedAt = 0L
     private var poll: Job? = null
     private var reading: Job? = null
     private var action: Job? = null
@@ -169,11 +167,7 @@ internal class WatchScoreboardState(
             val count = queuedPoints
             if (count == 0) return null
             val points = if (count == 1) "1 point" else "$count points"
-            return when {
-                queue.retrying && clock() - openedAt < STARTUP_GRACE_MILLIS -> STARTING_SERVER
-                queue.retrying -> "$points waiting"
-                else -> "Saving $points…"
-            }
+            return if (queue.retrying) "$points waiting" else "Saving $points…"
         }
 
     fun scoringGate() = ScoringGate(lastPointAtMillis = lastPointAt, ambient = ambient)
@@ -285,7 +279,8 @@ internal class WatchScoreboardState(
                     read.join()
                     reading = null
                 }
-                withTimeoutOrNull(4_000L) { refresh.receive() }
+                val intervalMillis = if (selected == null) OFFERS_POLL_MILLIS else LIVE_GAME_POLL_MILLIS
+                withTimeoutOrNull(intervalMillis) { refresh.receive() }
             }
         }
     }
@@ -318,7 +313,6 @@ internal class WatchScoreboardState(
         viewRevision = null
         feedback = null
         lastPointAt = null
-        openedAt = clock()
         connection = "Loading game…"
         refresh.trySend(Unit)
     }
@@ -386,10 +380,6 @@ internal class WatchScoreboardState(
                 if (!applySnapshot(saved) || selected != game) return
                 if (queue.retrying) queue.retryNow()
                 reconcilePending(current)
-                if (saved.result != null && !busy) {
-                    val offers = phone.request(current, "offers")
-                    if (started == generation) readOffers(current, offers)
-                }
             }
             "missing", "rejected" -> {
                 clearSwitchHands()
@@ -399,10 +389,6 @@ internal class WatchScoreboardState(
                 if (queue.dropGame(game) > 0) cues.rollback()
                 connection = reply.optString("message").ifBlank { "This game is unavailable on the watch." }
             }
-            "unavailable" -> if (clock() - openedAt < STARTUP_GRACE_MILLIS) {
-                // The phone answered, so it is reachable. The API is still starting. Keep polling.
-                if (snapshot == null || connection != null) connection = STARTING_SERVER
-            } else handleStatus(reply)
             else -> handleStatus(reply)
         }
     }
@@ -436,7 +422,7 @@ internal class WatchScoreboardState(
             return true
         }
         val followingGame = previous != null && saved.revision > previous.revision &&
-            (connection == null || connection == REFRESHING_SCORE || connection == STARTING_SERVER)
+            (connection == null || connection == REFRESHING_SCORE)
         // A read that already contains an in-flight point removes it from the overlay, so it never counts twice.
         queue.confirm(game, saved.recentActionIds)
         snapshot = saved
@@ -657,12 +643,8 @@ internal class WatchScoreboardState(
             else displayed.modeVersion?.takeIf { it > 0 }
         val command = WatchCommand(displayed.game, UUID.randomUUID().toString(), kind, targetId, version, modeVersion, scoringMode)
         val unconfirmed = PendingWatchCommand(device, command)
-        if (!commandStore.save(unconfirmed)) {
-            feedback = "Could not save the game action. Try again."
-            return
-        }
         pending = unconfirmed
-        send(unconfirmed, automatic = false)
+        send(unconfirmed, automatic = false, persistFirst = true)
     }
 
     fun retry() {
@@ -671,7 +653,7 @@ internal class WatchScoreboardState(
         send(unconfirmed, automatic = false)
     }
 
-    private fun send(unconfirmed: PendingWatchCommand, automatic: Boolean) {
+    private fun send(unconfirmed: PendingWatchCommand, automatic: Boolean, persistFirst: Boolean = false) {
         busy = true
         generation++
         if (!automatic) reading?.cancel()
@@ -679,7 +661,14 @@ internal class WatchScoreboardState(
         action = scope.launch {
             var confirmed: WatchSnapshot? = null
             var successor: WatchRematch? = null
+            var persistFailed = false
             try {
+                if (persistFirst && !commandStore.commitPending(unconfirmed)) {
+                    persistFailed = true
+                    if (pending == unconfirmed) pending = null
+                    feedback = "Could not save the game action. Try again."
+                    return@launch
+                }
                 val reply = phone.request(unconfirmed.phoneId, "command", unconfirmed.command.json())
                 when (reply.getString("status")) {
                     "saved" -> {
@@ -735,11 +724,13 @@ internal class WatchScoreboardState(
             } finally {
                 busy = false
                 queue.wake()
-                val rematch = successor
-                if (rematch != null && selected == unconfirmed.command.game) followRematch(unconfirmed.command.game, rematch)
-                else if (confirmed?.let { applySnapshot(it) } != true) {
-                    if (connection == null) connection = REFRESHING_SCORE
-                    refresh.trySend(Unit)
+                if (!persistFailed) {
+                    val rematch = successor
+                    if (rematch != null && selected == unconfirmed.command.game) followRematch(unconfirmed.command.game, rematch)
+                    else if (confirmed?.let { applySnapshot(it) } != true) {
+                        if (connection == null) connection = REFRESHING_SCORE
+                        refresh.trySend(Unit)
+                    }
                 }
             }
         }

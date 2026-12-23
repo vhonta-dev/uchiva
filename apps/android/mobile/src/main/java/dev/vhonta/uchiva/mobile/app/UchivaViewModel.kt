@@ -1,8 +1,7 @@
 package dev.vhonta.uchiva.mobile.app
 
-import android.app.Application
 import android.app.Activity
-import dev.vhonta.uchiva.mobile.data.session.SignInProvider
+import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import dev.vhonta.uchiva.mobile.data.invitations.InvitationWatchHandoff
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
+import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.data.stats.StatsGame
 import dev.vhonta.uchiva.mobile.data.stats.StatsRepository
 import dev.vhonta.uchiva.mobile.ui.RequestState
@@ -18,8 +18,9 @@ import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDestination
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScreenState
 import dev.vhonta.uchiva.mobile.ui.invitations.GameInvitationState
 import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
-import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import dev.vhonta.uchiva.mobile.ui.stats.StatsScreenState
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 internal class UchivaViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as UchivaApplication
@@ -108,7 +109,7 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
         when (page) {
             Page.Competitions -> loadCompetitions()
             Page.Players -> {
-                session.loadProfile()
+                session.loadProfile(onlyIfMissing = true)
                 if (session.account?.player != null) directory.load()
             }
             Page.Stats -> stats.refresh()
@@ -145,8 +146,12 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
             val saved = session.updatePlayerProfile(ownerId, update)
             directory.replacePlayer(saved)
             onSaved()
-            directory.load()
-            competition.load()
+            coroutineScope {
+                val dirTask = async { directory.load() }
+                val compTask = async { competition.load() }
+                dirTask.await()
+                compTask.await()
+            }
         }
 
     suspend fun reportWatchReadiness() = app.watchScoreboard.reportReadiness()
@@ -156,14 +161,16 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
         invitations.updateForeground(active)
     }
 
-    private suspend fun loadCompetitions() {
+    private suspend fun loadCompetitions() = coroutineScope {
         invitations.refreshAccount()
         app.queuedWatchInvitation?.let { (owner, id) ->
             if (owner == session.account?.player?.id) invitations.highlightFromWatch(id)
             app.queuedWatchInvitation = null
         }
-        competition.load()
-        directory.load()
+        val compTask = async { competition.load() }
+        val dirTask = async { directory.load() }
+        compTask.await()
+        dirTask.await()
     }
 
     private suspend fun resetProfile(error: ApiFailure) {

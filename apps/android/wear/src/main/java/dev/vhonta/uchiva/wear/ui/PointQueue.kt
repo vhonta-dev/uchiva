@@ -136,7 +136,7 @@ internal class PointQueue(
         val attempted = head.copy(attempted = true)
         if (!head.attempted) {
             val next = listOf(attempted) + points.drop(1)
-            if (!store.saveQueue(next)) return false
+            if (!store.commitQueue(next)) return false
             points = next
         }
         val command = attempted.command

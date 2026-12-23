@@ -1,12 +1,43 @@
 package dev.vhonta.uchiva.mobile.data.network
 
 import dev.vhonta.uchiva.mobile.BuildConfig
+import okhttp3.Cache
+import okhttp3.CacheControl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 internal val apiOrigin = BuildConfig.APPLICATION_SESSION_ORIGIN
+
+private const val DEFAULT_TIMEOUT_MILLIS = 10_000L
+private const val HTTP_CACHE_BYTES = 32L * 1024L * 1024L
+
+@Volatile
+private var sharedClient: OkHttpClient = buildBaseClient(cache = null)
+
+private fun buildBaseClient(cache: Cache?): OkHttpClient = OkHttpClient.Builder()
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .connectTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    .readTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    .writeTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    .apply { if (cache != null) cache(cache) }
+    .build()
+
+internal fun configureHttpCache(cacheDir: File) {
+    val directory = File(cacheDir, "uchiva-http-cache")
+    sharedClient = sharedClient.newBuilder()
+        .cache(Cache(directory, HTTP_CACHE_BYTES))
+        .build()
+}
+
+internal fun httpClient(): OkHttpClient = sharedClient
 
 internal class ApiFailure(
     val status: Int,
@@ -36,27 +67,40 @@ internal fun requestBytes(
     responseLimit: Int = 0,
     readTimeoutMillis: Int = 10_000,
     connectTimeoutMillis: Int = 10_000,
+    allowCache: Boolean = false,
 ): ByteArray {
-    val url = URL(endpoint)
-    check(url.protocol == "https") { "Requests must use HTTPS" }
-    val connection = url.openConnection() as HttpURLConnection
-    try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = connectTimeoutMillis
-        connection.readTimeout = readTimeoutMillis
-        connection.setRequestProperty("Accept", accept)
-        if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
-        if (body != null) {
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", contentType)
-            connection.setFixedLengthStreamingMode(body.size)
-            connection.outputStream.use { it.write(body) }
-        }
-        val status = connection.responseCode
+    val httpUrl = endpoint.toHttpUrl()
+    check(httpUrl.scheme == "https") { "Requests must use HTTPS" }
+
+    val requestBuilder = Request.Builder()
+        .url(httpUrl)
+        .header("Accept", accept)
+    if (bearer != null) {
+        requestBuilder.header("Authorization", "Bearer $bearer")
+    }
+    if (!allowCache || body != null) {
+        requestBuilder.cacheControl(CacheControl.FORCE_NETWORK)
+    }
+    if (body != null) {
+        requestBuilder.post(body.toRequestBody(contentType?.toMediaType()))
+    }
+
+    val client = if (readTimeoutMillis.toLong() == DEFAULT_TIMEOUT_MILLIS &&
+        connectTimeoutMillis.toLong() == DEFAULT_TIMEOUT_MILLIS
+    ) {
+        sharedClient
+    } else {
+        sharedClient.newBuilder()
+            .connectTimeout(connectTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(readTimeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    client.newCall(requestBuilder.build()).execute().use { response ->
+        val status = response.code
         if (status !in 200..299) {
-            val error = connection.errorStream?.bufferedReader()?.use { reader ->
-                runCatching { JSONObject(reader.readText()) }.getOrNull()
+            val error = response.body?.byteStream()?.use { stream ->
+                runCatching { JSONObject(stream.readLimited(16 * 1024).toString(Charsets.UTF_8)) }.getOrNull()
             }
             throw ApiFailure(
                 status,
@@ -64,12 +108,12 @@ internal fun requestBytes(
                 error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP $status).",
             )
         }
-        return connection.inputStream.use {
-            if (responseLimit == 0) it.readBytes()
-            else it.readLimited(responseLimit)
+        val responseBody = response.body ?: return ByteArray(0)
+        return if (responseLimit == 0) {
+            responseBody.bytes()
+        } else {
+            responseBody.byteStream().use { it.readLimited(responseLimit) }
         }
-    } finally {
-        connection.disconnect()
     }
 }
 
