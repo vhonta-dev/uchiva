@@ -1,16 +1,17 @@
 # Uchiva
 
-Use the repository root for npm, Wrangler, and emulator commands. Use `apps/android` for direct Gradle commands.
+Use the repository root for npm, test, and emulator commands. Use `apps/android` for direct Gradle commands.
 
 Before pushing, translate the author’s notes in the changes being pushed into English, including entries in [TODO](TODO.md). Preserve their meaning and checklist status.
 
 ## Project map
 
-- For NestJS endpoints, authorization, scoring, or D1 queries, read the [backend development guide](apps/backend/AGENTS.md).
+- For NestJS endpoints, authorization, scoring, or PostgreSQL queries, read the [backend development guide](apps/backend/AGENTS.md).
 - For React routes, API calls, or TanStack Query state, read the [web development guide](apps/web/AGENTS.md).
 - For phone and Wear OS screens, Android lifecycle, or mobile data access, read the [Android development guide](apps/android/AGENTS.md). The Compose targets are `apps/android/mobile` and `apps/android/wear`.
-- `deploy/worker.js` starts the private NestJS container behind Cloudflare Access. The [Dockerfile](Dockerfile) builds the API and web dashboard into one image. `wrangler.jsonc` defines the deployment and storage bindings.
-- For product requirements, look in `openspec/specs` and check for relevant active changes in `openspec/changes`. For database transport changes, read [ARCHITECTURE.md](ARCHITECTURE.md).
+- For iPhone and Apple Watch targets, read [apps/apple/README.md](apps/apple/README.md).
+- The [Dockerfile](Dockerfile) builds the NestJS API, React web dashboard, and public `/about`, `/privacy`, and `/delete-account` pages into one container image published via [`.github/workflows/publish-image.yml`](.github/workflows/publish-image.yml).
+- For product requirements, look in `openspec/specs` and check for relevant active changes in `openspec/changes`. For persistence, auth, and live-update contracts, read [ARCHITECTURE.md](ARCHITECTURE.md).
 - For shared infrastructure and cross-project changes, use the [VHonta Dev OpenSpec store](https://github.com/vhonta-dev/specs). Register its checkout with `openspec store register <path>` and select it explicitly with `--store vhonta-dev-specs`. Update local specs when a shared change alters Uchiva product requirements.
 
 ## Public showcase
@@ -27,11 +28,11 @@ npm run dev
 npm run check
 ```
 
-Run checks from a second terminal while the dev servers are running, or run them independently. Open `http://localhost:5173`. Vite proxies `/api` to NestJS on port 3000. Check `GET /api/health` for API readiness. For a production-style local build, run `npm run build` then `npm start` and visit port 3000.
+Run checks from a second terminal while the dev servers are running, or run them independently. Open `http://localhost:5173`. Vite proxies `/api` to NestJS on port 3000. Check `GET /api/health` for API readiness. For a production-style local build, run `npm run build` and `npm run build:about -w @uchiva/web`, then `npm start` and visit port 3000.
 
-Use `npm run check` for formatting, types, token consistency, and tests. Use `npm test` to run the gateway tests against isolated local D1. Plain NestJS development has no Worker intercept, so `/api/db/health` reports unavailable there.
+Use `npm run check` for formatting, types, token consistency, and tests. Use `npm test` (with Docker and OpenSSL available) to run backend and PostgreSQL integration tests against isolated TLS-verified PostgreSQL containers.
 
-For Uchiva theme changes, edit `design/uchiva/tokens.json` and run `node design/uchiva/generate.mjs` to update the generated web CSS and phone Kotlin tokens together.
+For Uchiva theme changes, edit `design/uchiva/tokens.json` and run `node design/uchiva/generate.mjs` to update the generated web CSS, phone Kotlin, and Apple Swift tokens together.
 
 ## Android and Wear OS
 
@@ -45,17 +46,17 @@ The APKs are in each module's `build/outputs/apk/debug` directory. Run `:mobile:
 
 For the Apple Silicon phone emulator, see [README.md](README.md#local-phone-emulator-on-apple-silicon) for SDK and JDK prerequisites. Run `./apps/android/emulator setup` to create the Pixel 6 API 35 AVD with laptop keyboard input. Run `./apps/android/emulator start` in one terminal. When the Android home screen appears, run `./apps/android/emulator install` in another terminal to build, install, and launch the app.
 
-The phone app uses the deployed API origin defined in [HttpTransport.kt](apps/android/mobile/src/main/java/dev/vhonta/uchiva/mobile/data/network/HttpTransport.kt). For a sign-in check, pass an official Firefox ARM64 APK to `./apps/android/emulator install` to set the default browser. Verify that sign-in returns to the app and that the signed-in app can reach the API. See [README.md](README.md#verify-android-managed-oauth-in-staging) for Cloudflare Managed OAuth setup and discovery checks.
+The phone app uses the deployed API origin defined in [HttpTransport.kt](apps/android/mobile/src/main/java/dev/vhonta/uchiva/mobile/data/network/HttpTransport.kt) and signs in through Firebase Authentication (Google Credential Manager and Firebase Apple provider). See [README.md](README.md#firebase-client-verification) for client verification steps.
 
-## Cloudflare deployment
+## Google Cloud deployment and migrations
 
-Use the [Cloudflare deployment instructions](README.md#private-cloudflare-deployment) for first-time account and Access setup. Start Docker and authenticate Wrangler in the target account. Check that `wrangler.jsonc` points to the intended D1 database and private R2 bucket. The Worker owns the `DB` and `AVATARS` bindings. The container reaches their gateways through private outbound HTTP intercepts with public internet egress disabled. D1 stores avatar references and R2 stores the photo objects.
+Uchiva runs as one container on the shared Google Cloud K3s cluster, backed by Cloud SQL PostgreSQL, private Google Cloud Storage (`ASSET_BUCKET`), and Firebase Authentication (`vhonta-uchiva-auth`). Platform provisioning and GitOps manifests live in the shared `vhonta-dev/infra` and deployment repositories.
 
-Apply new D1 migrations before deploying code that needs the new schema, then deploy the Worker and container:
+Apply new PostgreSQL migrations under the migration role before rolling out application code that depends on the new schema:
 
 ```sh
-make d1-migrate-remote
-make deploy-worker
+npm run build -w @uchiva/backend
+npm run migrate -w @uchiva/backend
 ```
 
-For local migration work, use `--local`. After deploying, verify that unauthenticated browser traffic reaches Cloudflare Access. Sign in and check the dashboard, `/api/health`, and `/api/db/health`. For avatar changes, upload a photo and verify that it survives a reload. Keep Access credentials and tester identities out of the repository.
+Publish immutable release images from `main` using the `Publish Uchiva image` GitHub Actions workflow (`.github/workflows/publish-image.yml`). Keep secrets, service account credentials, and tester identities out of the repository.

@@ -187,7 +187,7 @@ export async function postgresFixture(t) {
   };
 }
 
-// Keep fixture setup/read assertions shared with the historical D1 export tests.
+// Convenience wrapper for integration test fixture setup and SQL assertions.
 // Only fixture placeholders are converted. Application DAOs use PostgreSQL SQL.
 export async function postgresTestDatabase(t) {
   const fixture = await postgresFixture(t);

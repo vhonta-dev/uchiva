@@ -18,7 +18,6 @@ RUN npm ci --omit=dev --workspace @uchiva/backend --no-audit --no-fund
 COPY --from=build /app/apps/backend/dist apps/backend/dist
 COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build /app/apps/web/dist-about apps/web/dist-about
-COPY deploy/migration-data.mjs deploy/migration-data.mjs
 USER node
 EXPOSE 8080
 CMD ["node", "apps/backend/dist/index.js"]

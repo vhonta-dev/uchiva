@@ -1,5 +1,5 @@
-// Prints a VAPID key pair for the push gateway's Worker secrets.
-import { base64Url } from "./push-gateway.js";
+// Prints a VAPID key pair for Web Push secret configuration.
+const base64Url = (bytes) => Buffer.from(bytes).toString("base64url");
 
 const pair = await crypto.subtle.generateKey(
   { name: "ECDSA", namedCurve: "P-256" },

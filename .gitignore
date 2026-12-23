@@ -1,9 +1,7 @@
-# Node and Cloudflare
+# Node
 node_modules/
 dist/
 dist-about/
-.wrangler/
-.dev.vars*
 .env*
 !.env.example
 .npmrc

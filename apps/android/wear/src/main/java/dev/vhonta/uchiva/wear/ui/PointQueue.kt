@@ -33,7 +33,7 @@ internal sealed interface PointQueueEvent {
 
 /**
  * Unconfirmed watch points, persisted in order. One sender delivers the head with its original action ID,
- * waits for the reply, then sends the next point. D1 stays authoritative. The queue only holds unconfirmed intent.
+ * waits for the reply, then sends the next point. The backend database stays authoritative. The queue only holds unconfirmed intent.
  */
 internal class PointQueue(
     private val scope: CoroutineScope,
