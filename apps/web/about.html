@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Uchiva is an open-source platform for sports scoring, match tracking, and competition management, currently supporting table tennis."
+      content="Uchiva is an open-source table tennis scoring and competition app for watches, phones, and browsers. Currently in internal testing."
     />
     <link rel="canonical" href="https://uchiva.vhonta.dev/about" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://uchiva.vhonta.dev/about" />
-    <meta property="og:title" content="Uchiva | Play. Score. Achieve." />
+    <meta property="og:title" content="Uchiva — Table tennis scoring" />
     <meta
       property="og:description"
-      content="Open-source sports scoring, match tracking, and competition management. Currently supporting table tennis."
+      content="Open-source table tennis scoring, match tracking, and competition management across web, phones, and watches."
     />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" href="/public/uchiva.png" type="image/png" />
@@ -27,138 +27,229 @@
           <img src="/public/uchiva.png" width="32" height="32" alt="" />
           Uchiva
         </a>
-        <a class="nav-link" href="https://github.com/vitaliihonta/uchiva">GitHub</a>
+        <nav class="about-nav" aria-label="Primary">
+          <a class="nav-link" href="https://vhonta.dev">vhonta.dev</a>
+          <a class="nav-link" href="https://github.com/vhonta-dev/uchiva">GitHub</a>
+          <a class="nav-link" href="/">Sign in</a>
+        </nav>
       </div>
     </header>
 
     <main class="about-wrap">
       <section class="about-hero" aria-labelledby="about-title">
         <div class="about-intro">
-          <h1 id="about-title">Play. Score. Achieve.</h1>
-          <p>Play the game. We'll keep score.</p>
-          <p>Uchiva is an open-source platform for sports scoring, match tracking, and competition management, currently supporting table tennis.</p>
-          <div class="about-entry">
-            <a class="action" href="/">Open Uchiva</a>
-            <p>Sign in with Google or Apple and request approval to play on this instance.</p>
+          <div class="about-eyebrow">
+            <span class="uchiva-status" data-status="in_progress">Internal testing</span>
+            <span class="about-eyebrow-meta">Open source · Table tennis</span>
           </div>
+          <h1 id="about-title">Keep score at the table</h1>
+          <p class="about-lead">
+            Uchiva is an open-source platform for table tennis scoring, match tracking, and
+            competition management across watches, phones, and browsers.
+          </p>
+          <div class="about-actions">
+            <a class="action" href="/">Sign in to Uchiva</a>
+            <a class="about-secondary-action" href="#access">Request a seat</a>
+          </div>
+          <p class="about-testing-summary">
+            Currently in internal testing. Sign in with Google or Apple, then email Vitalii at
+            <a href="mailto:info@vhonta.dev?subject=Uchiva%20internal%20testing%20seat"
+              >info@vhonta.dev</a
+            >
+            for approval.
+          </p>
         </div>
-        <figure class="about-match">
-          <img
-            class="about-browser"
-            src="/src/pages/about/assets/web-scoreboard.png"
-            width="2040"
-            height="1350"
-            alt="Web scoreboard showing Maya leading Alex 8–6, with “Serves next” under Maya’s name."
-          />
-          <img
-            class="about-watch"
-            src="/src/pages/about/assets/wear-scoreboard.png"
-            width="384"
-            height="384"
-            alt="The same 8–6 score on a round Wear OS watch, with Maya’s serving row highlighted."
-          />
-          <figcaption>Follow the score and see who serves next on web, phone, and paired watches.</figcaption>
+
+        <figure class="about-plate-figure" id="apple-preview">
+          <div class="about-plate">
+            <img
+              src="/src/pages/about/assets/framed-apple-devices.png"
+              width="1640"
+              height="1160"
+              alt="iPhone and Apple Watch showing Maya leading Alex 8–6 with two-watch scoring, next-server indicator, correction controls, and rally history."
+            />
+          </div>
+          <figcaption>
+            Native iPhone and Apple Watch apps with live two-watch scoring, correction controls,
+            and full rally history.
+            <a href="https://github.com/vhonta-dev/uchiva/tree/main/apps/apple"
+              >Apple build instructions</a
+            >.
+          </figcaption>
         </figure>
       </section>
 
-      <section class="about-features" aria-labelledby="about-features">
-        <h2 id="about-features">From first serve to rematch</h2>
-        <div class="about-feature-grid">
-          <article class="panel about-feature">
-            <div class="about-feature-copy">
+      <section class="about-band" aria-labelledby="live-scoring-heading">
+        <div class="about-split about-split--media-first">
+          <figure class="about-plate-figure">
+            <div class="about-plate">
+              <img
+                src="/src/pages/about/assets/framed-web-wear-live.png"
+                width="1880"
+                height="1080"
+                alt="Web scoreboard on a laptop and a round Wear OS watch both showing Maya leading Alex 8–6 with Maya serving next."
+                loading="lazy"
+              />
+            </div>
+            <figcaption>
+              Web scoreboard and paired Wear OS watch updating together rally by rally.
+            </figcaption>
+          </figure>
+          <div class="about-band-copy">
+            <p class="about-kicker">Live scoreboard</p>
+            <h2 id="live-scoring-heading">See who serves next without slowing play</h2>
+            <p>
+              Follow the score and serving order on a laptop, phone, or watch. When two paired
+              Wear OS or Apple Watch devices are connected, each player scores their own points
+              with tap or swipe controls.
+            </p>
+            <p>
+              Resume an active game straight from the wrist. If a player disconnects mid-match,
+              the organizer can take over scoring so the game finishes cleanly.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="about-band" aria-labelledby="match-flow-heading">
+        <div class="about-band-head">
+          <p class="about-kicker">Match flow</p>
+          <h2 id="match-flow-heading">Organize competitions and rematch from your wrist</h2>
+        </div>
+
+        <div class="about-pair">
+          <article class="panel about-card">
+            <div class="about-card-plate">
+              <img
+                src="/src/pages/about/assets/framed-web-competition.png"
+                width="1640"
+                height="1160"
+                alt="Laptop showing Friday Table Tennis competition setup with games to 11 or 21 and two-watch scoring selected."
+                loading="lazy"
+              />
+            </div>
+            <div class="about-card-copy">
               <h3>Bring players together</h3>
-              <p>Create a competition and start games to 11 or 21. Each player can play one game at a time. Follow live scores and wins from your browser.</p>
+              <p>
+                Create a competition, manage the roster, and start games to 11 or 21. Each player
+                plays one active game at a time while everyone follows live scores and wins from
+                the browser.
+              </p>
             </div>
-            <img
-              class="about-browser"
-              src="/src/pages/about/assets/web-competition.png"
-              width="2040"
-              height="1350"
-              alt="Friday Table Tennis game setup with each player scoring their own points selected."
-              loading="lazy"
-            />
           </article>
-          <article class="panel about-feature about-phone-feature">
-            <div class="about-feature-copy">
-              <h3>Score from your watch</h3>
-              <p>With two paired Wear OS or Apple Watch devices, each player can score their own points. Resume your active game on your paired watch and choose tap or swipe to score. The organizer can take over if a player disconnects.</p>
-            </div>
-            <img
-              class="about-phone"
-              src="/src/pages/about/assets/android-scoreboard.png"
-              width="1080"
-              height="2400"
-              alt="Android scoreboard showing Maya and Alex’s scores, correction controls, and the option to switch to one scorer."
-              loading="lazy"
-            />
-          </article>
-          <article class="panel about-feature about-stats-feature">
-            <div class="about-feature-copy">
-              <h3>Compare head-to-head results</h3>
-              <p>Pick an opponent on the web or either phone app to compare weekly and monthly wins. Explore the lead after each rally, inspect exact scores, and revisit the key moments of a finished game.</p>
-            </div>
-            <div class="about-stats-images">
+
+          <article class="panel about-card">
+            <div class="about-card-plate">
               <img
-                class="about-browser"
-                src="/src/pages/about/assets/web-stats.png"
-                width="2040"
-                height="1500"
-                alt="Head-to-head stats for Maya and Alex, with recent form and a weekly wins chart."
-                loading="lazy"
-              />
-              <img
-                class="about-phone"
-                src="/src/pages/about/assets/android-stats.png"
-                width="1080"
-                height="2400"
-                alt="Android rally progression for Maya and Alex, showing the lead margin, the selected rally score and key moments."
+                src="/src/pages/about/assets/framed-android-wear.png"
+                width="1640"
+                height="1160"
+                alt="Android phone scoreboard with point correction controls beside a round Wear OS watch showing Maya’s 11–6 win and Rematch button."
                 loading="lazy"
               />
             </div>
-          </article>
-          <article class="panel about-feature about-phone-feature">
-            <div class="about-feature-copy">
-              <h3>Start a rematch from the watch</h3>
-              <p>A light wave signals when to switch hands. The winner sees a brief celebration with optional haptic feedback. Tap Rematch below the final score to play again, or swipe up to finish.</p>
-            </div>
-            <img
-              class="about-phone"
-              src="/src/pages/about/assets/wear-rematch.png"
-              width="384"
-              height="384"
-              alt="Wear OS shows Maya’s 11–6 win and a Rematch button."
-              loading="lazy"
-            />
-          </article>
-          <article class="panel about-feature about-phone-feature" id="apple-preview">
-            <div class="about-feature-copy">
-              <h3>Score on iPhone and Apple Watch</h3>
-              <p>Build the native Apple apps from source to try competition scoring, rally history, and touch controls on a paired Apple Watch.</p>
-              <p><a href="https://github.com/vitaliihonta/uchiva/tree/main/apps/apple">Apple build instructions</a></p>
-            </div>
-            <div class="about-apple-devices">
-              <img
-                class="about-phone"
-                src="/src/pages/about/assets/iphone-scoreboard.png"
-                width="1206"
-                height="2622"
-                alt="iPhone scoreboard with two-watch scoring, the next server, correction controls, and a rally history section for Maya and Alex."
-                loading="lazy"
-              />
-              <img
-                class="about-apple-watch"
-                src="/src/pages/about/assets/apple-watch-scoreboard.png"
-                width="416"
-                height="496"
-                alt="Apple Watch scoreboard showing Maya leading 8–6 with her serving row highlighted."
-                loading="lazy"
-              />
+            <div class="about-card-copy">
+              <h3>Fix points and start the rematch</h3>
+              <p>
+                Correct a score on Android whenever needed. On the watch, a perimeter wave cues
+                when to switch hands, the winner gets a brief celebration with optional haptics,
+                and tapping Rematch starts the next game.
+              </p>
             </div>
           </article>
         </div>
       </section>
+
+      <section class="about-band" aria-labelledby="stats-heading">
+        <div class="about-split">
+          <div class="about-band-copy">
+            <p class="about-kicker">Head-to-head history</p>
+            <h2 id="stats-heading">Compare results after the match</h2>
+            <p>
+              Pick an opponent on the web or either phone app to compare weekly and monthly wins.
+              Scrub through rally progression to inspect lead margins, exact point scores, and
+              the key moments of a finished game.
+            </p>
+          </div>
+          <figure class="about-plate-figure">
+            <div class="about-plate">
+              <img
+                src="/src/pages/about/assets/framed-stats-web-android.png"
+                width="1920"
+                height="1120"
+                alt="Laptop showing weekly wins and head-to-head results next to an Android phone displaying rally progression and key moments."
+                loading="lazy"
+              />
+            </div>
+            <figcaption>
+              Weekly win totals on web paired with rally-by-rally lead progression on Android.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="about-band about-access-band" id="access" aria-labelledby="access-heading">
+        <div class="panel about-access-panel">
+          <div class="about-access-head">
+            <span class="uchiva-status" data-status="in_progress">Internal testing</span>
+            <h2 id="access-heading">How to get a seat on Uchiva</h2>
+            <p>
+              The hosted instance is in internal testing right now and new accounts need manual
+              approval before joining competitions.
+            </p>
+          </div>
+
+          <ol class="about-steps">
+            <li class="about-step">
+              <span class="about-step-num" aria-hidden="true">01</span>
+              <div class="about-step-body">
+                <h3>Sign in with Google or Apple</h3>
+                <p>
+                  Open Uchiva and log in using either of the provided sign-in providers so your
+                  player profile is created and queued for approval.
+                </p>
+                <a class="action" href="/">Sign in to Uchiva</a>
+              </div>
+            </li>
+            <li class="about-step">
+              <span class="about-step-num" aria-hidden="true">02</span>
+              <div class="about-step-body">
+                <h3>Reach out to Vitalii</h3>
+                <p>
+                  Email Vitalii at
+                  <a href="mailto:info@vhonta.dev?subject=Uchiva%20internal%20testing%20seat"
+                    >info@vhonta.dev</a
+                  >
+                  with the address you signed in with to ask for an internal testing seat.
+                </p>
+                <a
+                  class="about-secondary-action"
+                  href="mailto:info@vhonta.dev?subject=Uchiva%20internal%20testing%20seat"
+                  >Email info@vhonta.dev</a
+                >
+              </div>
+            </li>
+          </ol>
+
+          <p class="about-source-note">
+            Want to inspect the code or build the native clients yourself? The web app, backend,
+            Android, Wear OS, iPhone, and Apple Watch apps are open source on
+            <a href="https://github.com/vhonta-dev/uchiva">GitHub</a>.
+          </p>
+        </div>
+      </section>
+
       <footer class="about-footer">
-        <p><a href="/privacy">Privacy policy</a> · <a href="/delete-account">Delete account</a></p>
+        <p class="about-footer-brand">
+          Uchiva · Built at <a href="https://vhonta.dev">vhonta.dev</a>
+        </p>
+        <p class="about-footer-links">
+          <a href="/privacy">Privacy policy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/delete-account">Delete account</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/vhonta-dev/uchiva">GitHub</a>
+        </p>
       </footer>
     </main>
   </body>
