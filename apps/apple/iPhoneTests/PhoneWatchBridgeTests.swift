@@ -24,10 +24,6 @@ final class PhoneWatchBridgeTests: XCTestCase {
         let allowed = try JSONEncoder().encode(WatchRequest(operation: .command, account: account, game: game, command: point))
         let staleAccount = WatchAccount(scope: UUID(), playerId: maya)
         let denied = try JSONEncoder().encode(WatchRequest(operation: .command, account: staleAccount, game: game, command: point))
-        let gameBody = """
-        {"id":"\(game.gameId)","creatorId":"\(maya)","target":11,"status":"in_progress","tied":false,
-        "createdAt":"2026-12-17T10:00:00Z","players":[{"id":"\(maya)","score":1},{"id":"\(alex)","score":0}]}
-        """
         let scoreboard = """
         {"game":{"accountId":"\(maya)","competitionId":"\(game.competitionId)","gameId":"\(game.gameId)"},
         "revision":1,"competitionOpen":true,"target":11,"players":[{"id":"\(maya)","name":"Maya","score":1},
@@ -41,10 +37,8 @@ final class PhoneWatchBridgeTests: XCTestCase {
         let recorded = await Exercise.run([
             .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(maya)","displayName":"Maya"}}"#),
             .init(path: game.path + "/scoreboard", token: "access", reply: scoreboard),
-            .init(path: game.path + "/points", token: "access", reply: gameBody),
-            .init(path: game.path + "/scoreboard", token: "access", reply: scoreboard),
-            .init(path: game.path + "/points", token: "access", reply: gameBody),
-            .init(path: game.path + "/scoreboard", token: "access", reply: scoreboard),
+            .init(path: game.path + "/points", query: "view=scoreboard", token: "access", reply: scoreboard),
+            .init(path: game.path + "/points", query: "view=scoreboard", token: "access", reply: scoreboard),
             .init(path: "/api/session/logout", token: "refresh", reply: ""),
         ]) {
             let mismatch = await bridge.receive(denied)
@@ -97,7 +91,7 @@ final class PhoneWatchBridgeTests: XCTestCase {
             .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
             .init(path: "/api/competitions/active-games", token: "access", reply: #"{"games":[]}"#),
             .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
-        ]) {
+        ], ordered: false) {
             let first = await bridge.receive(request)
             XCTAssertEqual(first.status, .ok)
             XCTAssertEqual(first.offers?.activeGames?.first?.game, game)

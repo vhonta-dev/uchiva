@@ -63,8 +63,12 @@ struct GameScoreboard: View {
         .refreshable { await store.refreshForDisplay(reference.competitionId) }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            if enteredAtRevision == nil, let fresh = try? await store.refresh(reference.competitionId) {
-                enteredAtRevision = fresh.revision ?? 0
+            if enteredAtRevision == nil {
+                if let existing = store.saved[reference.competitionId] {
+                    enteredAtRevision = existing.revision ?? 0
+                } else if let fresh = try? await store.refresh(reference.competitionId) {
+                    enteredAtRevision = fresh.revision ?? 0
+                }
             }
             await store.watch(reference.competitionId)
         }

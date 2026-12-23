@@ -50,7 +50,7 @@ private struct PhoneShell: View {
             guard scenePhase == .active, session.player != nil else { return }
             while !Task.isCancelled {
                 await bridge.reportWatchReadiness()
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(600))
             }
         }
         .task(id: scenePhase) {

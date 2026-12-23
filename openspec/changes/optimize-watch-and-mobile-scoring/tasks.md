@@ -9,11 +9,11 @@
 
 ## 2. Apple Watch & iPhone (`apps/apple`)
 
-- [ ] 2.1 Refactor `apps/apple/Watch/WatchStore.swift` & `WatchLink.swift`: decouple outbox delivery from `.offers`/`.snapshot` reads so points dispatch immediately; stop `.offers` polling while a game is selected; raise live-game fallback poll from `2s` to `20s`; move `WatchStorage.save()` off `@MainActor`; add a bounded timeout on `sendMessageData`.
-- [ ] 2.2 Refactor `apps/apple/iPhone/Competitions/CompetitionStore.swift`, `CompetitionViews.swift`, and `GameScoreboard.swift`: deduplicate `watch(_:)` per competition ID across `NavigationStack`, stop 5s polling while SSE is healthy, add exponential backoff on SSE errors, apply mutation responses + `revision` in place, and skip `ready` refetches when revision matches.
-- [ ] 2.3 Update `apps/apple/iPhone/Watch/PhoneWatchBridge.swift` and `UchivaApp.swift`: use `?view=scoreboard` for 1-RTT watch mutations, parallelize `activeGames()` + `invitations()` with `async let`, and stop unconditional 60s `POST /api/competitions/watch-readiness` spam.
-- [ ] 2.4 Update `apps/apple/iPhone/APIClient.swift`, `Players/Directory.swift`, `Players/PlayersView.swift`, and `FirebaseSignIn.swift`: switch to `URLSessionConfiguration.default` + bounded `URLCache` (preserving no-cookies/no-redirect), move SSE parsing off `@MainActor`, add `NSCache` + in-flight avatar dedup, parallelize `Directory.load()`, and use `forcingRefresh: false` on fresh sign-in.
-- [ ] 2.5 Update and run Swift tests (`swift test` in `apps/apple` and `PhoneWatchBridgeTests` / `WatchTests`).
+- [x] 2.1 Refactor `apps/apple/Watch/WatchStore.swift` & `WatchLink.swift`: decouple outbox delivery from `.offers`/`.snapshot` reads so points dispatch immediately; stop `.offers` polling while a game is selected; raise live-game fallback poll from `2s` to `20s`; move `WatchStorage.save()` off `@MainActor`; add a bounded timeout on `sendMessageData`.
+- [x] 2.2 Refactor `apps/apple/iPhone/Competitions/CompetitionStore.swift`, `CompetitionViews.swift`, and `GameScoreboard.swift`: deduplicate `watch(_:)` per competition ID across `NavigationStack`, stop 5s polling while SSE is healthy, add exponential backoff on SSE errors, apply mutation responses + `revision` in place, and skip `ready` refetches when revision matches.
+- [x] 2.3 Update `apps/apple/iPhone/Watch/PhoneWatchBridge.swift` and `UchivaApp.swift`: use `?view=scoreboard` for 1-RTT watch mutations, parallelize `activeGames()` + `invitations()` with `async let`, and stop unconditional 60s `POST /api/competitions/watch-readiness` spam.
+- [x] 2.4 Update `apps/apple/iPhone/APIClient.swift`, `Players/Directory.swift`, `Players/PlayersView.swift`, and `FirebaseSignIn.swift`: switch to `URLSessionConfiguration.default` + bounded `URLCache` (preserving no-cookies/no-redirect), move SSE parsing off `@MainActor`, add `NSCache` + in-flight avatar dedup, parallelize `Directory.load()`, and use `forcingRefresh: false` on fresh sign-in.
+- [x] 2.5 Update and run Swift tests (`swift test` in `apps/apple` and `PhoneWatchBridgeTests` / `WatchTests`).
 
 ## 3. Wear OS & Android Phone (`apps/android`)
 

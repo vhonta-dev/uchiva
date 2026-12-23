@@ -107,10 +107,11 @@ struct PlayerAvatar: View {
     @State private var image: UIImage?
 
     var body: some View {
+        let displayImage = image ?? player.avatarUrl.flatMap { directory.cachedAvatarImage($0) }
         ZStack {
             Circle().fill(Color(uchiva: UchivaTokens.secondary))
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+            if let displayImage {
+                Image(uiImage: displayImage).resizable().scaledToFill()
             } else {
                 Text(String(player.displayName.prefix(1)).uppercased())
                     .font(.subheadline.weight(.semibold))
@@ -120,9 +121,17 @@ struct PlayerAvatar: View {
         .clipShape(Circle())
         .accessibilityHidden(true)
         .task(id: player.avatarUrl) {
+            guard let path = player.avatarUrl else {
+                image = nil
+                return
+            }
+            if let cached = directory.cachedAvatarImage(path) {
+                image = cached
+                return
+            }
             image = nil
-            if let path = player.avatarUrl, let data = try? await directory.avatar(path), !Task.isCancelled {
-                image = UIImage(data: data)
+            if let loaded = try? await directory.avatarImage(path), !Task.isCancelled {
+                image = loaded
             }
         }
     }

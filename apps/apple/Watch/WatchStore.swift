@@ -39,14 +39,16 @@ final class WatchStore {
         }
     }
 
-    @ObservationIgnored private var syncing = false
+    @ObservationIgnored private var deliveringOutbox = false
+    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var pendingRefresh = false
     @ObservationIgnored private var reachable = false
-    @ObservationIgnored private var readOffers = Date.distantPast
     @ObservationIgnored private var enteredRevision: Int?
     @ObservationIgnored private var discardEffectsOnRefresh = true
     @ObservationIgnored private var boundaryKeys = Set<[Int]>()
     @ObservationIgnored private var cueTask: Task<Void, Never>?
     @ObservationIgnored private var victoryTask: Task<Void, Never>?
+    @ObservationIgnored private var persistTask: Task<Bool, Never>?
 
     var selected: GameReference? { outbox.selected }
     var score: [WatchSnapshot.Score] { snapshot.map { outbox.projected($0) } ?? [] }
@@ -71,22 +73,22 @@ final class WatchStore {
     }
 
     init() {
-        do { outbox = try storage.load() }
+        do { outbox = try WatchStorage.loadSync() }
         catch { status = "Uchiva could not read saved watch actions." }
 
         link.onHint = { [weak self] hint in
             guard let self else { return }
             if hint.account != self.outbox.account {
                 // A context can be delayed. Confirm the scope with the live phone before replacing account state.
-                self.readOffers = .distantPast
                 self.snapshot = nil
                 self.offers = nil
             } else if let changed = hint.game, let selected = self.selected,
                       changed.competitionId == selected.competitionId,
-                      (hint.revision ?? 0) <= (self.snapshot?.revision ?? -1) {
+                      let hintRevision = hint.revision,
+                      hintRevision <= (self.snapshot?.revision ?? -1) {
                 return
             }
-            self.kick()
+            self.kickRefresh()
         }
         link.onReachability = { [weak self] in
             guard let self else { return }
@@ -94,7 +96,7 @@ final class WatchStore {
                 self.reachable = false
                 self.discardEffectsOnRefresh = true
             }
-            self.kick()
+            self.kickRefresh()
         }
         link.activate()
     }
@@ -102,10 +104,12 @@ final class WatchStore {
     func run() async {
         active = true
         discardEffectsOnRefresh = true
-        readOffers = .distantPast
         while !Task.isCancelled {
-            await sync()
-            try? await Task.sleep(for: .seconds(2))
+            await refreshState()
+            await deliverOutbox()
+            // Rely on iPhone WatchHint pushes during active play; poll offers only on the game-selection screen.
+            let interval: Duration = selected == nil ? .seconds(5) : .seconds(20)
+            try? await Task.sleep(for: interval)
         }
     }
 
@@ -117,19 +121,20 @@ final class WatchStore {
     }
 
     func select(_ game: GameReference) {
-        guard selected != game else { kick(); return }
+        guard selected != game else { kickRefresh(); return }
         var state = outbox
         state.selected = game
-        if persist(state) {
-            resetDisplay()
-            kick()
-        }
+        persist(state)
+        resetDisplay()
+        kickRefresh()
     }
 
     func leave() {
         var state = outbox
         state.selected = nil
-        if persist(state) { resetDisplay() }
+        persist(state)
+        resetDisplay()
+        kickRefresh()
     }
 
     func point(wearer: Bool, beganAt: ContinuousClock.Instant) {
@@ -145,12 +150,13 @@ final class WatchStore {
             modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }
         )
         var state = outbox
-        guard state.append(.init(game: selected, command: command)), persist(state) else { return }
+        guard state.append(.init(game: selected, command: command)) else { return }
+        persist(state)
         lastPointAt = ContinuousClock().now
         feedback = nil
         haptic(wearer ? .directionUp : .directionDown)
         reachedBoundary(delayed: true)
-        kick()
+        kickOutbox()
     }
 
     func hold() {
@@ -158,18 +164,16 @@ final class WatchStore {
         if let latest = outbox.points.last(where: { $0.game == selected }) {
             var state = outbox
             if state.removeUnsent(latest) {
-                if persist(state) {
-                    clearCue()
-                    rearmBoundary()
-                    haptic(.success)
-                    feedback = "Rally undone"
-                }
+                persist(state)
+                clearCue()
+                rearmBoundary()
+                haptic(.success)
+                feedback = "Rally undone"
             } else {
                 state.deferredUndo = latest
-                if persist(state) {
-                    feedback = "Checking the last point"
-                    kick()
-                }
+                persist(state)
+                feedback = "Checking the last point"
+                kickOutbox()
             }
         } else if let target = snapshot.undo, target.label.hasPrefix("Point for ") {
             enqueue(.init(action: .undo, target: target.targetId, version: snapshot.historyVersion,
@@ -226,8 +230,20 @@ final class WatchStore {
     }
 
     func kick() {
+        kickRefresh()
+    }
+
+    private func kickOutbox() {
         guard active else { return }
-        Task { await sync() }
+        Task { await deliverOutbox() }
+    }
+
+    private func kickRefresh() {
+        guard active else { return }
+        Task {
+            await refreshState()
+            await deliverOutbox()
+        }
     }
 
     private func enqueue(_ command: WatchCommand) {
@@ -235,40 +251,87 @@ final class WatchStore {
         var state = outbox
         if command.action == .scoringMode { state.deferredUndo = nil }
         state.management = QueuedWatchAction(game: selected, command: command)
-        if persist(state) {
-            feedback = nil
-            kick()
-        }
+        persist(state)
+        feedback = nil
+        kickOutbox()
     }
 
-    private func sync() async {
-        guard active, !syncing else { return }
+    private func refreshState() async {
+        guard active else { return }
         guard link.ready else {
             status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
             reachable = false
             return
         }
-        syncing = true
-        defer { syncing = false }
+        if refreshing {
+            pendingRefresh = true
+            return
+        }
+        refreshing = true
+        defer {
+            refreshing = false
+            if pendingRefresh, active {
+                pendingRefresh = false
+                kickRefresh()
+            }
+        }
         do {
-            if !reachable || outbox.account == nil || Date().timeIntervalSince(readOffers) >= 5 {
-                let reply = try await link.request(WatchRequest(operation: .offers))
-                guard reply.status == .ok, let account = reply.account, let offers = reply.offers else {
-                    handleAccount(reply)
-                    status = reply.message ?? "Waiting for iPhone"
-                    return
-                }
-                setAccount(account)
-                self.offers = offers
-                readOffers = .now
-                reachable = true
+            // Only read .offers when on the game-selection screen or before account discovery.
+            if outbox.account == nil || selected == nil {
+                try await refreshOffers()
             }
             guard let account = outbox.account else { return }
             if let selected {
-                let reply = try await link.request(WatchRequest(operation: .snapshot, account: account, game: selected))
-                guard applyRead(reply, selected: selected, account: account) else { return }
+                try await refreshSnapshot(selected, account: account)
             }
+            reachable = true
             status = nil
+        } catch WatchLink.LinkError.incompatible {
+            snapshot = nil
+            offers = nil
+            status = "Update Uchiva on both devices."
+        } catch {
+            if active {
+                status = "Waiting for iPhone"
+                reachable = false
+                discardEffectsOnRefresh = true
+            }
+        }
+    }
+
+    private func refreshOffers() async throws {
+        let reply = try await link.request(WatchRequest(operation: .offers))
+        guard reply.status == .ok, let account = reply.account, let offers = reply.offers else {
+            handleAccount(reply)
+            status = reply.message ?? "Waiting for iPhone"
+            return
+        }
+        setAccount(account)
+        self.offers = offers
+        reachable = true
+    }
+
+    private func refreshSnapshot(_ selected: GameReference, account: WatchAccount) async throws {
+        let reply = try await link.request(WatchRequest(operation: .snapshot, account: account, game: selected))
+        _ = applyRead(reply, selected: selected, account: account)
+    }
+
+    private func deliverOutbox() async {
+        guard active, !deliveringOutbox else { return }
+        guard outbox.management != nil || !outbox.points.isEmpty else { return }
+        guard link.ready else {
+            status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
+            reachable = false
+            return
+        }
+        if outbox.account == nil {
+            await refreshState()
+        }
+        guard let account = outbox.account else { return }
+        deliveringOutbox = true
+        defer { deliveringOutbox = false }
+        do {
+            guard await waitForPersistence() else { return }
             if let action = outbox.management, active, action.command.action == .scoringMode {
                 try await deliverManagement(action, account: account)
                 if outbox.management != nil { return }
@@ -279,6 +342,8 @@ final class WatchStore {
             if let action = outbox.management, active, outbox.account == account {
                 try await deliverManagement(action, account: account)
             }
+            reachable = true
+            status = nil
         } catch WatchLink.LinkError.incompatible {
             snapshot = nil
             offers = nil
@@ -307,7 +372,8 @@ final class WatchStore {
                 state.discardPoints(in: selected)
                 if state.management?.game == selected { state.management = nil }
                 if state.deferredUndo?.game == selected { state.deferredUndo = nil }
-                if persist(state) { resetDisplay() }
+                persist(state)
+                resetDisplay()
             }
             feedback = reply.message ?? "This game is unavailable."
             return true
@@ -320,7 +386,9 @@ final class WatchStore {
 
     private func deliverPoint(_ head: QueuedWatchAction, account: WatchAccount) async throws -> Bool {
         var state = outbox
-        guard let attempted = state.markFirstAttempted(), persist(state) else { return false }
+        guard let attempted = state.markFirstAttempted() else { return false }
+        persist(state)
+        guard await waitForPersistence() else { return false }
         let reply = try await link.request(WatchRequest(operation: .command, account: account, game: head.game, command: attempted.command))
 
         guard outbox.account == account, outbox.points.first?.command.id == head.command.id,
@@ -332,7 +400,7 @@ final class WatchStore {
             guard let saved = reply.snapshot, saved.matches(head.game, account: account) else { return false }
             var state = outbox
             state.confirm(game: head.game, ids: [head.command.id])
-            guard persist(state) else { return false }
+            persist(state)
             apply(saved, account: account)
             return true
         case .missing, .rejected:
@@ -380,7 +448,8 @@ final class WatchStore {
         var attempted = pending
         attempted.attempted = true
         state.management = attempted
-        guard persist(state) else { return }
+        persist(state)
+        guard await waitForPersistence() else { return }
         let reply = try await link.request(WatchRequest(operation: .command, account: account, game: pending.game, command: pending.command))
         guard outbox.account == account, reply.account == account,
               outbox.management?.command.id == pending.command.id else { handleAccount(reply); return }
@@ -417,7 +486,7 @@ final class WatchStore {
         var state = outbox
         guard state.management?.command.id == action.command.id else { return }
         state.management = nil
-        guard persist(state) else { return }
+        persist(state)
         feedback = message
         if message == nil && action.command.action == .undo {
             clearCue()
@@ -446,7 +515,10 @@ final class WatchStore {
                 feedback = "The last rally can no longer be undone."
             }
         }
-        if state != outbox { _ = persist(state) }
+        if state != outbox {
+            persist(state)
+            if state.management != nil { kickOutbox() }
+        }
         guard selected == reference else { return }
 
         let before = score.map(\.score)
@@ -486,12 +558,11 @@ final class WatchStore {
         var state = outbox
         state.discardPoints(in: game)
         if state.deferredUndo?.game == game { state.deferredUndo = nil }
-        if persist(state) {
-            clearCue()
-            rearmBoundary()
-            haptic(.failure)
-            feedback = message ?? "The point could not be saved."
-        }
+        persist(state)
+        clearCue()
+        rearmBoundary()
+        haptic(.failure)
+        feedback = message ?? "The point could not be saved."
     }
 
     private func handleAccount(_ reply: WatchReply) {
@@ -506,11 +577,9 @@ final class WatchStore {
         guard outbox.account != account else { return }
         var state = outbox
         state.scope(to: account)
-        _ = persist(state)
-        outbox = state
+        persist(state)
         offers = nil
         resetDisplay()
-        readOffers = .distantPast
     }
 
     private func resetDisplay() {
@@ -524,15 +593,26 @@ final class WatchStore {
         clearVictory()
     }
 
-    private func persist(_ next: WatchOutbox) -> Bool {
-        do {
-            try storage.save(next)
-            outbox = next
-            return true
-        } catch {
-            feedback = "This watch could not save the pending action."
-            return false
+    private func persist(_ next: WatchOutbox) {
+        outbox = next
+        let previous = persistTask
+        let storage = self.storage
+        persistTask = Task {
+            _ = await previous?.value
+            do {
+                try await storage.save(next)
+                return true
+            } catch {
+                await MainActor.run { [weak self] in
+                    self?.feedback = "This watch could not save the pending action."
+                }
+                return false
+            }
         }
+    }
+
+    private func waitForPersistence() async -> Bool {
+        await persistTask?.value ?? true
     }
 
     private func reachedBoundary(delayed: Bool) {
@@ -587,16 +667,16 @@ final class WatchStore {
     }
 }
 
-private struct WatchStorage {
-    private let file = URL.applicationSupportDirectory.appendingPathComponent("WatchOutbox.json")
+private actor WatchStorage {
+    private static let file = URL.applicationSupportDirectory.appendingPathComponent("WatchOutbox.json")
 
-    func load() throws -> WatchOutbox {
+    nonisolated static func loadSync() throws -> WatchOutbox {
         do { return try JSONDecoder().decode(WatchOutbox.self, from: Data(contentsOf: file)) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return WatchOutbox() }
     }
 
     func save(_ value: WatchOutbox) throws {
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(value).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(value).write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }
