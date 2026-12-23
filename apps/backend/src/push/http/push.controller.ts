@@ -7,8 +7,9 @@ import {
   Inject,
   Post,
 } from "@nestjs/common";
+import type { PlayerRow } from "../../infrastructure/database/schema.ts";
 import { PlayersService } from "../../players/players.service.ts";
-import { VerifiedIdentity } from "../../sessions/http/application-session.guard.ts";
+import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { PushService } from "../push.service.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
@@ -22,19 +23,19 @@ export class PushController {
   ) {}
 
   @Get("public-key")
-  async publicKey(@VerifiedIdentity() identity: string | undefined) {
-    await this.players.require(identity);
+  async publicKey(@VerifiedPlayer() player: PlayerRow | undefined) {
+    await this.players.resolvePlayer(player);
     return this.push.publicKey();
   }
 
   @Post("subscriptions")
   @HttpCode(204)
   async subscribe(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Body() input: NewPushSubscription,
   ) {
-    const player = await this.players.require(identity);
-    await this.push.subscribe(player.id, {
+    const actor = await this.players.resolvePlayer(player);
+    await this.push.subscribe(actor.id, {
       endpoint: input.endpoint,
       p256dh: input.keys.p256dh,
       auth: input.keys.auth,
@@ -44,10 +45,10 @@ export class PushController {
   @Delete("subscriptions")
   @HttpCode(204)
   async unsubscribe(
-    @VerifiedIdentity() identity: string | undefined,
+    @VerifiedPlayer() player: PlayerRow | undefined,
     @Body() input: PushEndpoint,
   ) {
-    const player = await this.players.require(identity);
-    await this.push.unsubscribe(player.id, input.endpoint);
+    const actor = await this.players.resolvePlayer(player);
+    await this.push.unsubscribe(actor.id, input.endpoint);
   }
 }

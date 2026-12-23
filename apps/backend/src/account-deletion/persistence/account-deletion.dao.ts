@@ -152,11 +152,14 @@ export class AccountDeletionDao {
   }
 
   async pruneTombstones(now: number) {
-    await this.database.mutate(
-      sql`DELETE FROM firebase_deletion_tombstones WHERE firebase_uid IN (
+    const rows = await this.database.mutate(
+      sql<{
+        firebase_uid: string;
+      }>`DELETE FROM firebase_deletion_tombstones WHERE firebase_uid IN (
       SELECT firebase_uid FROM firebase_deletion_tombstones WHERE expires_at<=${now} LIMIT 128
-    )`.compile(queries),
+    ) RETURNING firebase_uid`.compile(queries),
     );
+    return rows.length;
   }
 
   async claim(now: number) {
@@ -167,11 +170,23 @@ export class AccountDeletionDao {
         SELECT job_id FROM account_deletions
         WHERE available_at <= ${now} AND (lease_until IS NULL OR lease_until <= ${now})
         ORDER BY available_at, job_id LIMIT 1
+        FOR UPDATE SKIP LOCKED
       )
       RETURNING ${receiptFields}, lease_id AS "leaseId", failures
     `.compile(queries),
     );
     return job;
+  }
+
+  async renewLease(job: Job, now: number) {
+    const [renewed] = await this.database.mutate(
+      sql<{ job_id: string }>`
+      UPDATE account_deletions SET lease_until = ${now + 45_000}
+      WHERE job_id = ${job.jobId} AND lease_id = ${job.leaseId}
+      RETURNING job_id
+    `.compile(queries),
+    );
+    return Boolean(renewed);
   }
 
   async release(job: Job, now: number, failed: boolean) {
@@ -197,7 +212,7 @@ export class AccountDeletionDao {
     if (!competition) return;
     const id = competition.id;
     const actionId = randomUUID();
-    return this.database.write(async (transaction) => {
+    return this.database.writeCompetition(id, async (transaction) => {
       const {
         rows: [revision],
       } = await sql<Revision>`
@@ -212,7 +227,7 @@ export class AccountDeletionDao {
           organizer_id = CASE WHEN ended_at IS NULL THEN (SELECT id FROM handoff) END,
           ended_at = CASE WHEN EXISTS (SELECT 1 FROM handoff) THEN ended_at ELSE coalesce(ended_at, ${endedAt}) END,
           name = 'Competition ' || substr(created_at, 1, 10),
-          revision = revision + 1
+          revision = CASE WHEN ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM handoff) THEN revision ELSE revision + 1 END
         WHERE id = ${id} AND ${owned(job.playerId)} AND ${lease(job)}
         RETURNING id, revision
       `.execute(transaction);
@@ -266,7 +281,6 @@ export class AccountDeletionDao {
           UNION ALL SELECT id FROM competition_games WHERE second_player_id = ${playerId}
           UNION ALL SELECT id FROM competition_games WHERE creator_id = ${playerId}
           UNION ALL SELECT game_id FROM game_commands WHERE actor_id = ${playerId}
-          UNION ALL SELECT game_id FROM competition_point_actions WHERE player_id = ${playerId}
         ) LIMIT 1
       ))
     `.compile(queries),
@@ -274,62 +288,69 @@ export class AccountDeletionDao {
     if (!game) return;
 
     const { id } = game;
-    const [, events, commands] = await this.database.writeBatch([
-      sql`UPDATE account_deletions SET game_id = ${id}
-        WHERE player_id = ${playerId} AND lease_id = ${job.leaseId}`.compile(
-        queries,
-      ),
-      sql`
-        DELETE FROM game_events WHERE game_id = ${id} AND sequence IN (
-          SELECT sequence FROM game_events WHERE game_id = ${id} LIMIT 128
-        ) AND ${lease(job)} RETURNING 1
-      `.compile(queries),
-      sql`
-        DELETE FROM game_commands WHERE game_id = ${id} AND command_id IN (
-          SELECT c.command_id FROM game_commands AS c WHERE c.game_id = ${id}
-            AND NOT EXISTS (SELECT 1 FROM game_commands WHERE game_id = c.game_id AND target_command_id = c.command_id)
-            AND NOT EXISTS (SELECT 1 FROM game_events WHERE game_id = c.game_id AND command_id = c.command_id)
-          LIMIT 128
-        ) AND ${lease(job)} RETURNING 1
-      `.compile(queries),
-    ]);
+    const { events, commands } = await this.database.writeCompetition(
+      game.competition_id,
+      async (transaction) => {
+        await sql`UPDATE account_deletions SET game_id = ${id}
+          WHERE player_id = ${playerId} AND lease_id = ${job.leaseId}`.execute(
+          transaction,
+        );
+        const { rows: deletedEvents } = await sql`
+          DELETE FROM game_events WHERE game_id = ${id} AND sequence IN (
+            SELECT sequence FROM game_events WHERE game_id = ${id} LIMIT 128
+          ) AND ${lease(job)} RETURNING 1
+        `.execute(transaction);
+        const { rows: deletedCommands } = await sql`
+          DELETE FROM game_commands WHERE game_id = ${id} AND command_id IN (
+            SELECT c.command_id FROM game_commands AS c WHERE c.game_id = ${id}
+              AND NOT EXISTS (SELECT 1 FROM game_commands WHERE game_id = c.game_id AND target_command_id = c.command_id)
+              AND NOT EXISTS (SELECT 1 FROM game_events WHERE game_id = c.game_id AND command_id = c.command_id)
+            LIMIT 128
+          ) AND ${lease(job)} RETURNING 1
+        `.execute(transaction);
+        return { events: deletedEvents, commands: deletedCommands };
+      },
+    );
     if (events.length || commands.length) return "continue" as const;
 
-    const [, , , , , , , [revision]] = await this.database.writeBatch([
-      sql`
-        UPDATE game_commands SET request_json = (request_json::jsonb - 'rematchId')::text
-        WHERE game_id = ${game.rematch_of_id} AND request_json::jsonb ->> 'rematchId' = ${id}
-          AND ${lease(job)}
-      `.compile(queries),
-      sql`
-        UPDATE game_events SET payload_json = (payload_json::jsonb - 'rematchId')::text
-        WHERE game_id = ${game.rematch_of_id} AND payload_json::jsonb ->> 'rematchId' = ${id}
-          AND ${lease(job)}
-      `.compile(queries),
-      sql`
-        UPDATE game_commands SET request_json = (request_json::jsonb - 'rematchOfId')::text
-        WHERE game_id IN (SELECT id FROM competition_games WHERE rematch_of_id = ${id})
-          AND request_json::jsonb ->> 'rematchOfId' = ${id} AND ${lease(job)}
-      `.compile(queries),
-      sql`
-        UPDATE game_events SET payload_json = (payload_json::jsonb - 'rematchOfId')::text
-        WHERE game_id IN (SELECT id FROM competition_games WHERE rematch_of_id = ${id})
-          AND payload_json::jsonb ->> 'rematchOfId' = ${id} AND ${lease(job)}
-      `.compile(queries),
-      sql`
-        UPDATE competition_games SET rematch_of_id = NULL, created_revision = NULL
-        WHERE rematch_of_id = ${id} AND ${lease(job)}
-      `.compile(queries),
-      // The game deletion trigger deletes the commands and legacy point actions in
-      // dependency order using the game deletion trigger.
-      sql`DELETE FROM competition_games WHERE id = ${id} AND ${lease(job)}`.compile(
-        queries,
-      ),
-      sql`UPDATE account_deletions SET game_id = NULL WHERE player_id = ${playerId}
-        AND lease_id = ${job.leaseId}`.compile(queries),
-      advance(game.competition_id, job).compile(queries),
-    ]);
-    return revision;
+    return this.database.writeCompetition(
+      game.competition_id,
+      async (transaction) => {
+        await sql`
+          UPDATE game_commands SET request_json = (request_json::jsonb - 'rematchId')::text
+          WHERE game_id = ${game.rematch_of_id} AND request_json::jsonb ->> 'rematchId' = ${id}
+            AND ${lease(job)}
+        `.execute(transaction);
+        await sql`
+          UPDATE game_events SET payload_json = (payload_json::jsonb - 'rematchId')::text
+          WHERE game_id = ${game.rematch_of_id} AND payload_json::jsonb ->> 'rematchId' = ${id}
+            AND ${lease(job)}
+        `.execute(transaction);
+        await sql`
+          UPDATE game_commands SET request_json = (request_json::jsonb - 'rematchOfId')::text
+          WHERE game_id IN (SELECT id FROM competition_games WHERE rematch_of_id = ${id})
+            AND request_json::jsonb ->> 'rematchOfId' = ${id} AND ${lease(job)}
+        `.execute(transaction);
+        await sql`
+          UPDATE game_events SET payload_json = (payload_json::jsonb - 'rematchOfId')::text
+          WHERE game_id IN (SELECT id FROM competition_games WHERE rematch_of_id = ${id})
+            AND payload_json::jsonb ->> 'rematchOfId' = ${id} AND ${lease(job)}
+        `.execute(transaction);
+        await sql`
+          UPDATE competition_games SET rematch_of_id = NULL, created_revision = NULL
+          WHERE rematch_of_id = ${id} AND ${lease(job)}
+        `.execute(transaction);
+        await sql`DELETE FROM competition_games WHERE id = ${id} AND ${lease(job)}`.execute(
+          transaction,
+        );
+        await sql`UPDATE account_deletions SET game_id = NULL WHERE player_id = ${playerId}
+          AND lease_id = ${job.leaseId}`.execute(transaction);
+        const {
+          rows: [revision],
+        } = await advance(game.competition_id, job).execute(transaction);
+        return revision;
+      },
+    );
   }
 
   async removeOneRosterEntry(job: ProfileJob) {
@@ -341,27 +362,32 @@ export class AccountDeletionDao {
     `.compile(queries),
     );
     if (!row) return;
-    const [, [revision]] = await this.database.writeBatch([
-      sql`
-        DELETE FROM competition_roster
-        WHERE player_id = ${job.playerId} AND competition_id = ${row.competition_id} AND ${lease(job)}
-      `.compile(queries),
-      sql<Revision>`
-        UPDATE competitions SET revision = revision + 1,
-          name = CASE WHEN EXISTS (
-            SELECT 1 FROM players WHERE id = ${job.playerId} AND (
-              strpos(lower(competitions.name), email) > 0 OR strpos(lower(competitions.name), lower(display_name)) > 0
-            )
-          ) THEN 'Competition ' || substr(created_at, 1, 10) ELSE name END
-        WHERE id = ${row.competition_id} AND ${lease(job)} RETURNING id, revision
-      `.compile(queries),
-    ]);
-    return revision;
+    return this.database.writeCompetition(
+      row.competition_id,
+      async (transaction) => {
+        await sql`
+          DELETE FROM competition_roster
+          WHERE player_id = ${job.playerId} AND competition_id = ${row.competition_id} AND ${lease(job)}
+        `.execute(transaction);
+        const {
+          rows: [revision],
+        } = await sql<Revision>`
+          UPDATE competitions SET revision = revision + 1,
+            name = CASE WHEN EXISTS (
+              SELECT 1 FROM players WHERE id = ${job.playerId} AND (
+                strpos(lower(competitions.name), email) > 0 OR strpos(lower(competitions.name), lower(display_name)) > 0
+              )
+            ) THEN 'Competition ' || substr(created_at, 1, 10) ELSE name END
+          WHERE id = ${row.competition_id} AND ${lease(job)} RETURNING id, revision
+        `.execute(transaction);
+        return revision;
+      },
+    );
   }
 
   async removeRelationships(job: ProfileJob) {
     const { playerId } = job;
-    const groups = await this.database.writeBatch([
+    const groups = await this.database.transactionBatch([
       sql`DELETE FROM player_friendships WHERE (first_player_id, second_player_id) IN (
         SELECT first_player_id, second_player_id FROM player_friendships WHERE first_player_id = ${playerId} OR second_player_id = ${playerId} LIMIT 64
       ) AND ${lease(job)} RETURNING 1`.compile(queries),
@@ -393,7 +419,7 @@ export class AccountDeletionDao {
         );
       }
       if (job.playerId) {
-        await sql`DELETE FROM avatar_cleanup WHERE object_key>=${`${job.playerId}/`} AND object_key<${`${job.playerId}0`}`.execute(
+        await sql`DELETE FROM avatar_cleanup WHERE object_key LIKE ${`${job.playerId}/%`} ESCAPE '\\'`.execute(
           transaction,
         );
         await sql`DELETE FROM application_registration_grants WHERE email=(SELECT email FROM players WHERE id=${job.playerId}) OR firebase_uid=${job.firebaseUid}`.execute(

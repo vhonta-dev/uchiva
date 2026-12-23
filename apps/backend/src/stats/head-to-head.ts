@@ -5,6 +5,7 @@ import {
   type FinishedGame,
   FORM_SIZE,
   GAME_PAGE_SIZE,
+  type GameMetrics,
   gameMetricsFor,
   gamePage,
   LAST_SESSION_POSITION,
@@ -22,8 +23,6 @@ import {
   type ResultTotals,
   resultRollups,
 } from "./metric-tables.ts";
-
-type GameMetrics = ReturnType<typeof gameMetricsFor>[number];
 
 function rate(count: number, total: number, games: number) {
   return games >= MIN_RATE_GAMES && total > 0 ? count / total : null;
@@ -213,19 +212,11 @@ function playerMetrics(games: readonly GameMetrics[]) {
   };
 }
 
-export function headToHead(
-  games: readonly FinishedGame[],
+export function headToHeadFromMetrics(
+  ordered: readonly GameMetrics[],
   requestedTimeZone?: string,
 ) {
   const timeZone = analyticsTimeZone(requestedTimeZone);
-  const chronological = games.toSorted(
-    (a, b) =>
-      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-  );
-  const ordered = gameMetricsFor(
-    chronological,
-    Math.max(0, games.length - GAME_PAGE_SIZE),
-  );
   const runs = consecutiveRuns(
     from(
       ordered.map(({ winner }, index) => ({ side: winner, index: index + 1 })),
@@ -298,4 +289,19 @@ export function headToHead(
     tempo: tempoMetrics(ordered),
     ...gamePage(newest),
   };
+}
+
+export function headToHead(
+  games: readonly FinishedGame[],
+  requestedTimeZone?: string,
+) {
+  const chronological = games.toSorted(
+    (a, b) =>
+      a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+  const ordered = gameMetricsFor(
+    chronological,
+    Math.max(0, games.length - GAME_PAGE_SIZE),
+  );
+  return headToHeadFromMetrics(ordered, requestedTimeZone);
 }

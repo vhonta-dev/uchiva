@@ -371,9 +371,16 @@ test("NestJS player and competition API persists and authorizes requests through
   const secondUrl = (await replaced.json()).player.avatarUrl;
   assert.notEqual(firstUrl, secondUrl);
   assert.equal((await readPhoto(firstUrl, sam)).status, 404);
+  const { AvatarsService } = await import(
+    "../apps/backend/dist/players/avatars.service.js"
+  );
+  assert.equal((await bucket.list()).objects.length, 2);
+  await app.get(AvatarsService).cleanRetiredAvatars();
   assert.equal((await bucket.list()).objects.length, 1);
   await request("me/avatar/remove", { email: alex, data: {}, status: 201 });
   assert.equal((await readPhoto(secondUrl, sam)).status, 404);
+  assert.equal((await bucket.list()).objects.length, 1);
+  await app.get(AvatarsService).cleanRetiredAvatars();
   assert.equal((await bucket.list()).objects.length, 0);
 
   const countSessions = () =>
@@ -720,7 +727,7 @@ test("NestJS player and competition API persists and authorizes requests through
 
       const readsBefore = databaseReads;
       const data = await read(stats(alex), maya.email);
-      assert.equal(databaseReads - readsBefore, 3); // Resolve the player, then read the pair's history.
+      assert.equal(databaseReads - readsBefore, 2); // Single-query session+player lookup, then page commands (summary uses batch).
       assert.equal(data.timeZone, "America/Los_Angeles");
       assert.equal(data.excludedGames, 2);
       assert.deepEqual(data.record.wins, { v: 1, o: 1 });
@@ -820,7 +827,7 @@ test("NestJS player and competition API persists and authorizes requests through
         older(alex, firstPage.nextGameCursor),
         maya.email,
       );
-      assert.equal(databaseReads - beforeOlder, 3);
+      assert.equal(databaseReads - beforeOlder, 2);
       assert.deepEqual(
         secondPage.games.map(({ id }) => id),
         orderedIds.slice(10, 20),
@@ -2492,7 +2499,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.equal(purges, 0);
   await database.prepare("UPDATE account_deletions SET lease_until = 1").run();
   letUploadFinish();
-  assert.equal((await upload).status, 503);
+  assert.equal((await upload).status, 403);
 
   const [, , concurrent] = await Promise.all([run(), run(), point(kept, maya)]);
   assert.equal(concurrent.players.find(({ id }) => id === maya.id).score, 1);
@@ -2518,7 +2525,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
     1,
   );
   assert.equal((await send("me/deletion", departed)).status, "queued");
-  assert.ok(await bucket.head(inFlightAvatar));
+  assert.equal(await bucket.head(inFlightAvatar), null);
 
   // A revoked session cannot reach a new object upload after deletion acceptance.
   const rejectedUpload = await http(`${appUrl}/api/me/avatar`, {

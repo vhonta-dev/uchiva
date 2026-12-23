@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { apiError } from "../api-errors.ts";
 import { AvatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
 import { Database } from "../infrastructure/database/database.ts";
+import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import { normalizeAvatar } from "./normalize-avatar.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
 import { privatePlayer } from "./player.view.ts";
@@ -18,8 +19,8 @@ export class AvatarsService {
     @Inject(AvatarStorage) private readonly storage: AvatarStorage,
   ) {}
 
-  async uploadAvatar(identity: string | undefined, body: unknown) {
-    const player = await this.players.require(identity);
+  async uploadAvatar(identity: string | PlayerRow | undefined, body: unknown) {
+    const player = await this.players.resolvePlayer(identity);
     const bytes = await normalizeAvatar(body);
     const key = `${player.id}/${randomUUID()}.webp`;
     const queued = await this.dao.queueAvatar(
@@ -28,43 +29,76 @@ export class AvatarsService {
       new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     );
     if (!queued) throw accountPendingDeletion();
-    await this.database.playerStorage(player.id, async (transaction) => {
-      const {
-        rows: [active],
-      } =
-        await sql`SELECT id FROM active_players WHERE id=${player.id} AND approval_status='approved'`.execute(
+    // Upload to GCS outside any open DB transaction so pool connections are
+    // never held across external HTTP latency.
+    await this.storage.put(key, bytes);
+    const previous = player.avatar_key ?? null;
+    const outcome = await this.database.playerStorage(
+      player.id,
+      async (transaction) => {
+        const {
+          rows: [active],
+        } =
+          await sql`SELECT id FROM active_players WHERE id=${player.id} AND approval_status='approved'`.execute(
+            transaction,
+          );
+        if (!active) return { status: "pending_deletion" as const };
+        const {
+          rows: [saved],
+        } = await sql<PlayerRow>`
+          UPDATE players SET avatar_key = ${key}
+          WHERE id = ${player.id} AND avatar_key IS NOT DISTINCT FROM ${previous}
+          RETURNING *
+        `.execute(transaction);
+        if (!saved) return { status: "changed" as const };
+        await sql`DELETE FROM avatar_cleanup WHERE object_key = ${key}`.execute(
           transaction,
         );
-      if (!active) throw accountPendingDeletion();
-      await this.storage.put(key, bytes);
-    });
-    return this.updateAvatar(player, key);
-  }
-
-  async removeAvatar(identity: string | undefined) {
-    return this.updateAvatar(await this.players.require(identity), null);
-  }
-
-  private async updateAvatar(
-    player: Awaited<ReturnType<PlayersService["require"]>>,
-    key: string | null,
-  ) {
-    const previous = player.avatar_key ?? null;
-    const saved = await this.dao.swapAvatar(player.id, previous, key);
-    if (!saved) {
-      if (key) await this.discardAvatar(key);
+        return { status: "saved" as const, player: saved };
+      },
+    );
+    if (outcome.status === "pending_deletion") {
+      await this.discardAvatar(key);
+      throw accountPendingDeletion();
+    }
+    if (outcome.status === "changed") {
+      await this.discardAvatar(key);
       throw apiError(
         409,
         "AVATAR_CHANGED",
         "Your photo changed. Refresh and try again.",
       );
     }
-    if (key)
-      await this.dao.removeAvatarFromQueue(key).catch(() => {
-        console.error("Could not clear published photo from cleanup queue");
-      });
-    await this.cleanRetiredAvatars();
+    return { player: privatePlayer(outcome.player) };
+  }
+
+  async removeAvatar(identity: string | PlayerRow | undefined) {
+    const player = await this.players.resolvePlayer(identity);
+    const previous = player.avatar_key ?? null;
+    const saved = await this.dao.swapAvatar(player.id, previous, null);
+    if (!saved) {
+      throw apiError(
+        409,
+        "AVATAR_CHANGED",
+        "Your photo changed. Refresh and try again.",
+      );
+    }
     return { player: privatePlayer(saved) };
+  }
+
+  async cleanRetiredAvatars(now = new Date().toISOString()) {
+    const retired = await this.dao.retiredAvatars(now);
+    let cleaned = 0;
+    for (const { object_key } of retired) {
+      try {
+        await this.storage.delete(object_key);
+        await this.dao.removeAvatarFromQueue(object_key);
+        cleaned++;
+      } catch {
+        console.error("Could not remove retired avatar");
+      }
+    }
+    return cleaned;
   }
 
   private async discardAvatar(key: string) {
@@ -76,19 +110,12 @@ export class AvatarsService {
       });
   }
 
-  private async cleanRetiredAvatars() {
-    try {
-      const queued = await this.dao.retiredAvatars(new Date().toISOString());
-      await Promise.all(
-        queued.map(({ object_key }) => this.discardAvatar(object_key)),
-      );
-    } catch {
-      console.error("Could not reconcile retired photos");
-    }
-  }
-
-  async readAvatar(identity: string | undefined, id: string, version: string) {
-    await this.players.require(identity);
+  async readAvatar(
+    identity: string | PlayerRow | undefined,
+    id: string,
+    version: string,
+  ) {
+    await this.players.resolvePlayer(identity);
     const key = await this.dao.avatarFor(id);
     const missing = () =>
       apiError(404, "AVATAR_NOT_FOUND", "This photo is unavailable.");

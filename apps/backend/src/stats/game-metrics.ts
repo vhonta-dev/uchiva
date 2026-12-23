@@ -55,13 +55,29 @@ export function effectiveRallies(
   });
 }
 
-type Progression = {
+export type Progression = {
   index: number;
   vScore: number;
   oScore: number;
   diff: number;
   at: string;
 };
+
+export function progressionFor(rallies: readonly Rally[]): Progression[] {
+  let vScore = 0;
+  let oScore = 0;
+  return rallies.map((rally, index) => {
+    if (rally.side === "v") vScore++;
+    else oScore++;
+    return {
+      index: index + 1,
+      vScore,
+      oScore,
+      diff: vScore - oScore,
+      at: rally.at,
+    };
+  });
+}
 
 type ScoreSummary = {
   viewerPoints: number;
@@ -247,13 +263,15 @@ export function gameMetricsFor(
   });
 }
 
+export type GameMetrics = ReturnType<typeof gameMetricsFor>[number];
+
 export function gameMetrics(game: FinishedGame, includeProgression = true) {
   const [result] = gameMetricsFor([game], 0, includeProgression ? 1 : 0);
   if (!result) throw new Error("Missing game metrics");
   return result;
 }
 
-export function gamePage(newest: readonly ReturnType<typeof gameMetrics>[]) {
+export function gamePage(newest: readonly GameMetrics[]) {
   const games = newest
     .slice(0, GAME_PAGE_SIZE)
     .map(

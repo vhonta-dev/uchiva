@@ -54,6 +54,21 @@ export type CorrectionCommandRow = {
   ended_at: string | null;
 };
 
+export type CorrectionTargetsRow = {
+  game_id: string;
+  undo_command_id: string | null;
+  undo_kind: "award_point" | "abandon" | null;
+  undo_actor_id: string | null;
+  undo_player_id: string | null;
+  undo_player_name: string | null;
+  redo_command_id: string | null;
+  redo_kind: "award_point" | "abandon" | null;
+  redo_actor_id: string | null;
+  redo_undo_actor_id: string | null;
+  redo_player_id: string | null;
+  redo_player_name: string | null;
+};
+
 export function pointRequest({
   playerId,
   modeVersion,
@@ -151,19 +166,29 @@ export const historyWrites = {
         AND ${operation.playerId} IN (g.first_player_id, g.second_player_id)
         AND EXISTS (SELECT 1 FROM competitions WHERE id = g.competition_id AND ended_at IS NULL)`,
     ),
-  pointAwarded: (operation: PointOperation) =>
-    appendEvent(
-      operation,
-      "point_awarded",
-      sql`json_build_object('playerId', ${operation.playerId}::text)::text`,
-    ),
-  finished: (operation: GameOperation) =>
-    appendEvent(
-      operation,
-      "finished",
-      terminalPayload("won"),
-      sql`g.status = 'finished'`,
-    ),
+  pointAwardedWithRevision: (operation: PointOperation) => sql<{
+    history_version: number;
+    revision: number;
+  }>`
+    WITH inserted AS (
+      INSERT INTO game_events (game_id, sequence, event_id, command_id, occurred_at, kind, payload_json)
+      SELECT g.id, (
+        SELECT coalesce(max(sequence), 0) + 1 FROM game_events WHERE game_id = g.id
+      ), ${randomUUID()}, ${operation.actionId}, ${operation.occurredAt}, 'point_awarded',
+        json_build_object('playerId', ${operation.playerId}::text)::text
+      FROM available_competition_games AS g WHERE g.id = ${operation.gameId}
+      RETURNING sequence
+    )
+    SELECT inserted.sequence AS history_version, c.revision
+    FROM inserted
+    JOIN competitions AS c ON c.id = ${operation.competitionId}`,
+  finished: (operation: GameOperation) => sql<{ sequence: number }>`
+    INSERT INTO game_events (game_id, sequence, event_id, command_id, occurred_at, kind, payload_json)
+    SELECT g.id, (
+      SELECT coalesce(max(sequence), 0) + 1 FROM game_events WHERE game_id = g.id
+    ), ${randomUUID()}, ${operation.actionId}, ${operation.occurredAt}, 'finished', ${terminalPayload("won")}
+    FROM available_competition_games AS g WHERE g.id = ${operation.gameId} AND g.status = 'finished'
+    RETURNING sequence`,
   abandon: (operation: GameOperation) =>
     insertCommand({ ...operation, kind: "abandon" }, sql`'{}'`),
   abandoned: (operation: GameOperation) =>
@@ -244,6 +269,147 @@ export const historyQueries = {
       AND e.kind = 'point_awarded'
     WHERE c.game_id = ${gameId} AND c.kind = 'award_point'
     ORDER BY e.sequence DESC LIMIT 16`,
+  // Compact latest undo/redo pointers per unlocked game for competition detail
+  // without sending or replaying full rally history over the wire.
+  correctionTargets: (
+    competitionId: string,
+    viewerId: string | null,
+  ) => sql<CorrectionTargetsRow>`
+      SELECT
+        g.id AS game_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.command_id
+          ELSE replay.undo_command_id
+        END AS undo_command_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.kind
+          ELSE replay.undo_kind
+        END AS undo_kind,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.actor_id
+          ELSE replay.undo_actor_id
+        END AS undo_actor_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
+          ELSE replay.undo_player_id
+        END AS undo_player_id,
+        undo_player.display_name AS undo_player_name,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_command_id
+        END AS redo_command_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_kind
+        END AS redo_kind,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_actor_id
+        END AS redo_actor_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_undo_actor_id
+        END AS redo_undo_actor_id,
+        CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_player_id
+        END AS redo_player_id,
+        redo_player.display_name AS redo_player_name
+      FROM available_competition_games AS g
+      LEFT JOIN LATERAL (
+        SELECT e.command_id, e.kind
+        FROM game_events AS e
+        WHERE e.game_id = g.id
+          AND e.kind IN ('point_awarded', 'abandoned', 'undone', 'redone')
+        ORDER BY e.sequence DESC
+        LIMIT 1
+      ) AS last_corr ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT c.command_id, c.kind, c.actor_id, c.request_json::jsonb ->> 'playerId' AS player_id
+        FROM game_commands AS c
+        WHERE last_corr.kind IN ('point_awarded', 'abandoned')
+          AND c.game_id = g.id
+          AND c.command_id = last_corr.command_id
+      ) AS last_cmd ON TRUE
+      LEFT JOIN LATERAL (
+        WITH events AS (
+          SELECT
+            e.sequence,
+            e.kind AS event_kind,
+            c.command_id,
+            c.kind AS command_kind,
+            c.actor_id,
+            coalesce(c.target_command_id, c.command_id) AS base_command_id,
+            c.request_json
+          FROM game_events AS e
+          JOIN game_commands AS c ON c.game_id = e.game_id AND c.command_id = e.command_id
+          WHERE last_corr.kind IN ('undone', 'redone')
+            AND e.game_id = g.id
+            AND e.kind IN ('point_awarded', 'abandoned', 'undone', 'redone')
+        ),
+        latest_per_base AS (
+          SELECT DISTINCT ON (base_command_id)
+            base_command_id,
+            sequence AS last_sequence,
+            event_kind AS last_event_kind,
+            actor_id AS last_actor_id
+          FROM events
+          ORDER BY base_command_id, sequence DESC
+        ),
+        base_commands AS (
+          SELECT
+            e.command_id,
+            e.command_kind AS kind,
+            e.actor_id,
+            e.sequence AS first_sequence,
+            e.request_json::jsonb ->> 'playerId' AS player_id
+          FROM events AS e
+          WHERE e.event_kind IN ('point_awarded', 'abandoned')
+        ),
+        last_new AS (
+          SELECT coalesce(max(first_sequence), 0) AS seq FROM base_commands
+        ),
+        top_undo AS (
+          SELECT b.command_id, b.kind, b.actor_id, b.player_id
+          FROM base_commands AS b
+          JOIN latest_per_base AS l ON l.base_command_id = b.command_id
+          WHERE l.last_event_kind <> 'undone'
+          ORDER BY b.first_sequence DESC
+          LIMIT 1
+        ),
+        top_redo AS (
+          SELECT b.command_id, b.kind, b.actor_id, l.last_actor_id AS undo_actor_id, b.player_id
+          FROM base_commands AS b
+          JOIN latest_per_base AS l ON l.base_command_id = b.command_id
+          CROSS JOIN last_new
+          WHERE l.last_event_kind = 'undone' AND l.last_sequence > last_new.seq
+          ORDER BY l.last_sequence DESC
+          LIMIT 1
+        )
+        SELECT
+          (SELECT command_id FROM top_undo) AS undo_command_id,
+          (SELECT kind FROM top_undo) AS undo_kind,
+          (SELECT actor_id FROM top_undo) AS undo_actor_id,
+          (SELECT player_id FROM top_undo) AS undo_player_id,
+          (SELECT command_id FROM top_redo) AS redo_command_id,
+          (SELECT kind FROM top_redo) AS redo_kind,
+          (SELECT actor_id FROM top_redo) AS redo_actor_id,
+          (SELECT undo_actor_id FROM top_redo) AS redo_undo_actor_id,
+          (SELECT player_id FROM top_redo) AS redo_player_id
+        WHERE last_corr.kind IN ('undone', 'redone')
+      ) AS replay ON TRUE
+      LEFT JOIN players AS undo_player ON undo_player.id = CASE
+        WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
+        ELSE replay.undo_player_id
+      END
+      LEFT JOIN players AS redo_player ON redo_player.id = CASE
+        WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+        ELSE replay.redo_player_id
+      END
+      WHERE g.competition_id = ${competitionId}
+        AND (g.creator_id = ${viewerId}
+          OR (g.scoring_mode = 'two-watch' AND ${viewerId} IN (g.first_player_id, g.second_player_id)))
+        AND NOT ${correctionsLocked}`,
   corrections: (
     competitionId: string,
     viewerId: string | null,

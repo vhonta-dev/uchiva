@@ -64,7 +64,7 @@ export class FriendshipsDao {
   }
 
   async send(pair: Pair, callerId: string) {
-    const [, [saved]] = await this.database.writeBatch([
+    const [, [saved]] = await this.database.transactionBatch([
       queries
         .insertInto("player_friendships")
         .values({ ...pair, requester_id: callerId, accepted_at: null })
@@ -78,7 +78,7 @@ export class FriendshipsDao {
   }
 
   async accept(pair: Pair, otherId: string) {
-    const [, [saved]] = await this.database.writeBatch([
+    const [, [saved]] = await this.database.transactionBatch([
       queries
         .updateTable("player_friendships")
         .set({ accepted_at: new Date().toISOString() })

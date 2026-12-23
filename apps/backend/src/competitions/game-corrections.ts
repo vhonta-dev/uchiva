@@ -2,7 +2,10 @@ import type {
   CompetitionGameHistoryRow,
   GameProjection,
 } from "./persistence/competitions.dao.ts";
-import type { CorrectionCommandRow } from "./persistence/game-history.queries.ts";
+import type {
+  CorrectionCommandRow,
+  CorrectionTargetsRow,
+} from "./persistence/game-history.queries.ts";
 
 export function replayCorrections<
   Command extends Pick<
@@ -90,7 +93,12 @@ export function rallyHistory(
 }
 
 function targetView(
-  target: CorrectionCommandRow | undefined,
+  target:
+    | Pick<
+        CorrectionCommandRow,
+        "command_id" | "kind" | "player_id" | "player_name"
+      >
+    | undefined,
   includePlayer: boolean,
 ) {
   if (!target) return null;
@@ -117,6 +125,52 @@ export function correctionView(
     version: game.history_version,
     undo: targetView(targets.undo, includePlayer),
     redo: targetView(targets.redo, includePlayer),
+  };
+}
+
+export function correctionViewFromTargets(
+  game: CompetitionGameHistoryRow,
+  row: CorrectionTargetsRow | undefined,
+  viewerId: string,
+) {
+  if (game.corrections_locked || !row) {
+    return {
+      version: game.history_version,
+      undo: null,
+      redo: null,
+    };
+  }
+  const undoTarget =
+    row.undo_command_id &&
+    row.undo_kind &&
+    (game.creator_id === viewerId ||
+      (row.undo_actor_id === viewerId && row.undo_player_id === viewerId))
+      ? {
+          command_id: row.undo_command_id,
+          kind: row.undo_kind,
+          player_id: row.undo_player_id,
+          player_name: row.undo_player_name,
+        }
+      : undefined;
+  const redoTarget =
+    row.redo_command_id &&
+    row.redo_kind &&
+    (game.creator_id === viewerId ||
+      (row.redo_undo_actor_id === viewerId &&
+        row.redo_actor_id === viewerId &&
+        row.redo_player_id === viewerId))
+      ? {
+          command_id: row.redo_command_id,
+          kind: row.redo_kind,
+          player_id: row.redo_player_id,
+          player_name: row.redo_player_name,
+        }
+      : undefined;
+  const includePlayer = game.scoring_mode === "two-watch";
+  return {
+    version: game.history_version,
+    undo: targetView(undoTarget, includePlayer),
+    redo: targetView(redoTarget, includePlayer),
   };
 }
 

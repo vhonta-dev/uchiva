@@ -71,7 +71,7 @@ export class PushDao {
   }
 
   async recordDelivery(delivered: string[], expired: string[]) {
-    await this.database.writeBatch([
+    await this.database.transactionBatch([
       queries
         .updateTable("push_subscriptions")
         .set({ last_success_at: new Date().toISOString() })

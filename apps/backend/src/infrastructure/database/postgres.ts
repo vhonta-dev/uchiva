@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool, type PoolConfig, types } from "pg";
 
-type DatabaseRole = "runtime" | "migration";
+export type DatabaseRole = "runtime" | "migration" | "housekeeping";
 
 function required(env: NodeJS.ProcessEnv, name: string) {
   const value = env[name];
@@ -16,6 +16,19 @@ function safeInteger(value: string) {
     throw new Error("PostgreSQL integer exceeds the supported range");
   }
   return number;
+}
+
+function poolMax(role: DatabaseRole, env: NodeJS.ProcessEnv) {
+  const raw = env.PGPOOL_MAX;
+  if (raw !== undefined && raw !== "") {
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
+      throw new Error("Invalid PostgreSQL PGPOOL_MAX");
+    }
+    return parsed;
+  }
+  if (role === "housekeeping") return 1;
+  return role === "runtime" ? 4 : 2;
 }
 
 export function postgresConfig(
@@ -42,12 +55,14 @@ export function postgresConfig(
       // Cloud SQL's instance-specific CA is the trust boundary for verify-ca.
       ...(mode === "verify-ca" && { checkServerIdentity: () => undefined }),
     },
-    max: role === "runtime" ? 4 : 2,
+    max: poolMax(role, env),
     application_name: `uchiva-${role}`,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30_000,
-    statement_timeout: role === "runtime" ? 10_000 : 300_000,
-    idle_in_transaction_session_timeout: 30_000,
+    statement_timeout: role === "migration" ? 300_000 : 10_000,
+    idle_in_transaction_session_timeout: 15_000,
     types: {
       getTypeParser(oid, format) {
         return oid === types.builtins.INT8 && format !== "binary"
