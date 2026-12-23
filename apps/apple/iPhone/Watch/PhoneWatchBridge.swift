@@ -15,11 +15,12 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     private let session: SessionStore
     private let client: CompetitionClient
     private let link: WCSession?
-    private var observing: Task<Void, Never>?
-    private var observedGame: GameReference?
-    private var compatibleWatchSeen: Date?
-    private var lastReadinessReport: (account: WatchAccount, ready: Bool, when: Date)?
-    private var reportingReadiness = false
+    @ObservationIgnored private var observing: Task<Void, Never>?
+    @ObservationIgnored private var observedGame: GameReference?
+    @ObservationIgnored private var lastPublishedRevision: [GameReference: Int] = [:]
+    @ObservationIgnored private var compatibleWatchSeen: Date?
+    @ObservationIgnored private var lastReadinessReport: (account: WatchAccount, ready: Bool, when: Date)?
+    @ObservationIgnored private var reportingReadiness = false
     private(set) var handoff: GameInvitation?
 
     init(session: SessionStore, activateConnectivity: Bool = true) {
@@ -47,6 +48,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         observing?.cancel()
         observing = nil
         observedGame = nil
+        lastPublishedRevision.removeAll()
         handoff = nil
         lastReadinessReport = nil
         if let created, created.account != account, session.hasRestored {
@@ -56,6 +58,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     }
 
     func publish(_ game: GameReference?, revision: Int?) {
+        if let game, let revision {
+            lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, revision)
+        }
         guard let link, session.hasRestored || account != nil,
               link.activationState == .activated, link.isPaired, link.isWatchAppInstalled,
               let data = try? JSONEncoder().encode(WatchHint(account: account, game: game, revision: revision))
@@ -72,8 +77,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         let ready = link.isPaired && link.isWatchAppInstalled && (evidence.map {
             (-30.0..<600.0).contains(now.timeIntervalSince($0))
         } ?? false)
+        // Only POST when readiness changes or approaches the 15-minute server TTL (>10m).
         if let last = lastReadinessReport, last.account == account, last.ready == ready,
-           now.timeIntervalSince(last.when) < 60 { return }
+           now.timeIntervalSince(last.when) < 600 { return }
         reportingReadiness = true
         defer { reportingReadiness = false }
         do {
@@ -145,13 +151,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         }
         do {
             if request.operation == .offers {
-                let activeGames: [WatchActiveGame]?
-                do {
-                    activeGames = try await client.activeGames()
-                } catch let error as APIError where error.status == 404 {
-                    activeGames = nil // Older backend without active-game discovery.
-                }
-                let invitations = try await client.invitations()
+                async let activeGamesTask = fetchOptionalActiveGames()
+                async let invitationsTask = client.invitations()
+                let (activeGames, invitations) = try await (activeGamesTask, invitationsTask)
                 let game = activeGames == nil
                     ? (created?.account == account ? created?.game : nil)
                     : activeGames?.first?.game
@@ -175,6 +177,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 if !modeAware, (saved.modeVersion ?? 0) > 0 {
                     return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to score this game.")
                 }
+                lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, saved.revision)
                 if saved.competitionOpen { observe(game, for: account) }
                 var response = WatchReply(status: .ok, account: account)
                 response.snapshot = saved
@@ -207,6 +210,14 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             return WatchReply(status: status, account: account, message: error.message, code: error.code)
         } catch {
             return WatchReply(status: .unavailable, account: self.account, message: "The iPhone could not reach Uchiva.")
+        }
+    }
+
+    private func fetchOptionalActiveGames() async throws -> [WatchActiveGame]? {
+        do {
+            return try await client.activeGames()
+        } catch let error as APIError where error.status == 404 {
+            return nil // Older backend without active-game discovery.
         }
     }
 
@@ -243,20 +254,22 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             action = .rematch
         }
 
-        let saved = try await client.submit(GameCommand(game: game, action: action, body: body))
-        guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
+        let gameCommand = GameCommand(game: game, action: action, body: body)
         var response = WatchReply(status: .saved, account: account)
         response.actionId = command.id
         if action == .rematch {
+            let saved = try await client.submit(gameCommand)
+            guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
             guard saved.rematchOfId == game.gameId, let revision = saved.createdRevision else { throw URLError(.badServerResponse) }
             response.successor = .init(gameId: saved.id, createdRevision: revision)
             rememberCreated(GameReference(competitionId: game.competitionId, gameId: saved.id))
         } else {
-            guard saved.id == game.gameId else { throw URLError(.badServerResponse) }
-            response.snapshot = try? await snapshot(game, for: account)
+            let saved = try await client.submitScoreboard(gameCommand)
+            guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
+            guard saved.matches(game, account: account) else { throw URLError(.badServerResponse) }
+            response.snapshot = saved
+            publish(game, revision: saved.revision)
         }
-        guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
-        publish(game, revision: response.snapshot?.revision)
         return response
     }
 
@@ -272,9 +285,26 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                     self?.observedGame = nil
                 }
             }
-            try? await client.observe(game.competitionId) { [weak self] revision in
-                guard let self, self.account == account, !Task.isCancelled else { return }
-                if let revision { self.publish(game, revision: revision) }
+            try? await client.observe(game.competitionId) { [weak self] event in
+                await MainActor.run {
+                    guard let self, self.account == account, !Task.isCancelled else { return }
+                    switch event {
+                    case .changed(let revision):
+                        if revision > (self.lastPublishedRevision[game] ?? -1) {
+                            self.publish(game, revision: revision)
+                        }
+                    case .ready(let revision):
+                        if let revision {
+                            if revision > (self.lastPublishedRevision[game] ?? -1) {
+                                self.publish(game, revision: revision)
+                            }
+                        } else {
+                            self.publish(game, revision: nil)
+                        }
+                    case .heartbeat:
+                        break
+                    }
+                }
             }
         }
     }

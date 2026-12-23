@@ -51,7 +51,7 @@ final class FirebaseSignIn: NSObject, FirebaseProofProvider, ASAuthorizationCont
                 credential = OAuthProvider.appleCredential(withIDToken: token, rawNonce: nonce, fullName: result.fullName)
             }
             let result = try await auth.signIn(with: credential)
-            return try await result.user.getIDToken(forcingRefresh: true)
+            return try await result.user.getIDToken(forcingRefresh: false)
         } catch let error as NSError where error.domain == kGIDSignInErrorDomain && error.code == -5 {
             return nil
         } catch {

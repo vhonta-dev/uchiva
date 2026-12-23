@@ -5,6 +5,11 @@ import Observation
 @MainActor
 @Observable
 final class CompetitionStore {
+    private struct Watcher {
+        var count: Int
+        let task: Task<Void, Never>
+    }
+
     let client: CompetitionClient
     private let bridge: PhoneWatchBridge
     private(set) var summaries: [Competition]?
@@ -15,7 +20,9 @@ final class CompetitionStore {
     private(set) var problem: String?
     private(set) var invitationProblem: String?
 
-    private var reads: [String: Task<Competition, Error>] = [:]
+    @ObservationIgnored private var reads: [String: Task<Competition, Error>] = [:]
+    @ObservationIgnored private var watchers: [String: Watcher] = [:]
+    @ObservationIgnored private var connectedStreams: Set<String> = []
 
     init(session: SessionStore, bridge: PhoneWatchBridge) {
         client = CompetitionClient(session: session)
@@ -44,26 +51,88 @@ final class CompetitionStore {
         return updated
     }
 
+    /// Ref-counted watcher ownership so navigating from CompetitionDetailView to
+    /// GameScoreboard shares a single SSE stream and fallback poll loop.
     func watch(_ id: String) async {
-        await withTaskGroup(of: Void.self) { tasks in
-            tasks.addTask { @MainActor in
-                while !Task.isCancelled {
-                    await self.refreshForDisplay(id)
-                    guard self.saved[id]?.isOpen != false else { return }
-                    try? await Task.sleep(for: .seconds(5))
+        if var existing = watchers[id] {
+            existing.count += 1
+            watchers[id] = existing
+        } else {
+            let task = Task { [weak self] in
+                await self?.runWatcher(id)
+            }
+            watchers[id] = Watcher(count: 1, task: task)
+        }
+        defer {
+            if var current = watchers[id] {
+                current.count -= 1
+                if current.count <= 0 {
+                    current.task.cancel()
+                    watchers[id] = nil
+                    connectedStreams.remove(id)
+                } else {
+                    watchers[id] = current
                 }
             }
-            tasks.addTask { @MainActor in
+        }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+    }
+
+    private func runWatcher(_ id: String) async {
+        if saved[id] == nil {
+            await refreshForDisplay(id)
+        }
+        guard !Task.isCancelled, saved[id]?.isOpen != false else { return }
+
+        await withTaskGroup(of: Void.self) { tasks in
+            // Fallback 30s polling only runs while SSE is disconnected.
+            tasks.addTask { @MainActor [weak self] in
                 while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    guard let self, !Task.isCancelled else { return }
                     guard self.saved[id]?.isOpen != false else { return }
+                    if !self.connectedStreams.contains(id) {
+                        await self.refreshForDisplay(id)
+                    }
+                }
+            }
+
+            // Primary SSE stream with capped exponential backoff (1s -> 2s -> 4s -> 8s -> 16s -> 30s).
+            tasks.addTask { @MainActor [weak self] in
+                var backoffSeconds = 1
+                while !Task.isCancelled {
+                    guard let self, self.saved[id]?.isOpen != false else { return }
                     do {
-                        try await self.client.observe(id) { revision in
-                            await self.refreshForDisplay(id, atLeast: revision)
+                        try await self.client.observe(id) { [weak self] event in
+                            await MainActor.run {
+                                guard let self else { return }
+                                switch event {
+                                case .ready(let revision):
+                                    self.connectedStreams.insert(id)
+                                    if let revision, let current = self.saved[id]?.revision, revision <= current {
+                                        return
+                                    }
+                                    Task { await self.refreshForDisplay(id, atLeast: revision) }
+                                case .heartbeat:
+                                    self.connectedStreams.insert(id)
+                                case .changed(let revision):
+                                    if let current = self.saved[id]?.revision, revision <= current {
+                                        return
+                                    }
+                                    Task { await self.refreshForDisplay(id, atLeast: revision) }
+                                }
+                            }
                         }
                     } catch { }
-                    try? await Task.sleep(for: .seconds(3))
+                    if self.connectedStreams.remove(id) != nil { backoffSeconds = 1 }
+                    guard !Task.isCancelled, self.saved[id]?.isOpen != false else { return }
+                    try? await Task.sleep(for: .seconds(backoffSeconds))
+                    backoffSeconds = min(backoffSeconds * 2, 30)
                 }
             }
+
             await tasks.waitForAll()
         }
     }
@@ -92,8 +161,15 @@ final class CompetitionStore {
         await perform {
             let game = try await client.start(competitionId, first: first, second: second, target: target, scoringMode: scoringMode)
             let reference = GameReference(competitionId: competitionId, gameId: game.id)
+            if let current = saved[competitionId], game.competitionRevision != nil {
+                let initialHistory = game.historyVersion.map {
+                    CompetitionGame.History(version: $0, undo: nil, redo: nil)
+                }
+                saved[competitionId] = current.applying(game, fallbackHistory: initialHistory)
+            } else {
+                await refreshForDisplay(competitionId)
+            }
             bridge.rememberCreated(reference)
-            await refreshForDisplay(competitionId)
             return reference
         }
     }
@@ -121,8 +197,39 @@ final class CompetitionStore {
             if command.action == .rematch, committed.rematchOfId == command.game.gameId {
                 bridge.rememberCreated(GameReference(competitionId: command.game.competitionId, gameId: committed.id))
             }
-            bridge.publish(command.game, revision: nil)
-            await refreshForDisplay(command.game.competitionId)
+
+            let competitionId = command.game.competitionId
+            var needsRefresh = committed.competitionRevision == nil
+            if let current = saved[competitionId] {
+                let synthesizedHistory: CompetitionGame.History?
+                if command.action == .points,
+                   committed.history == nil,
+                   let version = committed.historyVersion,
+                   let actionId = command.body.actionId,
+                   let playerId = command.body.playerId {
+                    synthesizedHistory = CompetitionGame.History(
+                        version: version,
+                        undo: .init(targetId: actionId, label: "Point for \(current.playerName(playerId))"),
+                        redo: nil
+                    )
+                } else {
+                    synthesizedHistory = nil
+                }
+                saved[competitionId] = current.applying(committed, fallbackHistory: synthesizedHistory)
+                switch command.action {
+                case .points, .undo, .redo, .dismiss:
+                    break
+                case .abandon, .scorer, .scoringMode, .rematch:
+                    needsRefresh = true
+                }
+            } else {
+                needsRefresh = true
+            }
+
+            bridge.publish(command.game, revision: committed.competitionRevision)
+            if needsRefresh {
+                await refreshForDisplay(competitionId)
+            }
             return committed
         }
     }

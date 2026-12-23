@@ -61,6 +61,17 @@ struct CompetitionClient {
         }
     }
 
+    func submitScoreboard(_ command: GameCommand) async throws -> WatchSnapshot {
+        try await session.authorized {
+            try await session.api.post(
+                command.game.path + "/" + command.action.rawValue,
+                body: command.body,
+                token: $0,
+                query: [URLQueryItem(name: "view", value: "scoreboard")]
+            )
+        }
+    }
+
     func end(_ competitionId: String) async throws -> Competition {
         try await session.authorized {
             try await session.api.post("/api/competitions/\(competitionId)/end", body: [String: String](), token: $0)
@@ -89,9 +100,9 @@ struct CompetitionClient {
         }
     }
 
-    func observe(_ id: String, onHint: @escaping (Int?) async -> Void) async throws {
+    func observe(_ id: String, onEvent: @escaping @Sendable (CompetitionEvent) async -> Void) async throws {
         try await session.authorized { token in
-            try await session.api.events("/api/competitions/\(id)/events", token: token, onHint: onHint)
+            try await session.api.events("/api/competitions/\(id)/events", token: token, onEvent: onEvent)
         }
     }
 }

@@ -29,21 +29,33 @@ final class MemoryCredentials: CredentialStore {
 final class Exercise: @unchecked Sendable {
     struct Step {
         let path: String
+        let query: String?
         let token: String
         let reply: String?
+
+        init(path: String, query: String? = nil, token: String, reply: String?) {
+            self.path = path
+            self.query = query
+            self.token = token
+            self.reply = reply
+        }
     }
 
     static let active = NSLock()
     static var current: Exercise?
     private let lock = NSLock()
+    private let ordered: Bool
     private var steps: [Step]
     private var bodies: [Data] = []
 
-    init(_ steps: [Step]) { self.steps = steps }
+    init(_ steps: [Step], ordered: Bool = true) {
+        self.steps = steps
+        self.ordered = ordered
+    }
 
     @MainActor
-    static func run(_ steps: [Step], during: () async -> Void) async -> [Data]? {
-        let exercise = Exercise(steps)
+    static func run(_ steps: [Step], ordered: Bool = true, during: () async -> Void) async -> [Data]? {
+        let exercise = Exercise(steps, ordered: ordered)
         active.withLock { current = exercise }
         defer { active.withLock { current = nil } }
         await during()
@@ -52,11 +64,19 @@ final class Exercise: @unchecked Sendable {
 
     func next(_ request: URLRequest) -> Step? {
         lock.withLock {
-            guard let step = steps.first,
-                  request.url?.path == step.path,
-                  request.value(forHTTPHeaderField: "Authorization") == "Bearer \(step.token)"
-            else { return nil }
-            steps.removeFirst()
+            let matches: (Step) -> Bool = { step in
+                request.url?.path == step.path
+                    && (step.query == nil || request.url?.query == step.query)
+                    && request.value(forHTTPHeaderField: "Authorization") == "Bearer \(step.token)"
+            }
+            let step: Step
+            if ordered {
+                guard let first = steps.first, matches(first) else { return nil }
+                step = steps.removeFirst()
+            } else {
+                guard let index = steps.firstIndex(where: matches) else { return nil }
+                step = steps.remove(at: index)
+            }
             if let body = request.httpBody {
                 bodies.append(body)
             } else if let stream = request.httpBodyStream {

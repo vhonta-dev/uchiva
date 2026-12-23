@@ -6,6 +6,7 @@ import WatchConnectivity
 final class WatchLink: NSObject, WCSessionDelegate {
     enum LinkError: Error { case incompatible }
 
+    private static let sendTimeoutSeconds: TimeInterval = 8
     private let session = WCSession.default
     var onHint: ((WatchHint) -> Void)?
     var onReachability: (() -> Void)?
@@ -27,12 +28,24 @@ final class WatchLink: NSObject, WCSessionDelegate {
     func request(_ request: WatchRequest) async throws -> WatchReply {
         guard ready else { throw URLError(.notConnectedToInternet) }
         let payload = try JSONEncoder().encode(request)
-        let data = try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Data, Error>) in
-            session.sendMessageData(payload) { reply.resume(returning: $0) } errorHandler: { reply.resume(throwing: $0) }
-        }
+        let data = try await sendWithTimeout(payload, seconds: Self.sendTimeoutSeconds)
         let response = try JSONDecoder().decode(WatchReply.self, from: data)
         guard response.version == WatchRequest.currentVersion else { throw LinkError.incompatible }
         return response
+    }
+
+    private func sendWithTimeout(_ payload: Data, seconds: TimeInterval) async throws -> Data {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+            let gate = OnceReply(continuation)
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds) {
+                gate.resume(throwing: URLError(.timedOut))
+            }
+            session.sendMessageData(payload) { data in
+                gate.resume(returning: data)
+            } errorHandler: { error in
+                gate.resume(throwing: error)
+            }
+        }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
@@ -58,5 +71,30 @@ final class WatchLink: NSObject, WCSessionDelegate {
         guard let data, let hint = try? JSONDecoder().decode(WatchHint.self, from: data),
               hint.version == WatchRequest.currentVersion else { return }
         onHint?(hint)
+    }
+}
+
+private final class OnceReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Data, Error>?
+
+    init(_ continuation: CheckedContinuation<Data, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning data: Data) {
+        let target: CheckedContinuation<Data, Error>? = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        target?.resume(returning: data)
+    }
+
+    func resume(throwing error: Error) {
+        let target: CheckedContinuation<Data, Error>? = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        target?.resume(throwing: error)
     }
 }

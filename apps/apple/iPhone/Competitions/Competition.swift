@@ -33,6 +33,32 @@ struct Competition: Decodable, Identifiable {
     func playerName(_ id: String) -> String {
         roster.first(where: { $0.id == id })?.displayName ?? "Player"
     }
+
+    func applying(_ committed: CompetitionGame, fallbackHistory: CompetitionGame.History? = nil) -> Competition {
+        let nextRevision = committed.competitionRevision.map { max(revision ?? 0, $0) } ?? revision
+        var updatedGames = games ?? []
+        if let index = updatedGames.firstIndex(where: { $0.id == committed.id }) {
+            let existing = updatedGames[index]
+            let resolvedHistory = committed.history
+                ?? fallbackHistory
+                ?? ((committed.historyVersion == existing.history?.version
+                    && committed.modeVersion == existing.modeVersion
+                    && committed.creatorId == existing.creatorId) ? existing.history : nil)
+            updatedGames[index] = committed.with(history: resolvedHistory)
+        } else {
+            updatedGames.insert(committed.with(history: committed.history ?? fallbackHistory), at: 0)
+        }
+        return Competition(
+            id: id,
+            name: name,
+            organizer: organizer,
+            roster: roster,
+            status: status,
+            firstServeStrategy: firstServeStrategy,
+            games: updatedGames,
+            revision: nextRevision
+        )
+    }
 }
 
 struct CompetitionGame: Decodable, Identifiable {
@@ -64,6 +90,7 @@ struct CompetitionGame: Decodable, Identifiable {
     let endedAt: String?
     let rematchOfId: String?
     let createdRevision: Int?
+    let competitionRevision: Int?
     let historyVersion: Int?
     let history: History?
     let dismissalRevision: Int?
@@ -74,6 +101,30 @@ struct CompetitionGame: Decodable, Identifiable {
 
     var twoWatch: Bool { scoringMode == .twoWatch }
     let players: [Score]
+
+    func with(history: History?) -> CompetitionGame {
+        CompetitionGame(
+            id: id,
+            creatorId: creatorId,
+            target: target,
+            status: status,
+            tied: tied,
+            winnerId: winnerId,
+            createdAt: createdAt,
+            endedAt: endedAt,
+            rematchOfId: rematchOfId,
+            createdRevision: createdRevision,
+            competitionRevision: competitionRevision,
+            historyVersion: historyVersion,
+            history: history,
+            dismissalRevision: dismissalRevision,
+            firstServerId: firstServerId,
+            switchHands: switchHands,
+            scoringMode: scoringMode,
+            modeVersion: modeVersion,
+            players: players
+        )
+    }
 
     var nextServer: String? {
         guard status == .live else { return nil }

@@ -11,15 +11,27 @@ struct APIError: LocalizedError {
     }
 }
 
-final class APIClient {
+enum CompetitionEvent: Sendable, Equatable {
+    case ready(Int?)
+    case heartbeat
+    case changed(Int)
+}
+
+final class APIClient: Sendable {
     let origin: URL
     private let session: URLSession
 
     init(origin: URL, transport: URLSession? = nil) {
         self.origin = origin
-        let config = URLSessionConfiguration.ephemeral
+        let config = URLSessionConfiguration.default
         config.httpShouldSetCookies = false
-        config.urlCache = nil
+        config.httpCookieAcceptPolicy = .never
+        config.httpCookieStorage = nil
+        config.urlCache = URLCache(
+            memoryCapacity: 16 * 1024 * 1024,
+            diskCapacity: 64 * 1024 * 1024,
+            directory: URL.cachesDirectory.appendingPathComponent("uchiva-http-cache", isDirectory: true)
+        )
         config.timeoutIntervalForRequest = 15
         session = transport ?? URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
@@ -45,9 +57,9 @@ final class APIClient {
     }
 
     func post<Value: Decodable>(
-        _ path: String, body: some Encodable, token: String? = nil
+        _ path: String, body: some Encodable, token: String? = nil, query: [URLQueryItem] = []
     ) async throws -> Value {
-        try await decode(url(path), token: token, body: JSONEncoder().encode(body))
+        try await decode(url(path, query: query), token: token, body: JSONEncoder().encode(body))
     }
 
     func decode<Value: Decodable>(
@@ -86,8 +98,9 @@ final class APIClient {
         return data
     }
 
-    @MainActor
-    func events(_ path: String, token: String, onHint: (Int?) async -> Void) async throws {
+    func events(
+        _ path: String, token: String, onEvent: @escaping @Sendable (CompetitionEvent) async -> Void
+    ) async throws {
         var request = URLRequest(url: try url(path), timeoutInterval: 45)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -97,19 +110,25 @@ final class APIClient {
             throw APIError(status: http.statusCode, code: nil, message: "Live updates are unavailable.")
         }
         var event = ""
-        struct Revision: Decodable { let revision: Int }
+        struct RevisionPayload: Decodable { let revision: Int? }
+        let decoder = JSONDecoder()
         for try await line in bytes.lines {
             try Task.checkCancellation()
             if line.hasPrefix("event:") {
                 event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("data:") {
+                let payload = Data(line.dropFirst(5).utf8)
                 switch event {
                 case "ready":
-                    await onHint(nil)
+                    let parsed = try? decoder.decode(RevisionPayload.self, from: payload)
+                    let revision = parsed?.revision.flatMap { $0 >= 0 ? $0 : nil }
+                    await onEvent(.ready(revision))
+                case "heartbeat":
+                    await onEvent(.heartbeat)
                 case "competition-changed":
-                    if let hint = try? JSONDecoder().decode(Revision.self, from: Data(line.dropFirst(5).utf8)),
-                       hint.revision >= 0 {
-                        await onHint(hint.revision)
+                    if let parsed = try? decoder.decode(RevisionPayload.self, from: payload),
+                       let revision = parsed.revision, revision >= 0 {
+                        await onEvent(.changed(revision))
                     }
                 default: break
                 }
