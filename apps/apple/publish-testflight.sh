@@ -113,7 +113,7 @@ if (phone_info["CFBundleIdentifier"] != iphone_id
 PY
 codesign --verify --deep --strict "$iphone_app"
 
-# Export directly to TestFlight as an internal-only build. Preserve the CI build number.
+# Export directly to App Store Connect so the build is eligible for both TestFlight and App Store submission. Preserve the CI build number.
 python3 - "$release_dir/ExportOptions.plist" "$APPLE_TEAM_ID" \
   "$iphone_bundle_id" "$iphone_profile" "$watch_bundle_id" "$watch_profile" <<'PY'
 import plistlib, sys
@@ -126,7 +126,6 @@ with open(path, "wb") as file:
         "signingStyle": "manual",
         "signingCertificate": "Apple Distribution",
         "provisioningProfiles": {iphone_id: iphone_profile, watch_id: watch_profile},
-        "testFlightInternalTestingOnly": True,
         "manageAppVersionAndBuildNumber": False,
     }, file)
 PY

@@ -47,7 +47,7 @@ Repeat with the iPhone locked and the debugger detached. Tap for the wearer, swi
 
 ## Automatic internal TestFlight releases
 
-The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the same `v*` tags as Android and verifies that the tagged commit is on `main`. Run `make release-tag` from the repository root to release both platforms. On a GitHub-hosted macOS runner the workflow runs the Swift tests, iPhone XCTest suite, and watch simulator build, then signs one iPhone archive containing both apps and uploads it to TestFlight Internal Only. The regular CI workflow also runs `bash apps/apple/check.sh` without signing credentials.
+The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the same `v*` tags as Android and verifies that the tagged commit is on `main`. Run `make release-tag` from the repository root to release both platforms. On a GitHub-hosted macOS runner the workflow runs the Swift tests, iPhone XCTest suite, and watch simulator build, then signs one iPhone archive containing both apps and uploads it to App Store Connect (available for TestFlight and manual App Store submission). The regular CI workflow also runs `bash apps/apple/check.sh` without signing credentials.
 
 ### One-time App Store Connect and signing setup
 
@@ -83,4 +83,4 @@ The displayed version comes from the release tag date, such as `2026.12.8` for `
 
 The iPhone plist declares no non-exempt encryption. Uchiva uses Apple operating-system APIs for HTTPS, Keychain and OAuth cryptography. Reassess this declaration if the app incorporates other encryption. [Apple export compliance documentation](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
 
-After the first successful upload, check the TestFlight build's **Internal** label, wait for Apple processing, and confirm the build reaches the group automatically. Install it through TestFlight on a paired iPhone and watch and perform the staging and paired match checks above. The release step cleans up its temporary signing material and uploads directly to App Store Connect.
+After the first successful upload, wait for Apple processing and confirm the build reaches the internal TestFlight group automatically and appears selectable in App Store Connect. Install it through TestFlight on a paired iPhone and watch and perform the staging and paired match checks above. The release step cleans up its temporary signing material and uploads directly to App Store Connect.
