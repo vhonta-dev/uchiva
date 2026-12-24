@@ -1,6 +1,6 @@
 # Uchiva
 
-> Open-source table tennis scoring, match tracking, and competition management across Apple Watch, Wear OS, iPhone, Android, and web. Built at [vhonta.dev](https://vhonta.dev).
+> Open-source table tennis scoring, match tracking, and competition management across Apple Watch, Wear OS, iPhone, Android, and web. Built at [vhonta.dev](https://vhonta.dev/).
 
 ## Status & Access
 
@@ -24,6 +24,13 @@ How to request a seat:
 - Web app (sign-in): https://uchiva.vhonta.dev/
 - Source code (web, backend, Android, Wear OS, iOS, watchOS): https://github.com/vhonta-dev/uchiva
 - Apple app build instructions: https://github.com/vhonta-dev/uchiva/tree/main/apps/apple
-- Parent lab: https://vhonta.dev/
 - Privacy policy: https://uchiva.vhonta.dev/privacy
 - Account deletion: https://uchiva.vhonta.dev/delete-account
+
+## vhonta.dev Ecosystem
+
+- Parent lab: https://vhonta.dev/
+- Ecosystem overview (`llms.txt`): https://vhonta.dev/llms.txt
+- Founder (Vitalii Honta): https://vhonta.dev/vitalii/
+- GitHub organization: https://github.com/vhonta-dev
+- Shared Google Cloud infrastructure (K3s, Argo CD, Cloud SQL): https://github.com/vhonta-dev/infra

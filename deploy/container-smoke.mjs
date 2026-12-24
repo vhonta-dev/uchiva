@@ -88,6 +88,11 @@ test("reviewed production image starts with its restricted runtime and serves he
       const response = await fetch(`${origin}${path}`);
       assert.equal(response.status, 200);
       assert.match(response.headers.get("content-type"), /text\/html/);
+      const legacy = await fetch(`${origin}${path}.html`, {
+        redirect: "manual",
+      });
+      assert.equal(legacy.status, 301);
+      assert.equal(legacy.headers.get("location"), path);
     }
     const verification = await fetch(`${origin}/google4308d662cdd6c231.html`);
     assert.equal(verification.status, 200);
