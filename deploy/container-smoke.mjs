@@ -89,6 +89,13 @@ test("reviewed production image starts with its restricted runtime and serves he
       assert.equal(response.status, 200);
       assert.match(response.headers.get("content-type"), /text\/html/);
     }
+    const verification = await fetch(`${origin}/google4308d662cdd6c231.html`);
+    assert.equal(verification.status, 200);
+    assert.match(verification.headers.get("content-type"), /text\/html/);
+    assert.equal(
+      await verification.text(),
+      "google-site-verification: google4308d662cdd6c231.html",
+    );
     assert.equal((await fetch(`${origin}/api/me`)).status, 401);
   } finally {
     if (container) docker(["stop", "-t", "5", container]);
