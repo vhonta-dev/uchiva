@@ -32,9 +32,21 @@ app.useStaticAssets(fileURLToPath(new URL("assets/", webRoot)), {
   immutable: true,
 });
 app.useStaticAssets(fileURLToPath(webRoot));
+const publicPages = ["about", "privacy", "delete-account"] as const;
+for (const page of publicPages) {
+  app
+    .getHttpAdapter()
+    .get(
+      `/${page}.html`,
+      (
+        _request: unknown,
+        response: { redirect(status: number, path: string): void },
+      ) => response.redirect(301, `/${page}`),
+    );
+}
 const publicRoot = new URL("../../web/dist-about/", import.meta.url);
 app.useStaticAssets(fileURLToPath(publicRoot));
-for (const page of ["about", "privacy", "delete-account"]) {
+for (const page of publicPages) {
   const file = fileURLToPath(new URL(`${page}.html`, publicRoot));
   app
     .getHttpAdapter()
