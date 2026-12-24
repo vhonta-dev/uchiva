@@ -29,20 +29,50 @@ First Uchiva test release for Android and Wear OS. Keep table tennis scores, man
 
 ## Assets
 
-- [Uchiva icon](../../apps/web/public/icons/icon-512.png), 512 × 512
-- [Feature graphic](../../apps/web/src/pages/about/public/google-play/feature-graphic.png), 1024 × 500
-- Phone screenshots in upload order
-  1. [Live scoreboard](../../apps/web/src/pages/about/public/google-play/phone-scoreboard.png)
-  2. [Competition](../../apps/web/src/pages/about/public/google-play/phone-competition.png)
-  3. [Head-to-head stats](../../apps/web/src/pages/about/public/google-play/phone-stats.png)
-  4. [Game progression](../../apps/web/src/pages/about/public/google-play/phone-game-progression.png)
-- Wear OS screenshots
-  1. [Live scoreboard](../../apps/web/src/pages/about/public/google-play/wear-scoreboard.png)
-  2. [Rematch](../../apps/web/src/pages/about/public/google-play/wear-rematch.png)
+Ready-to-upload Play Console graphics live under `docs/release/assets/google-play/`. All screenshots are built from real Android phone and Wear OS emulator captures with fictional players (`Maya`, `Alex`).
 
-The feature graphic and screenshots are ready to upload as 24-bit RGB PNGs without transparency. The four phone screenshots are 1080 × 1920, and the Wear OS screenshots are 384 × 384. All screenshots show the app with fictional players. After the public site is deployed, the files are available under `/google-play/`. [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
+### App icon & feature graphic
 
-To reproduce screenshots, pair a Google Play-enabled phone AVD set to 1080 × 1920 with a round Wear AVD using Android Studio’s Wear OS pairing assistant. Install matching app builds, sign in through an invited staging account and seed a competition with fictional players. Capture the four phone screens, then capture the watch live scoreboard and final rematch screen. Use Android Studio’s **Play Store Compatible** screenshot mode on Wear, or capture raw emulator output and convert it to an opaque JPEG. Verify the images at full size and inspect for private emails or test infrastructure names before upload. For production-config bundles, use the test track and purpose-built fictional accounts and competition.
+- [App icon](assets/google-play/app-icon-512.png) — `512 × 512`, 32-bit RGBA PNG (`< 1 MB`)
+- [Feature graphic (PNG)](assets/google-play/feature-graphic.png) / [Feature graphic (JPEG)](assets/google-play/feature-graphic.jpg) — `1024 × 500`, 24-bit RGB without alpha (`< 15 MB`)
+
+### Phone screenshots (upload order)
+
+Dimensions: **`1080 × 1920` px** (9:16 portrait, 24-bit RGB PNG without alpha, 5 slides — satisfies Play Console's 4+ slide promotional threshold).
+
+1. [Live scoreboard](assets/google-play/phone/01-live-scoreboard.png)
+   - Alt text: `Live table tennis scoreboard showing Maya leading Alex 8 to 6 with next-server indicator and undo controls.`
+2. [Wear OS companion](assets/google-play/phone/02-wear-os-companion.png)
+   - Alt text: `Android phone scoreboard paired with a round Wear OS watch displaying the same live 8 to 6 score.`
+3. [Competitions](assets/google-play/phone/03-competitions.png)
+   - Alt text: `Friday Table Tennis competition screen showing a live match and game setup for 11 or 21 points.`
+4. [Head-to-head trends](assets/google-play/phone/04-head-to-head-stats.png)
+   - Alt text: `Head-to-head stats screen comparing weekly wins between Maya and Alex with finished match results.`
+5. [Rally progression](assets/google-play/phone/05-rally-progression.png)
+   - Alt text: `Game progression chart scrubbing rally 17 of 19 with lead margins and key turning points.`
+
+### Wear OS screenshots (upload order)
+
+Dimensions: **`384 × 384` px** (1:1 square, 24-bit RGB PNG without alpha — strictly UI-only with no device frames, circular masking, or promotional text).
+
+1. [Live scoreboard](assets/google-play/wear/01-live-scoreboard.png)
+   - Alt text: `Wear OS live scoreboard showing Maya serving at 8 to 6 with touch scoring prompt.`
+2. [Rematch](assets/google-play/wear/02-rematch.png)
+   - Alt text: `Wear OS finished match screen showing Maya wins 11 to 6 and a Rematch button.`
+
+Raw unframed emulator captures remain in `apps/web/src/pages/about/public/google-play/` (also published under `/google-play/` with the public site). [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
+
+> **Note on tablet screenshots:** Play Console does not require 7-inch or 10-inch tablet screenshots to publish a phone + Wear OS app. If you opt into large-screen promotion later, capture unframed native tablet screenshots (`≥ 1080 px` per side, 16:9 or 9:16) rather than stretching phone captures.
+
+## Regenerating assets
+
+To rebuild all Google Play and Apple App Store visuals from the checked-in captures and `design/uchiva/tokens.json`:
+
+```sh
+node design/uchiva/store-visuals.mjs
+```
+
+To recapture the raw emulator screenshots first, pair a Google Play-enabled phone AVD set to `1080 × 1920` with a round Wear AVD using Android Studio’s Wear OS pairing assistant. Install matching app builds, sign in through an invited staging account and seed a competition with fictional players. Capture the four phone screens, then capture the watch live scoreboard and final rematch screen. Use Android Studio’s **Play Store Compatible** screenshot mode on Wear, or capture raw emulator output and convert it to an opaque 24-bit PNG/JPEG. Verify the images at full size and inspect for private emails or test infrastructure names before upload.
 
 ```sh
 adb -s PHONE_SERIAL exec-out screencap -p > phone-scoreboard.png
