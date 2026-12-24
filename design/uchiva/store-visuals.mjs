@@ -422,7 +422,16 @@ async function launchCdpRenderer() {
         // ignore
       }
       child.kill("SIGKILL");
-      rmSync(profileDir, { recursive: true, force: true });
+      try {
+        rmSync(profileDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 100,
+        });
+      } catch {
+        // ignore Chrome teardown race
+      }
     },
   };
 }
@@ -2141,7 +2150,7 @@ async function main() {
       ),
     });
 
-    // 4. Apple App Store iPhone Showcase Slides (6.3" 1206x2622 & 6.9" 1320x2868)
+    // 4. Apple App Store iPhone Showcase Slides (6.3" 1206x2622, 6.5" 1284x2778 & 6.9" 1320x2868)
     const iosSlides = [
       {
         name: "01-live-scoreboard.png",
@@ -2184,6 +2193,7 @@ async function main() {
 
     for (const [slot, width, height] of [
       ["iphone-6.3", 1206, 2622],
+      ["iphone-6.5", 1284, 2778],
       ["iphone-6.9", 1320, 2868],
     ]) {
       for (const slide of iosSlides) {
