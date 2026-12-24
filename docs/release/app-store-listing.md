@@ -22,6 +22,16 @@ Dimensions: **`1206 × 2622` px** (portrait, 24-bit RGB PNG, no alpha).
 4. [Head-to-head stats](assets/app-store/iphone-6.3/04-head-to-head-stats.png) — Opponent comparison, point share, recent form, and weekly win trends
 5. [Rally progression](assets/app-store/iphone-6.3/05-rally-progression.png) — Signed lead-margin chart, rally scrubber, and key turning points
 
+### iPhone — Face ID large (6.5", default fallback large slot)
+
+Dimensions: **`1284 × 2778` px** (portrait, 24-bit RGB PNG, no alpha).
+
+1. [Live scoreboard](assets/app-store/iphone-6.5/01-live-scoreboard.png)
+2. [Apple Watch companion](assets/app-store/iphone-6.5/02-apple-watch-companion.png)
+3. [Competitions](assets/app-store/iphone-6.5/03-competitions.png)
+4. [Head-to-head stats](assets/app-store/iphone-6.5/04-head-to-head-stats.png)
+5. [Rally progression](assets/app-store/iphone-6.5/05-rally-progression.png)
+
 ### iPhone — Dynamic Island large (6.9", optional / alternate large slot)
 
 Dimensions: **`1320 × 2868` px** (portrait, 24-bit RGB PNG, no alpha).
