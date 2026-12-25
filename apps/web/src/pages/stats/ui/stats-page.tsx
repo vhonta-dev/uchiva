@@ -44,7 +44,7 @@ function RecordPanel({
             </h3>
             <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
               <strong
-                className={`text-4xl leading-none sm:text-5xl ${side === "v" ? "text-[var(--uchiva-chart-first)]" : "text-[var(--uchiva-chart-second)]"}`}
+                className={`uchiva-score-num text-5xl leading-none sm:text-6xl ${side === "v" ? "text-[var(--uchiva-chart-first)]" : "text-[var(--uchiva-chart-second)]"}`}
               >
                 {record.wins[side]}
               </strong>
