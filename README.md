@@ -161,16 +161,22 @@ The protected-main `Publish Uchiva image` workflow in
 [`.github/workflows/publish-image.yml`](.github/workflows/publish-image.yml) uses the
 `uchiva-publish` GitHub environment and the enrolled repository-specific Artifact
 Registry identity. The environment configures `GCP_PROJECT_ID`,
-`GCP_WORKLOAD_IDENTITY_PROVIDER`, and `GCP_SERVICE_ACCOUNT` from the shared
-platform output and restricts deployment to `main`.
+`GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, and optionally
+`INFRA_PR_TOKEN` (a fine-grained token scoped solely to `vhonta-dev/infra` with
+`Contents: Read and write` and `Pull requests: Read and write`) and restricts
+deployment to `main`.
 
-Dispatch the workflow from `main`. It runs `npm run check`, builds the production
-container image (`Dockerfile`, including the web dashboard and public pages),
-exercises startup and `/api/health` / `/api/db/health` against an isolated
-PostgreSQL database via [`deploy/container-smoke.mjs`](deploy/container-smoke.mjs),
-and publishes the resulting immutable digest. Platform deployment and database
-migration jobs are managed through the shared `vhonta-dev/infra` and GitOps
-repositories.
+The workflow runs automatically on `push` to `main` whenever web, backend, or
+container files change, and can also be dispatched manually from `main`. It runs
+`npm run check`, builds the production container image (`Dockerfile`, including
+the web dashboard and public pages), exercises startup and `/api/health` /
+`/api/db/health` against an isolated PostgreSQL database via
+[`deploy/container-smoke.mjs`](deploy/container-smoke.mjs), publishes the
+resulting immutable digest, and (when `INFRA_PR_TOKEN` is set) opens or updates
+the rolling image-bump PR in `vhonta-dev/infra` via
+[`deploy/open-infra-pr.sh`](deploy/open-infra-pr.sh). Platform deployment and
+database migration jobs are managed through the shared `vhonta-dev/infra` and
+GitOps repositories.
 
 ## Android and Galaxy Watch
 

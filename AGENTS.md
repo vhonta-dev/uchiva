@@ -59,4 +59,4 @@ npm run build -w @uchiva/backend
 npm run migrate -w @uchiva/backend
 ```
 
-Publish immutable release images from `main` using the `Publish Uchiva image` GitHub Actions workflow (`.github/workflows/publish-image.yml`). Keep secrets, service account credentials, and tester identities out of the repository.
+Immutable release images are published automatically from `main` by the `Publish Uchiva image` GitHub Actions workflow (`.github/workflows/publish-image.yml`) whenever web, backend, or container files change (and can also be dispatched manually), which then opens or updates the pinned-digest PR in `vhonta-dev/infra` when `INFRA_PR_TOKEN` is configured. Keep secrets, service account credentials, and tester identities out of the repository.
