@@ -88,9 +88,10 @@ for pair in pairs.values():
 
 def rank_pair(item):
     (p_rt, p_name, _), (w_rt, w_name, _) = item
-    p_score = 3 if "16 Pro" in p_name or "17 Pro" in p_name else (2 if "Pro" in p_name else 1)
+    is_fold = "Fold" in p_name
+    p_score = 0 if is_fold else (4 if ("16 Pro" in p_name or "17 Pro" in p_name) and "Max" not in p_name else (3 if "Pro" in p_name and "Max" not in p_name else (2 if "Pro" in p_name else 1)))
     w_score = 3 if "46mm" in w_name else (2 if "45mm" in w_name or "44mm" in w_name else 1)
-    return (p_rt, w_rt, p_score, w_score)
+    return (0 if is_fold else 1, p_score, w_score, p_rt, w_rt)
 
 if paired:
     paired.sort(key=rank_pair, reverse=True)
@@ -445,11 +446,19 @@ xcrun simctl boot "$WATCH_ID" 2>/dev/null || true
 xcrun simctl bootstatus "$IPHONE_ID" -b
 xcrun simctl bootstatus "$WATCH_ID" -b
 
+capture_sim() {
+  local udid="$1" out="$2"
+  if ! xcrun simctl io "$udid" screenshot "$out" 2>/dev/null; then
+    xcrun simctl io "$udid" screenshot --display=internal "$out" 2>/dev/null ||
+      xcrun simctl io "$udid" screenshot --display=1 "$out"
+  fi
+}
+
 # Capture iPhone (Light Mode, clean 14:00 status bar)
 echo "==> Capturing iPhone screenshot..."
 xcrun simctl ui "$IPHONE_ID" appearance light || true
 xcrun simctl status_bar "$IPHONE_ID" override \
-  --time "14:00" \
+  --time "2026-12-25T14:00:00+00:00" \
   --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 \
   --batteryState charged --batteryLevel 100 || true
@@ -457,7 +466,7 @@ xcrun simctl install "$IPHONE_ID" "$IPHONE_APP"
 xcrun simctl terminate "$IPHONE_ID" "$IPHONE_BUNDLE" 2>/dev/null || true
 SIMCTL_CHILD_UCHIVA_SCREENSHOT=scoreboard xcrun simctl launch "$IPHONE_ID" "$IPHONE_BUNDLE" >/dev/null
 sleep 4
-xcrun simctl io "$IPHONE_ID" screenshot apps/web/src/pages/about/assets/iphone-scoreboard.png
+capture_sim "$IPHONE_ID" apps/web/src/pages/about/assets/iphone-scoreboard.png
 xcrun simctl status_bar "$IPHONE_ID" clear || true
 echo "Captured apps/web/src/pages/about/assets/iphone-scoreboard.png ($(file -b apps/web/src/pages/about/assets/iphone-scoreboard.png))"
 
@@ -467,7 +476,7 @@ xcrun simctl install "$WATCH_ID" "$WATCH_APP"
 xcrun simctl terminate "$WATCH_ID" "$WATCH_BUNDLE" 2>/dev/null || true
 SIMCTL_CHILD_UCHIVA_SCREENSHOT=scoreboard xcrun simctl launch "$WATCH_ID" "$WATCH_BUNDLE" >/dev/null
 sleep 4
-xcrun simctl io "$WATCH_ID" screenshot apps/web/src/pages/about/assets/apple-watch-scoreboard.png
+capture_sim "$WATCH_ID" apps/web/src/pages/about/assets/apple-watch-scoreboard.png
 echo "Captured apps/web/src/pages/about/assets/apple-watch-scoreboard.png ($(file -b apps/web/src/pages/about/assets/apple-watch-scoreboard.png))"
 
 # Revert temporary hooks immediately before framing/committing
