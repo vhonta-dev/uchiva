@@ -12,6 +12,11 @@
   justify-content: space-between;
   gap: var(--uchiva-space-medium);
 }
+@media (prefers-color-scheme: dark) {
+  .about-header {
+    border-bottom: 1px solid var(--uchiva-border);
+  }
+}
 
 .about-brand {
   display: inline-flex;

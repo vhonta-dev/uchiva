@@ -180,7 +180,7 @@
 }
 @media (prefers-color-scheme: dark) {
   .uchiva-header {
-    border-bottom: 1px solid var(--uchiva-border);
+    background: var(--uchiva-surface);
   }
 }
 .uchiva-header .nav-link:is(:hover, [aria-current="page"]) {
