@@ -86,8 +86,9 @@ const rosterView = sql`
   SELECT r.competition_id, r.member_id AS id, r.role,
     coalesce(p.display_name, r.guest_name) AS display_name,
     p.avatar_key
-  FROM competition_roster AS r LEFT JOIN active_players AS p ON p.id = r.player_id
-  WHERE r.role = 'guest' OR p.id IS NOT NULL`;
+  FROM competition_roster AS r LEFT JOIN active_players AS p ON p.id = r.player_id`;
+
+const rosterVisible = sql`(r.role = 'guest' OR p.id IS NOT NULL)`;
 
 const rosterOrder = sql`ORDER BY coalesce(p.display_name, r.guest_name), r.member_id`;
 
@@ -102,11 +103,12 @@ const competitionQueries = {
     sql<CompetitionRow>`${competitionView} ORDER BY s.created_at DESC, s.id`,
   find: (id: string) =>
     sql<CompetitionRow>`${competitionView} WHERE s.id = ${id}`,
-  listRoster: () => sql<RosterRow>`${rosterView} ${rosterOrder}`,
+  listRoster: () =>
+    sql<RosterRow>`${rosterView} WHERE ${rosterVisible} ${rosterOrder}`,
   revision: (id: string) => sql<{ revision: number }>`
     SELECT revision FROM competitions WHERE id = ${id}`,
   roster: (id: string) =>
-    sql<RosterRow>`${rosterView} WHERE r.competition_id = ${id} ${rosterOrder}`,
+    sql<RosterRow>`${rosterView} WHERE r.competition_id = ${id} AND ${rosterVisible} ${rosterOrder}`,
   games: (id: string) => sql<CompetitionGameHistoryRow>`
     SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
     WHERE g.competition_id = ${id} ORDER BY g.created_at DESC, g.id DESC`,

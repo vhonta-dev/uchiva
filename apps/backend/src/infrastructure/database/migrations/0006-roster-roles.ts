@@ -80,6 +80,20 @@ ALTER TABLE competition_games
     FOREIGN KEY (competition_id, second_player_id)
     REFERENCES competition_roster(competition_id, member_id);
 
+CREATE OR REPLACE FUNCTION normalize_competition_roster() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.member_id IS NULL AND NEW.player_id IS NOT NULL THEN
+    NEW.member_id := NEW.player_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS normalize_competition_roster ON competition_roster;
+CREATE TRIGGER normalize_competition_roster
+  BEFORE INSERT ON competition_roster
+  FOR EACH ROW EXECUTE FUNCTION normalize_competition_roster();
+
 CREATE OR REPLACE FUNCTION require_active_related_player() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.player_id IS NOT NULL AND EXISTS(SELECT 1 FROM account_deletions WHERE player_id=NEW.player_id) THEN

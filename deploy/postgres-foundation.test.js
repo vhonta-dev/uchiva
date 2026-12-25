@@ -58,6 +58,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       ["0003-competition-events", "Success"],
       ["0004-firebase-deletions", "Success"],
       ["0005-performance-indexes", "Success"],
+      ["0006-roster-roles", "Success"],
     ],
   );
   assert.deepEqual(await migrateToLatest(migration), []);
