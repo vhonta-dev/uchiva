@@ -18,8 +18,9 @@
   min-height: 2.75rem;
   align-items: center;
   gap: 0.6rem;
+  font-family: var(--uchiva-font-display);
   font-size: 1.125rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .about-nav {
@@ -161,6 +162,11 @@
   background: var(--uchiva-card);
   box-shadow: 0 0.75rem 2rem
     color-mix(in srgb, var(--uchiva-header) 9%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .about-plate {
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.35);
+  }
 }
 
 .about-plate img {
@@ -319,9 +325,16 @@
   border-radius: var(--uchiva-radius-control);
   background: var(--uchiva-header);
   color: var(--uchiva-header-text);
-  font-size: 0.85rem;
+  font-family: var(--uchiva-font-score);
+  font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+  .about-step-num {
+    background: var(--uchiva-secondary);
+    border: 1px solid var(--uchiva-border);
+  }
 }
 
 .about-step-body {

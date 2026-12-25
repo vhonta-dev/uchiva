@@ -137,11 +137,15 @@ export function ScoreProgression({
           aria-live="polite"
         >
           <span className="wrap-anywhere text-[var(--uchiva-chart-first)]">
-            {firstName} <strong className="text-2xl">{score.first}</strong>
+            {firstName}{" "}
+            <strong className="uchiva-score-num text-3xl">{score.first}</strong>
           </span>
           <span className="text-muted-foreground">–</span>
           <span className="wrap-anywhere text-[var(--uchiva-chart-second)]">
-            <strong className="text-2xl">{score.second}</strong> {secondName}
+            <strong className="uchiva-score-num text-3xl">
+              {score.second}
+            </strong>{" "}
+            {secondName}
           </span>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">

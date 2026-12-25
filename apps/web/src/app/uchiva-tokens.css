@@ -46,3 +46,48 @@
   --uchiva-player-3: #e9f4ed;
   --uchiva-player-4: #fbf1e2;
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --uchiva-header: #0e1729;
+    --uchiva-header-text: #f4f7ff;
+    --uchiva-panel: #0e1729;
+    --uchiva-card: #1b2d4c;
+    --uchiva-surface: #15243e;
+    --uchiva-text: #f4f7ff;
+    --uchiva-muted-text: #9eb0cc;
+    --uchiva-border: #2c436b;
+    --uchiva-secondary: #22385e;
+    --uchiva-action: #e54865;
+    --uchiva-action-text: #ffffff;
+    --uchiva-rose: #ff5e77;
+    --uchiva-serving-row: #742039;
+    --uchiva-serving-opponent: #1d3b6e;
+    --uchiva-watch-idle: #131f36;
+    --uchiva-watch-container: #203457;
+    --uchiva-watch-container-high: #2a426b;
+    --uchiva-open: #143628;
+    --uchiva-open-text: #6be0a6;
+    --uchiva-live: #3b2d12;
+    --uchiva-live-text: #ffca63;
+    --uchiva-finished: #1a2d52;
+    --uchiva-finished-text: #8db4ff;
+    --uchiva-ended: #2a203e;
+    --uchiva-ended-text: #c9a8f5;
+    --uchiva-abandoned: #3d1c27;
+    --uchiva-abandoned-text: #ff8ea1;
+    --uchiva-control-border: #4a648f;
+    --uchiva-danger: #ff6b81;
+    --uchiva-chart-first: #f0546e;
+    --uchiva-chart-second: #6b9bf2;
+    --uchiva-chart-axis: #9eb0cc;
+    --uchiva-chart-grid: #233759;
+    --uchiva-chart-tie: #6d83a8;
+    --uchiva-chart-selection: #223659;
+    --uchiva-player-0: #2b1a28;
+    --uchiva-player-1: #182947;
+    --uchiva-player-2: #231d38;
+    --uchiva-player-3: #162b24;
+    --uchiva-player-4: #2e2417;
+  }
+}

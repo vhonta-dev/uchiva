@@ -270,7 +270,15 @@ function Scoreboard({
               data-tint={index}
               data-serving={nextServerId === player.id || undefined}
               data-winner={winner || undefined}
+              data-animate={(winner && observedLive) || undefined}
             >
+              {winner && (
+                <span
+                  className="uchiva-victory-shimmer"
+                  data-animate={observedLive || undefined}
+                  aria-hidden="true"
+                />
+              )}
               <Avatar player={member ?? { displayName: name }} />
               <h2 className="uchiva-player-name">
                 {name}
@@ -282,20 +290,7 @@ function Scoreboard({
               </h2>
               <p className="uchiva-score">
                 {player.score}
-                {winner && (
-                  <>
-                    <span className="sr-only"> · Winner</span>
-                    <span
-                      className="uchiva-halo"
-                      data-animate={observedLive || undefined}
-                      aria-hidden="true"
-                    >
-                      {[-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map((spark) => (
-                        <i key={spark} />
-                      ))}
-                    </span>
-                  </>
-                )}
+                {winner && <span className="sr-only"> · Winner</span>}
               </p>
               {(canScore || savedPoint?.playerId === player.id) && (
                 <p
@@ -496,7 +491,7 @@ function Scoreboard({
       <dialog
         ref={confirmAbandon}
         aria-labelledby="abandon-game-title"
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-card p-5 backdrop:bg-black/50"
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-card p-5 text-card-foreground backdrop:bg-black/50"
         onCancel={(event) => {
           if (abandon.isPending) event.preventDefault();
         }}
