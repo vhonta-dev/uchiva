@@ -146,7 +146,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
     val activeGames = state.activeGames
     val pending = state.pendingGame
     val invitation = state.invitation
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val primaryActive = activeGames?.firstOrNull().takeIf { connection == null }
     val hasActiveItems = primaryActive != null ||
         (connection == null && (created != null || pending != null)) ||
@@ -337,11 +337,11 @@ private fun CourtsideReadyHero(connection: String?) {
     val statusInk = if (linked) LinkedGreenInk else MatchPointGold
 
     Column(
-        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -355,7 +355,7 @@ private fun CourtsideReadyHero(connection: String?) {
             Image(
                 painter = painterResource(R.drawable.uchiva_launcher_foreground),
                 contentDescription = "Uchiva",
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.size(46.dp),
             )
         }
         Text(
@@ -526,7 +526,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
             .victoryAura(confirmedWin = confirmedWin, animate = state.victoryVisible),
     ) {
         Column(
-            Modifier.align(Alignment.Center).fillMaxWidth(0.76f),
+            Modifier.align(Alignment.Center).fillMaxWidth(0.74f).padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -535,7 +535,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 textAlign = TextAlign.Center,
                 fontFamily = WatchPlusJakartaSans,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 18.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 17.sp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -550,8 +550,8 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                     scaleY = scoreScale
                 },
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (scores.all { it.length <= 2 }) 58.sp else 42.sp,
-                    lineHeight = 58.sp,
+                    fontSize = if (scores.all { it.length <= 2 }) 50.sp else 38.sp,
+                    lineHeight = 50.sp,
                     letterSpacing = 0.sp,
                     fontFeatureSettings = "tnum",
                 ),
@@ -1015,7 +1015,7 @@ private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> =
 
 @Composable
 private fun GestureSelection(state: WatchScoreboardState, back: () -> Unit) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
         WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
             item { ListHeader { Text("Scoring gesture") } }
@@ -1047,7 +1047,7 @@ private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Uni
 
 @Composable
 private fun AbandonConfirmation(state: WatchScoreboardState, snapshot: WatchSnapshot?, back: () -> Unit) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
         WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
             item { StatusText("Abandon game? The score will be saved.") }
