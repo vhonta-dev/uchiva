@@ -7,31 +7,32 @@ This change elevates Uchiva's four native surfaces—Android phone, Wear OS, iPh
 ## Token & Asset Architecture (`design/uchiva`)
 
 ### Dark Palette Schema
+
 Extend `design/uchiva/tokens.json` with a top-level `dark` color map and `darkPlayerTints` array while keeping the existing top-level `colors`, `type`, `space`, `radius`, and `playerTints` keys untouched so web CSS and existing light consumers remain 100% backwards-compatible:
 
-| Token | Light | Dark | Role |
-|---|---|---|---|
-| `panel` | `#f4f7fc` | `#0e1729` | Phone app canvas / background |
-| `card` | `#ffffff` | `#1b2d4c` | Primary surface / card container |
-| `secondary` | `#eaf0fa` | `#22385e` | Elevated tonal surface / clock chip / avatar fill |
-| `text` | `#17243b` | `#f4f7ff` | Primary ink |
-| `mutedText` | `#4a5971` | `#9eb0cc` | Secondary labels & metadata |
-| `border` | `#d7e0ee` | `#2c436b` | Subtle hairline card & divider border |
-| `controlBorder` | `#75849a` | `#4a648f` | Outlined control stroke |
-| `action` | `#ad233d` | `#e54865` | Primary cranberry interactive tint |
-| `actionText` | `#ffffff` | `#ffffff` | Text on primary cranberry action |
-| `rose` | `#ff5269` | `#ff5e77` | Accent & active serve / watch highlight |
-| `servingRow` | `#943b54` | `#742039` | Flat matte cranberry serving fill (Wear OS & dark) |
-| `servingOpponent` | `#254a87` | `#1d3b6e` | Flat matte cobalt opponent serving fill (watches) |
-| `playerTints[0..1]` | `#fbecef`, `#eef4fb` | `#2b1a28`, `#182947` | Player 1 (cranberry) & Player 2 (cobalt) score card tints |
-| `open` / `openText` | `#e3f4ea` / `#15583b` | `#143628` / `#6be0a6` | Open competition / win pill |
-| `live` / `liveText` | `#fff0cf` / `#754404` | `#3b2d12` / `#ffca63` | Live game / match-point pill |
-| `finished` / `finishedText` | `#e7efff` / `#254a87` | `#1a2d52` / `#8db4ff` | Finished game pill |
-| `ended` / `endedText` | `#efe8f8` / `#5f377f` | `#2a203e` / `#c9a8f5` | Ended competition pill |
-| `abandoned` / `abandonedText` | `#fce8ec` / `#8c2039` | `#3d1c27` / `#ff8ea1` | Abandoned game / loss pill |
-| `danger` | `#a12525` | `#ff6b81` | Destructive text & error role |
-| `chartFirst` / `chartSecond` | `#ad233d` / `#254a87` | `#f0546e` / `#6b9bf2` | Chart series & score chips |
-| `chartAxis` / `chartGrid` / `chartTie` / `chartSelection` | light values | `#9eb0cc` / `#233759` / `#6d83a8` / `#223659` | Dark chart chrome |
+| Token                                                     | Light                 | Dark                                          | Role                                                      |
+| --------------------------------------------------------- | --------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| `panel`                                                   | `#f4f7fc`             | `#0e1729`                                     | Phone app canvas / background                             |
+| `card`                                                    | `#ffffff`             | `#1b2d4c`                                     | Primary surface / card container                          |
+| `secondary`                                               | `#eaf0fa`             | `#22385e`                                     | Elevated tonal surface / clock chip / avatar fill         |
+| `text`                                                    | `#17243b`             | `#f4f7ff`                                     | Primary ink                                               |
+| `mutedText`                                               | `#4a5971`             | `#9eb0cc`                                     | Secondary labels & metadata                               |
+| `border`                                                  | `#d7e0ee`             | `#2c436b`                                     | Subtle hairline card & divider border                     |
+| `controlBorder`                                           | `#75849a`             | `#4a648f`                                     | Outlined control stroke                                   |
+| `action`                                                  | `#ad233d`             | `#e54865`                                     | Primary cranberry interactive tint                        |
+| `actionText`                                              | `#ffffff`             | `#ffffff`                                     | Text on primary cranberry action                          |
+| `rose`                                                    | `#ff5269`             | `#ff5e77`                                     | Accent & active serve / watch highlight                   |
+| `servingRow`                                              | `#943b54`             | `#742039`                                     | Flat matte cranberry serving fill (Wear OS & dark)        |
+| `servingOpponent`                                         | `#254a87`             | `#1d3b6e`                                     | Flat matte cobalt opponent serving fill (watches)         |
+| `playerTints[0..1]`                                       | `#fbecef`, `#eef4fb`  | `#2b1a28`, `#182947`                          | Player 1 (cranberry) & Player 2 (cobalt) score card tints |
+| `open` / `openText`                                       | `#e3f4ea` / `#15583b` | `#143628` / `#6be0a6`                         | Open competition / win pill                               |
+| `live` / `liveText`                                       | `#fff0cf` / `#754404` | `#3b2d12` / `#ffca63`                         | Live game / match-point pill                              |
+| `finished` / `finishedText`                               | `#e7efff` / `#254a87` | `#1a2d52` / `#8db4ff`                         | Finished game pill                                        |
+| `ended` / `endedText`                                     | `#efe8f8` / `#5f377f` | `#2a203e` / `#c9a8f5`                         | Ended competition pill                                    |
+| `abandoned` / `abandonedText`                             | `#fce8ec` / `#8c2039` | `#3d1c27` / `#ff8ea1`                         | Abandoned game / loss pill                                |
+| `danger`                                                  | `#a12525`             | `#ff6b81`                                     | Destructive text & error role                             |
+| `chartFirst` / `chartSecond`                              | `#ad233d` / `#254a87` | `#f0546e` / `#6b9bf2`                         | Chart series & score chips                                |
+| `chartAxis` / `chartGrid` / `chartTie` / `chartSelection` | light values          | `#9eb0cc` / `#233759` / `#6d83a8` / `#223659` | Dark chart chrome                                         |
 
 `design/uchiva/generate.mjs` will emit:
 - `UchivaTokens.Dark` nested object in `apps/android/shared/src/main/kotlin/dev/vhonta/uchiva/shared/theme/UchivaTokens.kt`.
@@ -39,17 +40,20 @@ Extend `design/uchiva/tokens.json` with a top-level `dark` color map and `darkPl
 - Unchanged light custom properties in `apps/web/src/app/uchiva-tokens.css` (plus `--check` verification in `npm run check:tokens`).
 
 ### Bundled Display & Score Typography
+
 Bundle SIL OFL TTF fonts in Android (`res/font/` in `mobile` and `wear`) and Apple (`Resources/Fonts/` registered via `UIAppFonts` in `iPhone.plist` and `Watch.plist`):
 - **Barlow Condensed** (`SemiBold`, `Bold`): Exclusively for live scores, finished scores, match timers, and stat win counts, always with tabular numerals (`tnum` / `.monospacedDigit()`).
 - **Plus Jakarta Sans** (`SemiBold`, `Bold`): Screen/match headings (`Maya vs Alex`), competition titles, and player names on scoreboards and watch faces.
 - **Native System Sans (`Roboto` / `SF Pro`):** Body copy, form fields, tabs, list metadata, buttons, and accessibility Dynamic Type / `sp` scaling.
 
 ### Unified Victory Celebration: Championship Shimmer & Rim Sweep
+
 Replaces the polka-dot `VictoryHalo` (Android) and radial-spoke `VictoryBurst` / `victoryCue` (watches) on all four targets:
 - **Motion:** A single 1.15s luminous cranberry → rose → ice-white perimeter light sweeps around the winner's silhouette (rounded card border on phones, circular bezel on Wear OS, `ContainerRelativeShape()` rounded-square bezel on Apple Watch), accompanied by a soft diagonal sheen across the winner card on phones and a restrained spring settle (`1.0 → 1.06 → 1.0`) on the winning score.
 - **Reduced Motion:** When Android `ANIMATOR_DURATION_SCALE == 0` or Apple `accessibilityReduceMotion` is enabled, skip the sweep/sheen and display a clean, steady rose/cranberry winner border highlight.
 
 ### Serve-Pip Derivation (Zero API Change)
+
 In table tennis, each server serves 2 consecutive points before alternating (switching to 1 serve each at deuce: `target - 1` all). Both watches derive `servesRemainingInTurn` (1 or 2) deterministically from `(score1, score2, target)` in shared rules (`GameRules.kt` / `ScoringRules.swift`) to render crisp 2-serve pips (`● ○` or `● ●`) beside the active server with no backend contract changes.
 
 ---
@@ -57,6 +61,7 @@ In table tennis, each server serves 2 consecutive points before alternating (swi
 ## Target Architecture & Boundaries
 
 ### 1. Android Phone (`apps/android/mobile`)
+
 - **Theme (`ui/theme/UchivaTheme.kt`, `MainActivity.kt`):**
   - Provide both `lightColorScheme` and `darkColorScheme` with distinct `surfaceContainerLowest` → `surfaceContainerHighest` steps, custom `UchivaThemeColors` `CompositionLocal` for player tints, status badges, and chart inks, and dynamic `enableEdgeToEdge` bar styles reacting to `isSystemInDarkTheme()`.
   - Define explicit `UchivaTypography` roles pairing `PlusJakartaSans` (headline/title) and `BarlowCondensed` (display/score helper styles) with Roboto body/label defaults.
@@ -79,6 +84,7 @@ In table tennis, each server serves 2 consecutive points before alternating (swi
   - Error messages render inside a Material 3 `errorContainer` banner with dismiss/retry actions; invitations render in a dedicated floating tonal card above the bottom bar instead of abusing `snackbarHost`.
 
 ### 2. Wear OS (`apps/android/wear`)
+
 - **Theme (`wear/ui/theme/UchivaTheme.kt`):**
   - Replace light `#EAF0FA` `surfaceContainer` tokens with dark navy tonal containers (`#203457`, `#2A426B`) and `#F7F9FF` `onSurface` ink so Offers and Management buttons belong naturally on the dark watch face.
 - **Live Scoreboard (`wear/ui/WatchScoreboard.kt`, `ScoreboardCues.kt`) — Dual-Arc Illuminated Dome (Finish 1, Flat Matte M3 Tonal):**
@@ -93,6 +99,7 @@ In table tennis, each server serves 2 consecutive points before alternating (swi
   - Wrap scrollable lists in Wear Compose Material 3 `ScreenScaffold` with `TimeText`, `ListHeader`, dark tonal `ScoreButton` pills, and a curved cranberry `EdgeButton` for primary actions (`Resume game`, `Rematch` / primary offer CTA).
 
 ### 3. iPhone (`apps/apple/iPhone`)
+
 - **Adaptive Colors & Liquid Glass Helpers (`Sources/UchivaCore/UchivaColor.swift`, `iPhone/UchivaGlass.swift`):**
   - Remove `.preferredColorScheme(.light)` from `UchivaApp.swift` and `.toolbarBackground(.visible)` / `.toolbarColorScheme(.light)` from `Dashboard.swift`.
   - Provide `#available(iOS 26, *)` modifiers/views (`uchivaGlassCapsule()`, `uchivaGlassButtonStyle(prominent:)`, `UchivaGlassContainer`) wrapping `.glassEffect`, `GlassEffectContainer`, and `.buttonStyle(.glass)` / `.glassProminent` with `.ultraThinMaterial` and `.bordered` / `.borderedProminent` fallbacks on iOS 18.
@@ -110,6 +117,7 @@ In table tennis, each server serves 2 consecutive points before alternating (swi
   - Format `rally.at` timestamps with localized time formatting in `StatsGameView` and wire dark-mode chart colors across `RallyProgression.swift` and `WinTrends.swift`.
 
 ### 4. Apple Watch (`apps/apple/Watch`)
+
 - **Live Scoreboard (`Watch/WatchGameView.swift`, `Watch/WatchEffects.swift`) — Activity Dual Rings (`Gauge`) + watchOS 26 Liquid Glass:**
   - Full-bleed dark watchOS canvas with `.containerBackground` radial wash shifting subtly from top-left cranberry (when wearer serves) to top-right cobalt (when opponent serves), respecting watchOS's top-right system clock safe area with zero cramped corner badges.
   - Two side-by-side circular progress rings (`wearer` on the **leading/left** cranberry ring, `opponent` on the **trailing/right** cobalt ring, fixed positions for the entire game) displaying `score / target` progress around bold `BarlowCondensed` tabular scores; the active server's ring fills with soft cranberry or cobalt tint and displays 2-serve pips beneath the player's name.
