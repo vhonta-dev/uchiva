@@ -12,6 +12,7 @@ public enum UchivaTokens {
     public static let actionText: UInt32 = 0xFFFFFF
     public static let rose: UInt32 = 0xFF5269
     public static let servingRow: UInt32 = 0x943B54
+    public static let servingOpponent: UInt32 = 0x254A87
     public static let open: UInt32 = 0xE3F4EA
     public static let openText: UInt32 = 0x15583B
     public static let live: UInt32 = 0xFFF0CF
@@ -40,4 +41,42 @@ public enum UchivaTokens {
     public static let radiusControl = 8
     public static let radiusCard = 12
     public static let playerTints: [UInt32] = [0xFBECEF, 0xEEF4FB, 0xF0EDF8, 0xE9F4ED, 0xFBF1E2]
+    public enum Dark {
+        public static let header: UInt32 = 0x0E1729
+        public static let headerText: UInt32 = 0xF4F7FF
+        public static let panel: UInt32 = 0x0E1729
+        public static let card: UInt32 = 0x1B2D4C
+        public static let surface: UInt32 = 0x15243E
+        public static let text: UInt32 = 0xF4F7FF
+        public static let mutedText: UInt32 = 0x9EB0CC
+        public static let border: UInt32 = 0x2C436B
+        public static let secondary: UInt32 = 0x22385E
+        public static let action: UInt32 = 0xE54865
+        public static let actionText: UInt32 = 0xFFFFFF
+        public static let rose: UInt32 = 0xFF5E77
+        public static let servingRow: UInt32 = 0x742039
+        public static let servingOpponent: UInt32 = 0x1D3B6E
+        public static let watchIdle: UInt32 = 0x131F36
+        public static let watchContainer: UInt32 = 0x203457
+        public static let watchContainerHigh: UInt32 = 0x2A426B
+        public static let open: UInt32 = 0x143628
+        public static let openText: UInt32 = 0x6BE0A6
+        public static let live: UInt32 = 0x3B2D12
+        public static let liveText: UInt32 = 0xFFCA63
+        public static let finished: UInt32 = 0x1A2D52
+        public static let finishedText: UInt32 = 0x8DB4FF
+        public static let ended: UInt32 = 0x2A203E
+        public static let endedText: UInt32 = 0xC9A8F5
+        public static let abandoned: UInt32 = 0x3D1C27
+        public static let abandonedText: UInt32 = 0xFF8EA1
+        public static let controlBorder: UInt32 = 0x4A648F
+        public static let danger: UInt32 = 0xFF6B81
+        public static let chartFirst: UInt32 = 0xF0546E
+        public static let chartSecond: UInt32 = 0x6B9BF2
+        public static let chartAxis: UInt32 = 0x9EB0CC
+        public static let chartGrid: UInt32 = 0x233759
+        public static let chartTie: UInt32 = 0x6D83A8
+        public static let chartSelection: UInt32 = 0x223659
+        public static let playerTints: [UInt32] = [0x2B1A28, 0x182947, 0x231D38, 0x162B24, 0x2E2417]
+    }
 }

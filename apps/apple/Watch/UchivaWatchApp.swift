@@ -29,8 +29,11 @@ private struct WatchRoot: View {
                         if let status = store.status { Text(status).font(.footnote) }
                         else { ProgressView("Loading score") }
                         Button("Games", action: store.leave)
+                            .watchGlassButton(prominent: false)
                     }
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(uchiva: UchivaTokens.Dark.panel).ignoresSafeArea())
                 }
             } else {
                 offers
@@ -43,35 +46,47 @@ private struct WatchRoot: View {
     }
 
     private var offers: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 6) {
-                    Image("UchivaMark").resizable().scaledToFit().frame(width: 23, height: 23).accessibilityHidden(true)
-                    Text("Uchiva").font(.headline).accessibilityAddTraits(.isHeader)
+        NavigationStack {
+            List {
+                if let status = store.status {
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(Color(uchiva: UchivaTokens.Dark.mutedText))
                 }
-                if let status = store.status { Text(status).font(.footnote) }
-                if let games = store.offers?.activeGames {
+                if let games = store.offers?.activeGames, !games.isEmpty {
                     ForEach(games) { activeGame in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(activeGame.competitionName).font(.caption)
-                            Text("vs. \(activeGame.opponentName)").font(.headline)
-                            Text("\(activeGame.ownScore) – \(activeGame.opponentScore)").font(.title3.monospacedDigit())
+                        Section(activeGame.competitionName) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("vs. \(activeGame.opponentName)")
+                                    .font(UchivaFont.subheading(15, relativeTo: .headline))
+                                Text("\(activeGame.ownScore) – \(activeGame.opponentScore)")
+                                    .font(UchivaFont.score(28, relativeTo: .title2)).monospacedDigit()
+                            }
+                            .padding(.vertical, 2)
                             Button("Resume game") { store.select(activeGame.game) }
+                                .watchGlassButton(prominent: true)
+                                .tint(Color(uchiva: UchivaTokens.Dark.action))
                             if let invitation = store.offers?.invitations.first(where: { $0.game == activeGame.game }) {
                                 Button("Open on iPhone") { store.openOnPhone(invitation) }
+                                    .watchGlassButton(prominent: false)
                             }
                         }
                     }
                 } else {
                     if let created = store.offers?.created {
-                        Text("Game you started").font(.caption)
-                        Button("View game") { store.select(created) }
+                        Section("Game you started") {
+                            Button("View game") { store.select(created) }
+                                .watchGlassButton(prominent: true)
+                                .tint(Color(uchiva: UchivaTokens.Dark.action))
+                        }
                     }
                     ForEach(store.offers?.invitations ?? []) { invitation in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(invitation.competitionName).font(.headline)
+                        Section(invitation.competitionName) {
                             Button("View game") { store.select(invitation.game) }
+                                .watchGlassButton(prominent: true)
+                                .tint(Color(uchiva: UchivaTokens.Dark.action))
                             Button("Open on iPhone") { store.openOnPhone(invitation) }
+                                .watchGlassButton(prominent: false)
                         }
                     }
                 }
@@ -80,21 +95,34 @@ private struct WatchRoot: View {
                    store.offers?.activeGames?.contains(where: { $0.game == pending }) != true,
                    store.offers?.invitations.contains(where: { $0.game == pending }) != true {
                     Button("Resume score change") { store.select(pending) }
+                        .watchGlassButton(prominent: true)
+                        .tint(Color(uchiva: UchivaTokens.Dark.action))
                 }
                 if store.status == nil, store.offers?.created == nil,
                    store.offers?.activeGames?.isEmpty != false, store.offers?.invitations.isEmpty != false,
                    store.outbox.points.isEmpty {
-                    Text("Start a game on your phone or the web.").font(.footnote)
+                    Text("Start a game on your phone or the web.")
+                        .font(.footnote)
+                        .foregroundStyle(Color(uchiva: UchivaTokens.Dark.mutedText))
                 }
-                if let feedback = store.feedback { Text(feedback).font(.caption) }
-                if store.status != nil { Button("Check connection", action: store.kick) }
-                Button(action: store.toggleVictoryHaptics) {
-                    LabeledContent("Victory haptics", value: store.victoryHaptics ? "On" : "Off")
+                if let feedback = store.feedback {
+                    Text(feedback).font(.caption)
+                }
+                if store.status != nil {
+                    Button("Check connection", action: store.kick)
+                        .watchGlassButton(prominent: false)
+                }
+                Section {
+                    Button(action: store.toggleVictoryHaptics) {
+                        LabeledContent("Victory haptics", value: store.victoryHaptics ? "On" : "Off")
+                    }
                 }
             }
-            .padding(.horizontal, 10)
+            .navigationTitle("Uchiva")
+            .containerBackground(
+                Color(uchiva: UchivaTokens.Dark.panel).gradient,
+                for: .navigation
+            )
         }
-        .foregroundStyle(Color(uchiva: UchivaTokens.headerText))
-        .background(Color(uchiva: UchivaTokens.header).ignoresSafeArea())
     }
 }

@@ -1,26 +1,40 @@
 package dev.vhonta.uchiva.mobile
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import dev.vhonta.uchiva.mobile.app.UchivaViewModel
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import dev.vhonta.uchiva.mobile.app.UchivaScreen
+import dev.vhonta.uchiva.mobile.app.UchivaViewModel
 import dev.vhonta.uchiva.mobile.ui.theme.UchivaTheme
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<UchivaViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE),
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         model.initialize()
-        setContent { UchivaTheme { UchivaScreen(model) { provider -> model.signIn(this, provider) } } }
+        setContent {
+            val dark = isSystemInDarkTheme()
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                )
+                onDispose {}
+            }
+            UchivaTheme(darkTheme = dark) {
+                UchivaScreen(model) { provider -> model.signIn(this, provider) }
+            }
+        }
     }
 
     override fun onStart() {
@@ -29,8 +43,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        model.updateForeground(false)
         super.onStop()
+        model.updateForeground(false)
     }
-
 }

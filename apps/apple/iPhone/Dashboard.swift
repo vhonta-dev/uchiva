@@ -2,7 +2,7 @@ import SwiftUI
 import UchivaCore
 
 struct Dashboard: View {
-    private enum Page { case competitions, stats, players }
+    private enum Page: Hashable { case competitions, players, stats }
     private enum Route: Hashable {
         case competition(String)
         case game(GameReference, history: Bool)
@@ -14,7 +14,9 @@ struct Dashboard: View {
     let bridge: PhoneWatchBridge
     @State private var competitions: CompetitionStore
     @State private var directory: Directory
-    @State private var path: [Route] = []
+    @State private var competitionsPath: [Route] = []
+    @State private var playersPath: [Route] = []
+    @State private var statsPath: [Route] = []
     @State private var page = Page.competitions
     @State private var creating = false
     @State private var actingOnInvitation = false
@@ -29,37 +31,57 @@ struct Dashboard: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            TabView(selection: $page) {
-                CompetitionListView(store: competitions, pick: { path.append(.competition($0)) })
-                    .tabItem { Label("Competitions", systemImage: "trophy") }
-                    .tag(Page.competitions)
-                PlayersView(directory: directory, player: player)
-                    .tabItem { Label("Players", systemImage: "person.2") }
-                    .tag(Page.players)
-                StatsView(session: session, viewer: player) { path.append(.statsGame($0, opponent: $1)) }
-                    .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
-                    .tag(Page.stats)
-            }
-            .navigationTitle(pageTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { menu }
-                if page == .competitions {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("New competition", systemImage: "plus") { creating = true }
+        TabView(selection: $page) {
+            NavigationStack(path: $competitionsPath) {
+                CompetitionListView(store: competitions, directory: directory, pick: { competitionsPath.append(.competition($0)) })
+                    .navigationTitle("Competitions")
+                    .navigationBarTitleDisplayMode(.large)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { menu }
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("New competition", systemImage: "plus") { creating = true }
+                        }
                     }
-                }
+                    .navigationDestination(for: Route.self) { route in
+                        destination(route, path: $competitionsPath)
+                    }
             }
-            .toolbarBackground(Color(uchiva: UchivaTokens.panel), for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.light, for: .navigationBar)
-            .navigationDestination(for: Route.self, destination: destination)
+            .tabItem { Label("Competitions", systemImage: "trophy") }
+            .tag(Page.competitions)
+
+            NavigationStack(path: $playersPath) {
+                PlayersView(directory: directory, player: player)
+                    .navigationTitle("Players")
+                    .navigationBarTitleDisplayMode(.large)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { menu }
+                    }
+                    .navigationDestination(for: Route.self) { route in
+                        destination(route, path: $playersPath)
+                    }
+            }
+            .tabItem { Label("Players", systemImage: "person.2") }
+            .tag(Page.players)
+
+            NavigationStack(path: $statsPath) {
+                StatsView(session: session, viewer: player) { statsPath.append(.statsGame($0, opponent: $1)) }
+                    .navigationTitle("Stats")
+                    .navigationBarTitleDisplayMode(.large)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { menu }
+                    }
+                    .navigationDestination(for: Route.self) { route in
+                        destination(route, path: $statsPath)
+                    }
+            }
+            .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
+            .tag(Page.stats)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { invitationNotice }
         .sheet(isPresented: $creating) {
             CreateCompetitionView(directory: directory, store: competitions, playerId: player.id) {
-                path = [.competition($0)]
+                page = .competitions
+                competitionsPath = [.competition($0)]
             }
         }
         .task(id: scenePhase) {
@@ -67,44 +89,40 @@ struct Dashboard: View {
         }
     }
 
-    private var pageTitle: String {
-        switch page {
-        case .competitions: "Competitions"
-        case .stats: "Stats"
-        case .players: "Players"
-        }
-    }
-
-    @ViewBuilder private func destination(_ route: Route) -> some View {
+    @ViewBuilder private func destination(_ route: Route, path: Binding<[Route]>) -> some View {
         switch route {
         case .competition(let id):
-            CompetitionDetailView(id: id, viewer: player, store: competitions) { path.append(.game($0, history: false)) }
+            CompetitionDetailView(id: id, viewer: player, store: competitions, directory: directory) {
+                path.wrappedValue.append(.game($0, history: false))
+            }
         case let .game(reference, history):
             GameScoreboard(
                 reference: reference, historyOnly: history, viewer: player, store: competitions, directory: directory,
                 openRematch: { next in
-                    guard path.last == route else { return }
-                    path[path.count - 1] = .game(next, history: false)
+                    guard path.wrappedValue.last == route else { return }
+                    path.wrappedValue[path.wrappedValue.count - 1] = .game(next, history: false)
                 },
                 close: {
-                    if path.last == route { _ = path.popLast() }
+                    if path.wrappedValue.last == route { _ = path.wrappedValue.popLast() }
                 }
             )
         case let .statsGame(game, opponent):
             StatsGameView(game: game, viewer: player.displayName, opponent: opponent) {
-                path.append(.game(game.game, history: true))
+                path.wrappedValue.append(.game(game.game, history: true))
             }
         }
     }
 
     private var menu: some View {
         Menu {
-            if let deletion = try? session.api.url("/delete-account") { Link("Delete account", destination: deletion) }
+            Text(player.displayName)
+            Divider()
             if let privacy = try? session.api.url("/privacy") { Link("Privacy policy", destination: privacy) }
+            if let deletion = try? session.api.url("/delete-account") { Link("Delete account", destination: deletion) }
+            Divider()
             Button("Sign out", role: .destructive) { Task { await session.signOut() } }
         } label: {
             Image(systemName: "person.crop.circle")
-                .foregroundStyle(Color(uchiva: UchivaTokens.text))
                 .accessibilityLabel("Account menu")
         }
         .disabled(session.busy)
@@ -112,24 +130,43 @@ struct Dashboard: View {
 
     @ViewBuilder private var invitationNotice: some View {
         if let invitation = bridge.handoff ?? competitions.invitations.first {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(bridge.handoff?.id == invitation.id ? "Open \(invitation.competitionName) from Apple Watch" : "Invitation to \(invitation.competitionName)").font(.headline)
-                if let problem = competitions.invitationProblem {
-                    Text(problem).font(.footnote).foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Button("Open game") { acknowledge(invitation, open: true) }.buttonStyle(.borderedProminent)
+                    Text(bridge.handoff?.id == invitation.id ? "WATCH HANDOFF" : "GAME INVITATION")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(UchivaColor.action)
+                    Spacer()
+                }
+                Text(invitation.competitionName)
+                    .font(UchivaFont.subheading(16, relativeTo: .headline))
+                    .foregroundStyle(UchivaColor.text)
+                if let problem = competitions.invitationProblem {
+                    Text(problem).font(.footnote).foregroundStyle(UchivaColor.mutedText)
+                }
+                HStack(spacing: 10) {
+                    Button("Open game") { acknowledge(invitation, open: true) }
+                        .uchivaGlassButton(prominent: true)
+                        .tint(UchivaColor.action)
                     Button("Dismiss") { acknowledge(invitation, open: false) }
+                        .uchivaGlassButton(prominent: false)
                 }
                 .disabled(actingOnInvitation)
             }
-            .padding()
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uchiva: UchivaTokens.panel))
-            .overlay(alignment: .top) { Divider() }
+            .uchivaGlassCard(cornerRadius: 22)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
         } else if let message = session.message {
-            Text(message).font(.footnote).padding(10).frame(maxWidth: .infinity)
-                .background(Color(uchiva: UchivaTokens.panel))
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(UchivaColor.abandonedFg)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(UchivaColor.abandonedBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
         }
     }
 
@@ -141,7 +178,8 @@ struct Dashboard: View {
                 if bridge.handoff?.id == invitation.id { _ = bridge.consumeHandoff() }
             }
             if let game = await competitions.acknowledge(invitation, open: open) {
-                path.append(.game(game, history: false))
+                page = .competitions
+                competitionsPath.append(.game(game, history: false))
             }
         }
     }

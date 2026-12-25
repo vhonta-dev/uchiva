@@ -38,10 +38,10 @@ struct WinTrends: View {
     let viewer: String
     let opponent: String
     @State private var weekly = true
-    private let first = Color(uchiva: UchivaTokens.chartFirst)
-    private let second = Color(uchiva: UchivaTokens.chartSecond)
-    private let axis = Color(uchiva: UchivaTokens.chartAxis)
-    private let grid = Color(uchiva: UchivaTokens.chartGrid)
+    private let first = UchivaColor.chartFirst
+    private let second = UchivaColor.chartSecond
+    private let axis = UchivaColor.chartAxis
+    private let grid = UchivaColor.chartGrid
 
     private func wins(_ count: Int) -> String { "\(count) \(count == 1 ? "win" : "wins")" }
 

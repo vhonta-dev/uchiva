@@ -2,35 +2,56 @@ package dev.vhonta.uchiva.mobile.ui.competitions
 
 import android.graphics.Bitmap
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,13 +62,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -66,17 +97,19 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
+import dev.vhonta.uchiva.mobile.ui.theme.BarlowCondensedFamily
+import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
+import dev.vhonta.uchiva.mobile.ui.theme.PlusJakartaSansFamily
 import dev.vhonta.uchiva.mobile.ui.theme.StatusBadge
 import dev.vhonta.uchiva.mobile.ui.theme.badge
-import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
+import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardColors
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CompetitionScoreboard(
     state: CompetitionScreenState,
@@ -85,11 +118,22 @@ internal fun CompetitionScoreboard(
     fromStats: Boolean,
     onBack: () -> Unit,
 ) {
+    val palette = LocalUchivaPalette.current
     val summary = state.competition?.summary ?: return
-    TextButton(onClick = onBack, enabled = !state.busy) { Text(if (fromStats) "Back to stats" else "Back to competition") }
     val game = state.competitionGame
     if (game == null) {
-        Text("This game could not be found in the competition.")
+        Column(Modifier.fillMaxSize()) {
+            CenterAlignedTopAppBar(
+                title = { Text("Scoreboard") },
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = !state.busy) {
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = if (fromStats) "Back to stats" else "Back to competition")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = palette.canvas),
+            )
+            Text("This game could not be found in the competition.", Modifier.padding(16.dp), color = palette.mutedText)
+        }
         return
     }
     val gameOrganizer = game.creatorId == profile.id
@@ -97,16 +141,20 @@ internal fun CompetitionScoreboard(
     val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val canScore = gameOrganizer && live && game.scoringMode == ScoringMode.Single
     val canAbandon = live && (competitionOrganizer || game.scores.any { it.playerId == profile.id })
+    val canSwitchMode = live && gameOrganizer
+    val canTakeOver = state.canTakeOver(game)
+    val hasOverflowActions = canSwitchMode || canTakeOver || canAbandon
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }
     var confirmAbandon by rememberSaveable(game.id) { mutableStateOf(false) }
+    var showOverflow by rememberSaveable(game.id) { mutableStateOf(false) }
     var sawLive by rememberSaveable(game.id) {
         mutableStateOf(game.status == CompetitionGameStatus.InProgress)
     }
     var celebrated by rememberSaveable(game.id) { mutableStateOf(false) }
     var previousScorerId by rememberSaveable(game.id) { mutableStateOf(game.creatorId) }
     var scorerNotice by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
+
     LaunchedEffect(game.id, game.creatorId) {
-        // Another participant took over scoring from this viewer.
         if (previousScorerId == profile.id && game.creatorId != profile.id) {
             scorerNotice = "${summary.scoringPlayer(game.creatorId).displayName} is now scoring"
         } else if (game.creatorId == profile.id) {
@@ -118,141 +166,309 @@ internal fun CompetitionScoreboard(
         if (game.status == CompetitionGameStatus.InProgress) sawLive = true
     }
 
-    Text("First to ${game.target} · Win by 2", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FlowRow(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
+    val matchupTitle = game.scores.joinToString(" vs ") { summary.scoringPlayer(it.playerId).displayName }
+
+    Column(Modifier.fillMaxSize()) {
+        CenterAlignedTopAppBar(
+            title = {
+                ScoreboardStatusPill(game, summary, live)
+            },
+            navigationIcon = {
+                IconButton(
+                    onClick = onBack,
+                    enabled = !state.busy,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (fromStats) "Back to stats" else "Back to competition"
+                    },
+                ) { Icon(painterResource(R.drawable.ic_back), null) }
+            },
+            actions = {
+                GameRefreshButton(state.refreshingCompetition, state::refreshCompetition)
+                if (hasOverflowActions) {
+                    Box {
+                        IconButton(
+                            onClick = { showOverflow = true },
+                            enabled = !state.busy,
+                            modifier = Modifier.semantics { contentDescription = "Match options" },
+                        ) { Icon(painterResource(R.drawable.ic_more_vert), null) }
+                        DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
+                            if (canSwitchMode) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (game.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer"
+                                            else "Enable two-watch scoring",
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        state.changeScoringMode(game)
+                                    },
+                                )
+                            }
+                            if (canTakeOver) {
+                                DropdownMenuItem(
+                                    text = { Text("Take over scoring") },
+                                    onClick = {
+                                        showOverflow = false
+                                        state.takeOverScoring(game)
+                                    },
+                                )
+                            }
+                            if (canAbandon) {
+                                if (canSwitchMode || canTakeOver) HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Abandon game", color = MaterialTheme.colorScheme.error) },
+                                    enabled = pendingCorrection == null,
+                                    onClick = {
+                                        showOverflow = false
+                                        confirmAbandon = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = palette.canvas,
+                navigationIconContentColor = palette.text,
+                actionIconContentColor = palette.text,
+            ),
+        )
+
+        PullToRefreshBox(
+            isRefreshing = state.refreshingCompetition,
+            onRefresh = state::refreshCompetition,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            GameClock(game)
-            if (live) StatusBadge(game.status.badge)
-            if (game.status != CompetitionGameStatus.InProgress) {
-                val label = if (game.status == CompetitionGameStatus.Finished) {
-                    "${summary.scoringPlayer(requireNotNull(game.winnerId)).displayName} wins"
-                } else game.status.badge.label
-                val scoreDescription = game.scores.joinToString(" to ") { it.points.toString() }
-                StatusBadge(game.status.badge, Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    contentDescription = "$label. Score $scoreDescription."
-                }, label = label)
-            }
-        }
-        GameRefreshButton(state.refreshingCompetition, state::refreshCompetition)
-    }
-    val largeText = LocalDensity.current.fontScale >= 1.4f
-    if (largeText) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            game.scores.forEach { score ->
-                ScorePanel(state, loadAvatar, summary, game, score, canScore, sawLive && !celebrated, { celebrated = true }, Modifier.fillMaxWidth())
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            game.scores.forEach { score ->
-                ScorePanel(state, loadAvatar, summary, game, score, canScore, sawLive && !celebrated, { celebrated = true }, Modifier.weight(1f))
-            }
-        }
-    }
-    if ((gameOrganizer || game.history != null) && (game.historyVersion != null || game.history != null)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (direction in CorrectionDirection.entries) {
-                val target = state.correctionTarget(game, direction)
-                OutlinedButton(
-                    onClick = { state.correctCompetitionGame(game, direction) },
-                    enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null,
-                    modifier = Modifier.weight(1f),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Option A Matchup Hero + quiet competition subtitle
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(direction.label, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        matchupTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${summary.name} · First to ${game.target} · Win by 2",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedText,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Player Score Cards (whole-card tap in single-scorer live mode)
+                val largeText = LocalDensity.current.fontScale >= 1.4f
+                if (largeText) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        game.scores.forEachIndexed { index, score ->
+                            ScorePanel(
+                                state, loadAvatar, summary, game, score, index, canScore,
+                                sawLive && !celebrated, { celebrated = true }, Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        game.scores.forEachIndexed { index, score ->
+                            ScorePanel(
+                                state, loadAvatar, summary, game, score, index, canScore,
+                                sawLive && !celebrated, { celebrated = true }, Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                // Compact balanced Undo / Redo pill bar
+                if ((gameOrganizer || game.history != null) && (game.historyVersion != null || game.history != null)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (direction in CorrectionDirection.entries) {
+                            val target = state.correctionTarget(game, direction)
+                            val enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                            OutlinedButton(
+                                onClick = { state.correctCompetitionGame(game, direction) },
+                                enabled = enabled,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (enabled) palette.border else palette.border.copy(alpha = 0.45f),
+                                ),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (enabled) palette.card else palette.elevated.copy(alpha = 0.4f),
+                                    contentColor = palette.text,
+                                    disabledContentColor = palette.mutedText.copy(alpha = 0.5f),
+                                ),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(direction.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        target?.label ?: "None",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (game.switchHands) {
+                    Surface(
+                        color = palette.liveBg,
+                        contentColor = palette.liveFg,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                    ) {
                         Text(
-                            target?.label.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            minLines = 2,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            "Switch hands",
+                            Modifier.padding(12.dp),
+                            fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                         )
                     }
                 }
-            }
-        }
-    }
-    if (game.switchHands) {
-        Surface(
-            color = Color(UchivaTokens.live),
-            contentColor = Color(UchivaTokens.liveText),
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        ) {
-            Text("Switch hands", Modifier.padding(12.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
-    }
-    scorerNotice?.let { notice ->
-        Text(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.Bold)
-    }
-    if (game.tied) Text("Tied")
-    if (state.savingCorrection) Text("Saving correction…")
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (live && (gameOrganizer || game.modeVersion != null)) {
-            Text(game.scoringMode.label)
-            if (gameOrganizer) {
-                OutlinedButton(onClick = { state.changeScoringMode(game) }, enabled = !state.busy) {
-                    Text(if (game.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer" else "Enable two-watch scoring")
+
+                scorerNotice?.let { notice ->
+                    Text(
+                        notice,
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text,
+                    )
                 }
-                if (state.scoringModeNotice == (game.id to game.modeVersion)) {
-                    Text("Check any pending rally with the other player before scoring.")
+                if (game.tied) {
+                    Text("Tied", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
                 }
-            }
-        }
-        if (state.canTakeOver(game)) {
-            Text("${summary.scoringPlayer(game.creatorId).displayName} is scoring this game.")
-            OutlinedButton(onClick = { state.takeOverScoring(game) }, enabled = !state.busy) { Text("Take over scoring") }
-        }
-        if (pendingCorrection != null && !state.savingCorrection) {
-            Button(onClick = state::retryCompetitionCorrection, enabled = !state.busy) {
-                Text("Retry correction: ${pendingCorrection.target.label}")
-            }
-        }
-        val retryPoint = state.pendingPoint?.takeIf { !state.savingPoint && state.canCorrect(game) }
-        if (retryPoint != null) {
-            Button(onClick = state::retryCompetitionPoint, enabled = !state.busy) {
-                Text("Retry point for ${summary.scoringPlayer(retryPoint.playerId).displayName}")
-            }
-        }
-        if (canAbandon) {
-            TextButton(
-                onClick = { confirmAbandon = true },
-                enabled = !state.busy && pendingCorrection == null,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text("Abandon game") }
-        }
-        if (state.canRematch(game)) {
-            Button(onClick = state::rematchCompetitionGame, enabled = !state.busy && pendingCorrection == null) {
-                Text("Rematch")
-            }
-        }
-        if (game.status == CompetitionGameStatus.Finished) {
-            if (state.canFinish(game)) {
-                Button(onClick = { state.finishGame(game) }, enabled = !state.busy && pendingCorrection == null) {
-                    Text("Finish")
+                if (state.savingCorrection) {
+                    Text("Saving correction…", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
                 }
-            }
-            OutlinedButton(onClick = onBack, enabled = !state.busy) {
-                Text("Exit Game")
+
+                // Subtle scoring-mode / guidance chip
+                if (live) {
+                    val hint = when {
+                        canScore -> "Tap a player card to score"
+                        game.scoringMode == ScoringMode.TwoWatch -> "Two-watch scoring · Use watches to score"
+                        canTakeOver -> "${summary.scoringPlayer(game.creatorId).displayName} is scoring · Use ⋮ to take over"
+                        else -> game.scoringMode.label
+                    }
+                    Surface(
+                        color = palette.elevated,
+                        contentColor = palette.mutedText,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (gameOrganizer && state.scoringModeNotice == (game.id to game.modeVersion)) {
+                        Text(
+                            "Check any pending rally with the other player before scoring.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                // Retry banners for failed mutations
+                if (pendingCorrection != null && !state.savingCorrection) {
+                    Button(onClick = state::retryCompetitionCorrection, enabled = !state.busy) {
+                        Text("Retry correction: ${pendingCorrection.target.label}")
+                    }
+                }
+                val retryPoint = state.pendingPoint?.takeIf { !state.savingPoint && state.canCorrect(game) }
+                if (retryPoint != null) {
+                    Button(onClick = state::retryCompetitionPoint, enabled = !state.busy) {
+                        Text("Retry point for ${summary.scoringPlayer(retryPoint.playerId).displayName}")
+                    }
+                }
+
+                // Finished actions
+                if (game.status == CompetitionGameStatus.Finished) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (state.canRematch(game)) {
+                            Button(
+                                onClick = state::rematchCompetitionGame,
+                                enabled = !state.busy && pendingCorrection == null,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1.2f).height(48.dp),
+                            ) { Text("Rematch", fontWeight = FontWeight.SemiBold) }
+                        }
+                        if (state.canFinish(game)) {
+                            OutlinedButton(
+                                onClick = { state.finishGame(game) },
+                                enabled = !state.busy && pendingCorrection == null,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) { Text("Finish", fontWeight = FontWeight.SemiBold) }
+                        } else if (!state.canRematch(game)) {
+                            OutlinedButton(
+                                onClick = onBack,
+                                enabled = !state.busy,
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) { Text("Back", fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+
+                // Collapsible Rally history card
+                var showHistory by rememberSaveable(game.id) { mutableStateOf(!live) }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = uchivaCardColors(),
+                    border = uchivaCardBorder(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { showHistory = !showHistory }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Rally history", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (showHistory) "Hide" else "Show",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.action,
+                            )
+                        }
+                        if (showHistory) {
+                            HorizontalDivider(color = palette.border)
+                            Box(Modifier.padding(14.dp)) {
+                                ScoreboardHistory(state, summary, game, profile.id)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
-    var showHistory by rememberSaveable(game.id) { mutableStateOf(!live) }
-    TextButton(onClick = { showHistory = !showHistory }) {
-        Text(if (showHistory) "Hide game history" else "Show game history")
-    }
-    if (showHistory) ScoreboardHistory(state, summary, game, profile.id)
+
     if (confirmAbandon && canAbandon) {
         AlertDialog(
             onDismissRequest = { confirmAbandon = false },
@@ -273,6 +489,68 @@ internal fun CompetitionScoreboard(
 }
 
 @Composable
+private fun ScoreboardStatusPill(game: CompetitionGame, summary: CompetitionSummary, live: Boolean) {
+    val palette = LocalUchivaPalette.current
+    val clockText = rememberElapsedTime(game)
+    val statusLabel = when {
+        live -> "Live"
+        game.status == CompetitionGameStatus.Finished ->
+            "${summary.scoringPlayer(requireNotNull(game.winnerId)).displayName} wins"
+        else -> game.status.badge.label
+    }
+    val scoreDescription = game.scores.joinToString(" to ") { it.points.toString() }
+    Surface(
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.border),
+        shape = CircleShape,
+        modifier = Modifier.semantics {
+            if (!live) {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$statusLabel. Score $scoreDescription."
+            }
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusBadge(game.status.badge, label = statusLabel)
+            if (clockText != null) {
+                Text(
+                    clockText,
+                    fontFamily = BarlowCondensedFamily,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberElapsedTime(game: CompetitionGame): String? {
+    var now by remember(game.id) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(game.id, game.status) {
+        while (game.status == CompetitionGameStatus.InProgress) {
+            now = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+    val start = remember(game.createdAt) { parseTime(game.createdAt) }
+    val stop = if (game.status == CompetitionGameStatus.InProgress) now else remember(game.endedAt) { parseTime(game.endedAt) }
+    if (start == null || stop == null) return null
+    val elapsed = ((stop - start).coerceAtLeast(0L)) / 1000
+    return if (elapsed >= 3600) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", elapsed / 60, elapsed % 60)
+    }
+}
+
+@Composable
 private fun GameRefreshButton(refreshing: Boolean, refresh: () -> Unit) {
     val rotation = if (refreshing) {
         val angle by rememberInfiniteTransition(label = "Game refresh").animateFloat(
@@ -283,45 +561,12 @@ private fun GameRefreshButton(refreshing: Boolean, refresh: () -> Unit) {
         )
         angle
     } else 0f
-    OutlinedIconButton(onClick = refresh, enabled = !refreshing) {
+    IconButton(onClick = refresh, enabled = !refreshing) {
         Icon(
             painter = painterResource(R.drawable.ic_refresh_game),
             contentDescription = if (refreshing) "Refreshing game" else "Refresh game",
             modifier = Modifier.size(20.dp).rotate(rotation),
         )
-    }
-}
-
-@Composable
-private fun GameClock(game: CompetitionGame) {
-    var now by remember(game.id) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(game.id, game.status) {
-        while (game.status == CompetitionGameStatus.InProgress) {
-            now = System.currentTimeMillis()
-            delay(250)
-        }
-    }
-    val start = remember(game.createdAt) { parseTime(game.createdAt) }
-    val stop = if (game.status == CompetitionGameStatus.InProgress) now else remember(game.endedAt) { parseTime(game.endedAt) }
-    if (start == null || stop == null) {
-        Text("Duration unavailable", style = MaterialTheme.typography.bodySmall)
-        return
-    }
-    val elapsed = ((stop - start).coerceAtLeast(0L)) / 1000
-    val time = String.format(Locale.ROOT, "%02d:%02d", elapsed / 60, elapsed % 60)
-    SurfaceClock(time, game.status == CompetitionGameStatus.InProgress)
-}
-
-@Composable
-private fun SurfaceClock(time: String, running: Boolean) {
-    val state = if (running) "running" else "stopped"
-    Surface(
-        color = Color(UchivaTokens.secondary),
-        contentColor = Color(UchivaTokens.text),
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.semantics { contentDescription = "Elapsed game time, $state: $time" },
-    ) {
-        Text(time, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
     }
 }
 
@@ -332,115 +577,224 @@ private fun ScorePanel(
     summary: CompetitionSummary,
     game: CompetitionGame,
     score: CompetitionScore,
+    sideIndex: Int,
     canScore: Boolean,
     animateWinner: Boolean,
     onCelebrated: () -> Unit,
     modifier: Modifier,
 ) {
+    val palette = LocalUchivaPalette.current
+    val haptic = LocalHapticFeedback.current
     val player = summary.scoringPlayer(score.playerId)
     val server = game.nextServerId?.takeIf { summary.isOpen }
+    val isServing = server == player.id
     val pointStatus = when {
-        canScore && state.savingPoint && state.pendingPoint?.playerId == player.id -> "Saving point…"
-        state.canCorrect(game) && state.lastPointPlayer(game) == player.id -> "Point saved"
+        canScore && state.savingPoint && state.pendingPoint?.playerId == player.id -> "Saving…"
+        state.canCorrect(game) && state.lastPointPlayer(game) == player.id -> "Saved"
         else -> null
     }
     val won = game.status == CompetitionGameStatus.Finished && game.winnerId == player.id
-    val tint = UchivaTokens.playerTints[if (game.scores.firstOrNull()?.playerId == player.id) 0 else 1]
+    val tint = palette.playerTints[if (sideIndex == 0) 0 else 1]
+    val accent = if (sideIndex == 0) palette.chartFirst else palette.chartSecond
+    val canTapCard = canScore && !state.busy && !state.canRetryPoint && state.pendingCorrection == null
+
+    val cardModifier = modifier
+        .clip(RoundedCornerShape(18.dp))
+        .championshipSweep(
+            active = won,
+            animate = animateWinner,
+            onCelebrated = onCelebrated,
+            primaryColor = palette.action,
+            roseColor = palette.rose,
+        )
+        .then(
+            if (canScore) {
+                Modifier.clickable(
+                    enabled = canTapCard,
+                    role = Role.Button,
+                    onClickLabel = "Add one point for ${player.displayName}",
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    state.awardCompetitionPoint(score.playerId)
+                }
+            } else Modifier,
+        )
+
     Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color(tint)),
+        modifier = cardModifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = tint),
         border = BorderStroke(
-            1.dp,
-            if (server == player.id || won) Color(UchivaTokens.action) else Color(UchivaTokens.border),
+            if (isServing || won) 1.5.dp else 1.dp,
+            if (isServing || won) palette.action else palette.border,
         ),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(UchivaTokens.spaceMedium.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(UchivaTokens.spaceSmall.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PlayerAvatar(loadAvatar, player, 44.dp)
+            PlayerAvatar(
+                loadAvatar = loadAvatar,
+                player = player,
+                size = 42.dp,
+                containerColor = if (palette.isDark) accent.copy(alpha = 0.22f) else Color.White,
+                contentColor = accent,
+            )
             Text(
                 player.displayName,
-                fontSize = UchivaTokens.typePlayer.sp,
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
             )
-            if (server != null) {
-                Text(
-                    if (server == player.id) "Serves next" else "",
-                    modifier = if (server == player.id) Modifier.clearAndSetSemantics {
-                        contentDescription = "${player.displayName} serves next"
-                    } else Modifier,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                )
+            Box(Modifier.sizeIn(minHeight = 18.dp), contentAlignment = Alignment.Center) {
+                when {
+                    won -> Text(
+                        "Winner",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.action,
+                    )
+                    isServing -> Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clearAndSetSemantics {
+                            contentDescription = "${player.displayName} serves next"
+                        },
+                    ) {
+                        Box(Modifier.size(6.dp).background(palette.action, CircleShape))
+                        Text(
+                            "Serves next",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.action,
+                        )
+                    }
+                }
             }
-            Box(Modifier.fillMaxWidth().sizeIn(minHeight = 86.dp), contentAlignment = Alignment.Center) {
-                if (won) VictoryHalo(Modifier.matchParentSize(), animateWinner, onCelebrated)
+            AnimatedContent(
+                targetState = score.points,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.9f, animationSpec = tween(180)))
+                        .togetherWith(fadeOut(tween(110)))
+                },
+                label = "Score transition",
+            ) { points ->
                 Text(
-                    score.points.toString(), fontSize = UchivaTokens.typeScore.sp, fontWeight = FontWeight.Bold,
+                    points.toString(),
+                    fontFamily = BarlowCondensedFamily,
+                    fontSize = 72.sp,
+                    lineHeight = 74.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.text,
                     style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                    modifier = if (won) Modifier.semantics { contentDescription = "Winner, ${score.points} points" } else Modifier,
-                )
-            }
-            if (canScore || pointStatus != null) {
-                Text(
-                    pointStatus.orEmpty(),
-                    modifier = Modifier.clearAndSetSemantics {
-                        liveRegion = LiveRegionMode.Polite
-                        if (pointStatus != null) contentDescription = "${player.displayName}: $pointStatus"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    textAlign = TextAlign.Center,
+                    modifier = if (won) Modifier.semantics {
+                        contentDescription = "Winner, $points points"
+                    } else Modifier,
                 )
             }
             if (canScore) {
-                Button(
-                    onClick = { state.awardCompetitionPoint(score.playerId) },
-                    enabled = !state.busy && !state.canRetryPoint && state.pendingCorrection == null,
-                    modifier = Modifier.semantics { contentDescription = "Add one point for ${player.displayName}" },
-                ) { Text("+1 point") }
+                Surface(
+                    color = accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f),
+                    contentColor = accent,
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        pointStatus ?: "+1 point",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                            .clearAndSetSemantics {
+                                liveRegion = LiveRegionMode.Polite
+                                if (pointStatus != null) contentDescription = "${player.displayName}: $pointStatus"
+                            },
+                    )
+                }
+            } else if (pointStatus != null) {
+                Text(
+                    pointStatus,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedText,
+                    modifier = Modifier.clearAndSetSemantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "${player.displayName}: $pointStatus"
+                    },
+                )
             }
         }
     }
 }
 
+/**
+ * Championship Shimmer & Rim Sweep: a luminous perimeter sweep + soft diagonal card sheen
+ * when a game finishes, settling into a clean steady highlight (and skipping motion if disabled).
+ */
 @Composable
-private fun VictoryHalo(modifier: Modifier, animate: Boolean, onCelebrated: () -> Unit) {
+private fun Modifier.championshipSweep(
+    active: Boolean,
+    animate: Boolean,
+    onCelebrated: () -> Unit,
+    primaryColor: Color,
+    roseColor: Color,
+): Modifier {
+    if (!active) return this
     val context = LocalContext.current
     val progress = remember { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(animate) {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (animate && scale > 0f) {
-            repeat(3) {
-                progress.snapTo(0f)
-                progress.animateTo(1f, tween(durationMillis = 950))
-            }
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = 1_150, easing = FastOutSlowInEasing))
         } else {
             progress.snapTo(1f)
         }
         if (animate) onCelebrated()
     }
-    Canvas(modifier) {
-        val spread = progress.value
-        for (index in 0 until 10) {
-            val angle = index * (2 * PI / 10)
-            val distance = if (index % 2 == 0) 0.47f else 0.36f
-            val offset = Offset(
-                cos(angle).toFloat() * size.width * distance,
-                sin(angle).toFloat() * size.height * distance,
-            ) * spread
-            drawCircle(
-                color = Color(if (index % 2 == 0) UchivaTokens.action else UchivaTokens.rose),
-                radius = (4f - spread * 1.6f).dp.toPx(),
-                center = center + offset,
-                alpha = if (spread < 0.12f) spread / 0.12f else 1f - 0.38f * spread,
-            )
+    val p = progress.value
+    val popScale = if (p < 0.28f) 1f + 0.03f * (p / 0.28f) else if (p < 0.56f) 1.03f - 0.03f * ((p - 0.28f) / 0.28f) else 1f
+    return this
+        .graphicsLayer {
+            scaleX = popScale
+            scaleY = popScale
         }
-    }
+        .drawWithContent {
+            drawContent()
+            if (p < 1f) {
+                val fade = if (p < 0.78f) 1f else (1f - p) / 0.22f
+                val sheenX = size.width * (-0.4f + 1.8f * p)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.20f * fade),
+                            roseColor.copy(alpha = 0.16f * fade),
+                            Color.Transparent,
+                        ),
+                        start = Offset(sheenX - size.width * 0.35f, 0f),
+                        end = Offset(sheenX + size.width * 0.35f, size.height),
+                    ),
+                )
+                val corner = CornerRadius(18.dp.toPx(), 18.dp.toPx())
+                rotate(degrees = p * 360f) {
+                    drawRoundRect(
+                        brush = Brush.sweepGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            0.78f to primaryColor.copy(alpha = 0.85f * fade),
+                            0.92f to Color.White.copy(alpha = 0.95f * fade),
+                            1f to Color.Transparent,
+                        ),
+                        cornerRadius = corner,
+                        style = Stroke(width = 3.dp.toPx()),
+                    )
+                }
+            }
+        }
 }
 
 private fun parseTime(value: String?): Long? =

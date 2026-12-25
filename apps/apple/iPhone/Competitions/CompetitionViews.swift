@@ -3,6 +3,7 @@ import UchivaCore
 
 struct CompetitionListView: View {
     let store: CompetitionStore
+    let directory: Directory
     let pick: (String) -> Void
 
     var body: some View {
@@ -11,19 +12,16 @@ struct CompetitionListView: View {
                 if summaries.isEmpty {
                     ContentUnavailableView("No competitions", systemImage: "trophy")
                 }
-                ForEach(summaries.filter(\.isOpen) + summaries.filter { !$0.isOpen }) { competition in
-                    Button { pick(competition.id) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(competition.name).font(.headline).foregroundStyle(Color(uchiva: UchivaTokens.text))
-                                Text(competition.roster.map(\.displayName).joined(separator: ", "))
-                                    .font(.subheadline).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
-                            }
-                            Spacer()
-                            StatusPill(label: competition.isOpen ? "Open" : "Ended", live: competition.isOpen)
-                            Image(systemName: "chevron.right").font(.caption)
-                                .foregroundStyle(Color(uchiva: UchivaTokens.mutedText)).accessibilityHidden(true)
-                        }
+                let open = summaries.filter(\.isOpen)
+                let ended = summaries.filter { !$0.isOpen }
+                if !open.isEmpty {
+                    Section {
+                        ForEach(open) { competition in competitionRow(competition) }
+                    }
+                }
+                if !ended.isEmpty {
+                    Section("Past competitions") {
+                        ForEach(ended) { competition in competitionRow(competition) }
                     }
                 }
             } else if store.problem == nil {
@@ -34,9 +32,46 @@ struct CompetitionListView: View {
                 Button("Retry") { Task { await store.list() } }
             }
         }
-        .navigationTitle("Competitions")
+        .scrollContentBackground(.hidden)
+        .background(UchivaColor.panel)
         .task { await store.list() }
         .refreshable { await store.list() }
+    }
+
+    private func competitionRow(_ competition: Competition) -> some View {
+        Button { pick(competition.id) } label: {
+            HStack(spacing: 12) {
+                AvatarStack(players: Array(competition.roster.prefix(3)), directory: directory)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(competition.name)
+                        .font(UchivaFont.subheading(15.5, relativeTo: .headline))
+                        .foregroundStyle(UchivaColor.text)
+                    Text(competition.roster.map(\.displayName).joined(separator: ", "))
+                        .font(.subheadline)
+                        .foregroundStyle(UchivaColor.mutedText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                StatusPill(label: competition.isOpen ? "Open" : "Ended", live: competition.isOpen)
+                Image(systemName: "chevron.right").font(.caption)
+                    .foregroundStyle(UchivaColor.mutedText).accessibilityHidden(true)
+            }
+        }
+        .listRowBackground(UchivaColor.card)
+    }
+}
+
+struct AvatarStack: View {
+    let players: [Player]
+    let directory: Directory
+
+    var body: some View {
+        HStack(spacing: -8) {
+            ForEach(Array(players.enumerated()), id: \.element.id) { index, player in
+                PlayerAvatar(player: player, directory: directory, size: 30, tintIndex: index)
+                    .overlay(Circle().stroke(UchivaColor.card, lineWidth: 2))
+            }
+        }
     }
 }
 
@@ -121,6 +156,7 @@ struct CompetitionDetailView: View {
     let id: String
     let viewer: Player
     let store: CompetitionStore
+    let directory: Directory
     let openGame: (GameReference) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
@@ -141,20 +177,24 @@ struct CompetitionDetailView: View {
                     HStack {
                         Text("First serve")
                         Spacer()
-                        Text((competition.firstServeStrategy ?? .alternate).title).foregroundStyle(.secondary)
+                        Text((competition.firstServeStrategy ?? .alternate).title).foregroundStyle(UchivaColor.mutedText)
                     }
+                    .listRowBackground(UchivaColor.card)
                     if competition.isOpen {
                         Button("Start game", systemImage: "plus") { setup = true }
+                            .listRowBackground(UchivaColor.card)
                     }
                 }
                 Section("Roster") {
-                    ForEach(competition.roster) { player in
-                        HStack {
-                            Text(player.displayName)
+                    ForEach(Array(competition.roster.enumerated()), id: \.element.id) { index, player in
+                        HStack(spacing: 10) {
+                            PlayerAvatar(player: player, directory: directory, size: 32, tintIndex: index)
+                            Text(player.displayName).foregroundStyle(UchivaColor.text)
                             Spacer()
                             let wins = competition.games?.filter { $0.status == .finished && $0.winnerId == player.id }.count ?? 0
-                            Text(wins == 1 ? "1 win" : "\(wins) wins").foregroundStyle(.secondary)
+                            Text(wins == 1 ? "1 win" : "\(wins) wins").foregroundStyle(UchivaColor.mutedText)
                         }
+                        .listRowBackground(UchivaColor.card)
                     }
                 }
                 Section("Game history") {
@@ -162,12 +202,15 @@ struct CompetitionDetailView: View {
                         gameRow(game, competition: competition)
                     }
                     if games.allSatisfy({ $0.status == .live }) {
-                        Text(games.isEmpty ? "No games yet" : "No finished or abandoned games yet").foregroundStyle(.secondary)
+                        Text(games.isEmpty ? "No games yet" : "No finished or abandoned games yet")
+                            .foregroundStyle(UchivaColor.mutedText)
+                            .listRowBackground(UchivaColor.card)
                     }
                 }
                 if competition.isOpen, competition.organizer?.id == viewer.id {
                     Section {
                         Button("End competition", role: .destructive) { end = true }
+                            .listRowBackground(UchivaColor.card)
                     }
                 }
             } else if store.problem == nil {
@@ -178,7 +221,17 @@ struct CompetitionDetailView: View {
                 Button("Retry") { Task { await store.refreshForDisplay(id) } }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(UchivaColor.panel)
         .navigationTitle(store.saved[id]?.name ?? "Competition")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let competition = store.saved[id], competition.isOpen {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Start game", systemImage: "plus") { setup = true }
+                }
+            }
+        }
         .task(id: scenePhase) { if scenePhase == .active { await store.watch(id) } }
         .refreshable { await store.refreshForDisplay(id) }
         .sheet(isPresented: $setup) {
@@ -197,24 +250,32 @@ struct CompetitionDetailView: View {
     }
 
     private func gameRow(_ game: CompetitionGame, competition: Competition) -> some View {
-        Button {
+        let rosterPlayers = game.players.compactMap { entry in
+            competition.roster.first { $0.id == entry.id }
+        }
+        return Button {
             openGame(GameReference(competitionId: id, gameId: game.id))
         } label: {
             HStack(spacing: 12) {
+                if !rosterPlayers.isEmpty {
+                    AvatarStack(players: rosterPlayers, directory: directory)
+                }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(game.players.map { competition.playerName($0.id) }.joined(separator: " · "))
-                        .font(.headline).foregroundStyle(Color(uchiva: UchivaTokens.text))
+                    Text(game.players.map { competition.playerName($0.id) }.joined(separator: " vs "))
+                        .font(UchivaFont.subheading(15, relativeTo: .headline))
+                        .foregroundStyle(UchivaColor.text)
                     StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
                 }
                 Spacer()
                 Text(game.players.map { String($0.score) }.joined(separator: " – "))
-                    .font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(.primary)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    .font(UchivaFont.score(26, relativeTo: .title2)).monospacedDigit()
+                    .foregroundStyle(UchivaColor.text)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(UchivaColor.mutedText)
                     .accessibilityHidden(true)
             }
         }
+        .listRowBackground(UchivaColor.card)
     }
-
 }
 
 private struct GameSetup: View {
@@ -245,12 +306,13 @@ private struct GameSetup: View {
                         ForEach(competition.roster.filter { $0.id != first }) { Text($0.displayName).tag($0.id) }
                     }
                 } else {
-                    Text(competition.roster.map(\.displayName).joined(separator: " · "))
+                    Text(competition.roster.map(\.displayName).joined(separator: " vs "))
                 }
                 Picker("Play to", selection: $target) {
                     Text("11").tag(11)
                     Text("21").tag(21)
                 }
+                .pickerStyle(.segmented)
                 Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
                     ForEach(ScoringMode.allCases) { Text($0.title).tag($0) }
                 }
@@ -297,21 +359,30 @@ struct StatusPill: View {
     let live: Bool
     var gameStatus: CompetitionGame.Status? = nil
 
-    private var colors: (foreground: UInt32, background: UInt32) {
+    private var colors: (foreground: Color, background: Color) {
         switch gameStatus {
-        case .live: (UchivaTokens.liveText, UchivaTokens.live)
-        case .finished: (UchivaTokens.finishedText, UchivaTokens.finished)
-        case .abandoned: (UchivaTokens.abandonedText, UchivaTokens.abandoned)
-        case nil: live ? (UchivaTokens.openText, UchivaTokens.open) : (UchivaTokens.endedText, UchivaTokens.ended)
+        case .live: (UchivaColor.liveFg, UchivaColor.liveBg)
+        case .finished: (UchivaColor.finishedFg, UchivaColor.finishedBg)
+        case .abandoned: (UchivaColor.abandonedFg, UchivaColor.abandonedBg)
+        case nil: live ? (UchivaColor.openFg, UchivaColor.openBg) : (UchivaColor.endedFg, UchivaColor.endedBg)
         }
     }
 
+    private var showDot: Bool {
+        gameStatus == .live || (gameStatus == nil && live)
+    }
+
     var body: some View {
-        Text(label)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(Color(uchiva: colors.foreground))
-            .background(Color(uchiva: colors.background), in: Capsule())
+        HStack(spacing: 5) {
+            if showDot {
+                Circle().fill(colors.foreground).frame(width: 6, height: 6)
+            }
+            Text(label)
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .foregroundStyle(colors.foreground)
+        .background(colors.background, in: Capsule())
     }
 }

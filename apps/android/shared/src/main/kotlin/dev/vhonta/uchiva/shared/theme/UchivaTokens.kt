@@ -14,6 +14,7 @@ internal object UchivaTokens {
     const val actionText = 0xFFFFFFFF
     const val rose = 0xFFFF5269
     const val servingRow = 0xFF943B54
+    const val servingOpponent = 0xFF254A87
     const val open = 0xFFE3F4EA
     const val openText = 0xFF15583B
     const val live = 0xFFFFF0CF
@@ -42,4 +43,42 @@ internal object UchivaTokens {
     const val radiusControl = 8
     const val radiusCard = 12
     val playerTints = listOf(0xFFFBECEF, 0xFFEEF4FB, 0xFFF0EDF8, 0xFFE9F4ED, 0xFFFBF1E2)
+    object Dark {
+        const val header = 0xFF0E1729
+        const val headerText = 0xFFF4F7FF
+        const val panel = 0xFF0E1729
+        const val card = 0xFF1B2D4C
+        const val surface = 0xFF15243E
+        const val text = 0xFFF4F7FF
+        const val mutedText = 0xFF9EB0CC
+        const val border = 0xFF2C436B
+        const val secondary = 0xFF22385E
+        const val action = 0xFFE54865
+        const val actionText = 0xFFFFFFFF
+        const val rose = 0xFFFF5E77
+        const val servingRow = 0xFF742039
+        const val servingOpponent = 0xFF1D3B6E
+        const val watchIdle = 0xFF131F36
+        const val watchContainer = 0xFF203457
+        const val watchContainerHigh = 0xFF2A426B
+        const val open = 0xFF143628
+        const val openText = 0xFF6BE0A6
+        const val live = 0xFF3B2D12
+        const val liveText = 0xFFFFCA63
+        const val finished = 0xFF1A2D52
+        const val finishedText = 0xFF8DB4FF
+        const val ended = 0xFF2A203E
+        const val endedText = 0xFFC9A8F5
+        const val abandoned = 0xFF3D1C27
+        const val abandonedText = 0xFFFF8EA1
+        const val controlBorder = 0xFF4A648F
+        const val danger = 0xFFFF6B81
+        const val chartFirst = 0xFFF0546E
+        const val chartSecond = 0xFF6B9BF2
+        const val chartAxis = 0xFF9EB0CC
+        const val chartGrid = 0xFF233759
+        const val chartTie = 0xFF6D83A8
+        const val chartSelection = 0xFF223659
+        val playerTints = listOf(0xFF2B1A28, 0xFF182947, 0xFF231D38, 0xFF162B24, 0xFF2E2417)
+    }
 }

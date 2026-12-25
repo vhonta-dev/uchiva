@@ -18,7 +18,10 @@ struct GameScoreboard: View {
     @State private var confirmAbandon = false
     @State private var takeoverNoticeVersion: Int?
     @State private var showRallies = false
-    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = CGFloat(UchivaTokens.typeScore)
+    @State private var sawLive = false
+    @State private var celebrated = false
+    @State private var scoreTapCount = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 72
 
     private var competition: Competition? { store.saved[reference.competitionId] }
     private var game: CompetitionGame? { competition?.games?.first { $0.id == reference.gameId } }
@@ -26,18 +29,28 @@ struct GameScoreboard: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 14) {
                 if let competition, let game {
-                    score(game, competition: competition)
+                    matchHeader(game, competition: competition)
+                    scoreCards(game, competition: competition)
                     if !historyOnly { controls(game, competition: competition) }
                     if historyOnly || game.status != .live {
                         rallies(game, competition: competition)
                     } else {
                         DisclosureGroup("Rally history", isExpanded: $showRallies) {
-                            if showRallies { rallies(game, competition: competition) }
+                            if showRallies {
+                                Divider().padding(.vertical, 6)
+                                rallies(game, competition: competition, embedded: true)
+                            }
                         }
+                        .font(UchivaFont.subheading(15, relativeTo: .headline))
+                        .foregroundStyle(UchivaColor.text)
                         .padding(14)
-                        .background(Color(uchiva: UchivaTokens.card), in: RoundedRectangle(cornerRadius: 12))
+                        .background(UchivaColor.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(UchivaColor.border, lineWidth: 1)
+                        )
                     }
                 } else if let problem = store.problem {
                     ContentUnavailableView("Game unavailable", systemImage: "exclamationmark.circle", description: Text(problem))
@@ -45,22 +58,37 @@ struct GameScoreboard: View {
                     ProgressView("Loading scoreboard").frame(maxWidth: .infinity)
                 }
                 if let problem = store.problem, game != nil {
-                    Text(problem).font(.footnote).foregroundStyle(.secondary)
+                    Text(problem)
+                        .font(.footnote)
+                        .foregroundStyle(UchivaColor.abandonedFg)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(UchivaColor.abandonedBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
             .padding(16)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(uchiva: UchivaTokens.panel))
-        .navigationTitle(competition?.name ?? "Scoreboard")
+        .background(UchivaColor.panel.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button("Refresh", systemImage: "arrow.clockwise") {
-                Task { await store.refreshForDisplay(reference.competitionId) }
+            ToolbarItem(placement: .principal) {
+                if let competition, let game {
+                    navStatusPill(game, competition: competition)
+                }
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Refresh", systemImage: "arrow.clockwise") {
+                    Task { await store.refreshForDisplay(reference.competitionId) }
+                }
+                if let competition, let game, !historyOnly, hasOverflowActions(game, competition: competition) {
+                    overflowMenu(game, competition: competition)
+                }
             }
         }
         .refreshable { await store.refreshForDisplay(reference.competitionId) }
+        .sensoryFeedback(.impact(weight: .medium), trigger: scoreTapCount)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             if enteredAtRevision == nil {
@@ -77,6 +105,12 @@ struct GameScoreboard: View {
             if historyOnly || showRallies || game?.status == .finished || game?.status == .abandoned {
                 await loadHistory()
             }
+        }
+        .onChange(of: game?.status) { _, status in
+            if status == .live { sawLive = true }
+        }
+        .onAppear {
+            if game?.status == .live { sawLive = true }
         }
         .onChange(of: competition?.revision) { _, revision in
             guard let revision, let game, let competition else { return }
@@ -99,118 +133,256 @@ struct GameScoreboard: View {
         }
     }
 
-    private func score(_ game: CompetitionGame, competition: Competition) -> some View {
+    private func navStatusPill(_ game: CompetitionGame, competition: Competition) -> some View {
+        let dotColor: Color = switch game.status {
+        case .live: UchivaColor.liveFg
+        case .finished: UchivaColor.finishedFg
+        case .abandoned: UchivaColor.abandonedFg
+        }
+        return HStack(spacing: 6) {
+            Circle().fill(dotColor).frame(width: 6, height: 6)
+            Text(game.status == .live ? "Live" : game.result(in: competition))
+                .font(.caption.weight(.bold))
+                .lineLimit(1)
+            ElapsedGameTime(start: game.createdAt, end: game.endedAt, live: game.status == .live)
+        }
+        .foregroundStyle(UchivaColor.text)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .uchivaGlassCapsule()
+    }
+
+    private func matchHeader(_ game: CompetitionGame, competition: Competition) -> some View {
+        let matchup = game.players.map { competition.playerName($0.id) }.joined(separator: " vs ")
+        return VStack(spacing: 3) {
+            Text(matchup)
+                .font(UchivaFont.heading(22, relativeTo: .title2))
+                .foregroundStyle(UchivaColor.text)
+                .multilineTextAlignment(.center)
+            Text("\(competition.name) · First to \(game.target) · Win by 2")
+                .font(.footnote)
+                .foregroundStyle(UchivaColor.mutedText)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func scoreCards(_ game: CompetitionGame, competition: Competition) -> some View {
+        let canScore = !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live && !game.twoWatch
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
-                Spacer()
-                ElapsedGameTime(start: game.createdAt, end: game.endedAt, live: game.status == .live)
-            }
-            Text("First to \(game.target) · Win by 2").font(.footnote)
-                .foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        return VStack(spacing: 10) {
             layout {
-                ForEach(game.players) { score in
-                    let tint = UchivaTokens.playerTints[game.players.first?.id == score.id ? 0 : 1]
-                    let emphasized = game.nextServer == score.id || game.winnerId == score.id
-                    VStack(spacing: 8) {
-                        if let player = competition.roster.first(where: { $0.id == score.id }) {
-                            PlayerAvatar(player: player, directory: directory, size: 44)
-                        }
-                        Text(competition.playerName(score.id)).font(.headline)
-                            .multilineTextAlignment(.center)
-                        Text(score.score, format: .number)
-                            .font(.system(size: scoreSize, weight: .bold, design: .rounded)).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                        if competition.isOpen, let next = game.nextServer {
-                            Label("Serves next", systemImage: "circle.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color(uchiva: UchivaTokens.action))
-                                .opacity(next == score.id ? 1 : 0)
-                                .accessibilityHidden(next != score.id)
-                        }
-                        if !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live && !game.twoWatch {
-                            Button("+1 point") {
-                                submit(.points, body: .init(playerId: score.id, actionId: GameCommand.id(), modeVersion: game.modeVersion))
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(store.working || awaiting != nil)
-                            .accessibilityLabel("Point for \(competition.playerName(score.id))")
-                        }
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity)
-                    .background(Color(uchiva: tint), in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(
-                        Color(uchiva: emphasized ? UchivaTokens.action : UchivaTokens.border)
-                    ))
+                ForEach(Array(game.players.enumerated()), id: \.element.id) { index, score in
+                    scoreCard(score, index: index, game: game, competition: competition, canScore: canScore)
                 }
             }
             if competition.isOpen, game.status == .live, game.switchHands == true {
                 Label("Switch hands", systemImage: "arrow.left.arrow.right")
                     .font(.callout.weight(.semibold))
+                    .foregroundStyle(UchivaColor.liveFg)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(UchivaColor.liveBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
+    }
+
+    @ViewBuilder
+    private func scoreCard(
+        _ score: CompetitionGame.Score,
+        index: Int,
+        game: CompetitionGame,
+        competition: Competition,
+        canScore: Bool
+    ) -> some View {
+        let isServing = competition.isOpen && game.nextServer == score.id
+        let isWinner = game.status == .finished && game.winnerId == score.id
+        let emphasized = isServing || isWinner
+        let accent = index == 0 ? UchivaColor.chartFirst : UchivaColor.chartSecond
+        let cardContent = VStack(spacing: 6) {
+            if let player = competition.roster.first(where: { $0.id == score.id }) {
+                PlayerAvatar(player: player, directory: directory, size: 42, tintIndex: index)
+            }
+            Text(competition.playerName(score.id))
+                .font(UchivaFont.heading(17, relativeTo: .headline))
+                .foregroundStyle(UchivaColor.text)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            Group {
+                if isWinner {
+                    Text("Winner")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(UchivaColor.action)
+                } else if isServing {
+                    HStack(spacing: 5) {
+                        Circle().fill(UchivaColor.action).frame(width: 6, height: 6)
+                        Text("Serves next")
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(UchivaColor.action)
+                } else {
+                    Text(" ").font(.caption.weight(.bold))
+                }
+            }
+            .frame(minHeight: 16)
+            .accessibilityHidden(!isServing && !isWinner)
+
+            Text(score.score, format: .number)
+                .font(UchivaFont.score(scoreSize, relativeTo: .largeTitle)).monospacedDigit()
+                .foregroundStyle(UchivaColor.text)
+                .contentTransition(.numericText())
+                .animation(.snappy(duration: 0.22), value: score.score)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+
+            if canScore {
+                Text("+1 point")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(accent.opacity(0.16), in: Capsule())
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        .background(UchivaColor.playerTint(index), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(emphasized ? UchivaColor.action : UchivaColor.border, lineWidth: emphasized ? 1.5 : 1)
+        )
+        .overlay {
+            ChampionshipSweepOverlay(
+                active: isWinner,
+                animate: sawLive && !celebrated,
+                cornerRadius: 18,
+                onCelebrated: { celebrated = true }
+            )
+        }
+
+        if canScore {
+            Button {
+                scoreTapCount += 1
+                submit(.points, body: .init(playerId: score.id, actionId: GameCommand.id(), modeVersion: game.modeVersion))
+            } label: {
+                cardContent
+            }
+            .buttonStyle(.plain)
+            .disabled(store.working || awaiting != nil)
+            .accessibilityLabel("Add one point for \(competition.playerName(score.id)), score \(score.score)")
+        } else {
+            cardContent
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func hasOverflowActions(_ game: CompetitionGame, competition: Competition) -> Bool {
+        guard competition.isOpen, game.status == .live else { return false }
+        let scorer = game.creatorId == viewer.id
+        let participates = game.players.contains { $0.id == viewer.id }
+        let canAbandon = competition.organizer?.id == viewer.id || participates
+        return scorer || (participates && !scorer && !game.twoWatch) || canAbandon
+    }
+
+    private func overflowMenu(_ game: CompetitionGame, competition: Competition) -> some View {
+        let scorer = game.creatorId == viewer.id
+        let participates = game.players.contains { $0.id == viewer.id }
+        let canAbandon = competition.organizer?.id == viewer.id || participates
+        return Menu {
+            if scorer {
+                Button(game.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") {
+                    submit(.scoringMode, body: .init(
+                        actionId: GameCommand.id(), modeVersion: game.modeVersion ?? 0,
+                        mode: game.twoWatch ? .single : .twoWatch
+                    ))
+                }
+            }
+            if participates, !scorer, !game.twoWatch {
+                Button("Take over scoring") {
+                    submit(.scorer, body: .init(modeVersion: game.modeVersion))
+                }
+            }
+            if canAbandon {
+                Divider()
+                Button("Abandon game", role: .destructive) { confirmAbandon = true }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .accessibilityLabel("Match options")
+        }
+        .disabled(store.working || awaiting != nil)
     }
 
     @ViewBuilder private func controls(_ game: CompetitionGame, competition: Competition) -> some View {
         let participates = game.players.contains { $0.id == viewer.id }
         let scorer = game.creatorId == viewer.id
         let successor = competition.successor(of: game)
-        if let awaiting {
-            Button("Retry \(awaiting.action.label.lowercased())") { submit(awaiting.action, body: awaiting.body) }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.working)
-        }
-        VStack(alignment: .leading, spacing: 12) {
+        let canScore = competition.isOpen && scorer && game.status == .live && !game.twoWatch
+
+        VStack(spacing: 12) {
+            if let awaiting {
+                Button("Retry \(awaiting.action.label.lowercased())") { submit(awaiting.action, body: awaiting.body) }
+                    .uchivaGlassButton(prominent: true)
+                    .tint(UchivaColor.action)
+                    .disabled(store.working)
+            }
+
             if competition.isOpen, scorer || (game.twoWatch && participates), successor == nil, let history = game.history {
-                HStack {
-                    correction(.undo, history.undo, version: history.version, modeVersion: game.modeVersion)
-                    correction(.redo, history.redo, version: history.version, modeVersion: game.modeVersion)
-                }
-            }
-            if competition.isOpen, game.status == .live, scorer || game.modeVersion != nil {
-                Text((game.scoringMode ?? .single).title).font(.footnote)
-                if scorer {
-                    Button(game.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") {
-                        submit(.scoringMode, body: .init(
-                            actionId: GameCommand.id(), modeVersion: game.modeVersion ?? 0,
-                            mode: game.twoWatch ? .single : .twoWatch
-                        ))
-                    }
-                    if let takeoverNoticeVersion, takeoverNoticeVersion == game.modeVersion {
-                        Text("Check any pending rally with the other player before scoring.").font(.footnote)
+                UchivaGlassBar(spacing: 8) {
+                    HStack(spacing: 8) {
+                        correction(.undo, history.undo, version: history.version, modeVersion: game.modeVersion)
+                        correction(.redo, history.redo, version: history.version, modeVersion: game.modeVersion)
                     }
                 }
             }
-            if competition.isOpen, participates, !scorer, game.status == .live, !game.twoWatch {
-                Button("Take over scoring") { submit(.scorer, body: .init(modeVersion: game.modeVersion)) }
+
+            if competition.isOpen, game.status == .live {
+                let hint: String = {
+                    if canScore { return "Tap a player card to score" }
+                    if game.twoWatch { return "Two-watch scoring · Use watches to score" }
+                    if participates && !scorer { return "\(competition.playerName(game.creatorId)) is scoring · Use ⋯ to take over" }
+                    return (game.scoringMode ?? .single).title
+                }()
+                Text(hint)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(UchivaColor.mutedText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(UchivaColor.secondary, in: Capsule())
+
+                if let takeoverNoticeVersion, takeoverNoticeVersion == game.modeVersion {
+                    Text("Check any pending rally with the other player before scoring.")
+                        .font(.footnote)
+                        .foregroundStyle(UchivaColor.mutedText)
+                        .multilineTextAlignment(.center)
+                }
             }
-            if competition.isOpen, game.status == .live,
-               competition.organizer?.id == viewer.id || game.players.contains(where: { $0.id == viewer.id }) {
-                Button("Abandon game", role: .destructive) { confirmAbandon = true }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color(uchiva: UchivaTokens.danger))
-                    .frame(minHeight: 44)
-            }
+
             if scorer, successor == nil, game.status == .finished, game.winnerId != nil,
                let version = game.historyVersion {
-                if competition.isOpen {
-                    Button("Rematch") {
-                        submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
+                UchivaGlassBar(spacing: 10) {
+                    HStack(spacing: 10) {
+                        if competition.isOpen {
+                            Button("Rematch") {
+                                submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .uchivaGlassButton(prominent: true)
+                            .tint(UchivaColor.action)
+                        }
+                        if game.dismissalRevision == nil {
+                            Button("Finish") { submit(.dismiss, body: .init(expectedHistoryVersion: version)) }
+                                .frame(maxWidth: .infinity)
+                                .uchivaGlassButton(prominent: false)
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(uchiva: UchivaTokens.action))
-                }
-                if game.dismissalRevision == nil {
-                    Button("Finish") { submit(.dismiss, body: .init(expectedHistoryVersion: version)) }
                 }
             }
         }
-        .buttonStyle(.bordered)
-        .tint(Color(uchiva: UchivaTokens.mutedText))
         .disabled(store.working || awaiting != nil)
     }
 
@@ -221,21 +393,30 @@ struct GameScoreboard: View {
             guard let target else { return }
             submit(action, body: .init(actionId: GameCommand.id(), targetId: target.targetId, expectedSequence: version, modeVersion: modeVersion))
         } label: {
-            VStack {
-                Text(action.label).font(.headline)
-                if let target { Text(target.label).font(.caption) }
+            VStack(spacing: 1) {
+                Text(action.label).font(.subheadline.weight(.semibold))
+                Text(target?.label ?? "None")
+                    .font(.caption2)
+                    .foregroundStyle(UchivaColor.mutedText)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .foregroundStyle(target == nil ? UchivaColor.mutedText.opacity(0.5) : UchivaColor.text)
+            .uchivaGlassCapsule(interactive: target != nil)
         }
+        .buttonStyle(.plain)
         .disabled(target == nil)
     }
 
-    private func rallies(_ game: CompetitionGame, competition: Competition) -> some View {
+    private func rallies(_ game: CompetitionGame, competition: Competition, embedded: Bool = false) -> some View {
         RallyPanel(
             players: game.players.map { ($0.id, competition.playerName($0.id)) },
             rows: history?.rallies.map(\.scores),
             finished: game.status == .finished,
             problem: historyError,
+            embedded: embedded,
             retry: { Task { await loadHistory() } }
         )
     }
@@ -274,32 +455,48 @@ struct RallyPanel: View {
     let rows: [[String: Int]]?
     let finished: Bool
     let problem: String?
+    var embedded = false
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Rally history").font(.headline).accessibilityAddTraits(.isHeader)
+        let content = VStack(alignment: .leading, spacing: 12) {
+            if !embedded {
+                Text("Rally history")
+                    .font(UchivaFont.subheading(16, relativeTo: .headline))
+                    .foregroundStyle(UchivaColor.text)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if let rows, !rows.isEmpty {
                 ScoreProgressionChart(players: players, rows: rows, finished: finished)
                 DisclosureGroup("Rally scores") {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, scores in
                         let score = players.map { "\($0.name) \(scores[$0.id] ?? 0)" }.joined(separator: ", ")
-                        Text("Rally \(index + 1): \(score)").font(.callout)
+                        Text("Rally \(index + 1): \(score)").font(.callout).foregroundStyle(UchivaColor.text)
                     }
                 }
             } else if rows != nil {
-            Text("No rallies yet").foregroundStyle(.secondary)
+                Text("No rallies yet").foregroundStyle(UchivaColor.mutedText)
             } else if problem == nil {
                 ProgressView("Loading rally history")
             }
             if let problem {
-                Text(problem).font(.callout).foregroundStyle(.secondary)
+                Text(problem).font(.callout).foregroundStyle(UchivaColor.mutedText)
                 Button("Retry history", action: retry)
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uchiva: UchivaTokens.card), in: RoundedRectangle(cornerRadius: 12))
+
+        if embedded {
+            content
+        } else {
+            content
+                .padding(14)
+                .background(UchivaColor.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(UchivaColor.border, lineWidth: 1)
+                )
+        }
     }
 }
 
@@ -316,9 +513,8 @@ private struct ElapsedGameTime: View {
                     let clock = seconds >= 3600
                         ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
                         : String(format: "%d:%02d", seconds / 60, seconds % 60)
-                    Text(clock).font(.title3.weight(.semibold).monospacedDigit())
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color(uchiva: UchivaTokens.secondary), in: RoundedRectangle(cornerRadius: 8))
+                    Text("· \(clock)")
+                        .font(UchivaFont.timer(16, relativeTo: .callout)).monospacedDigit()
                         .accessibilityLabel("Elapsed time \(clock)")
                 }
             }

@@ -17,7 +17,7 @@ struct UchivaApp: App {
         WindowGroup {
             if let session, let bridge {
                 PhoneShell(session: session, bridge: bridge)
-                    .tint(Color(uchiva: UchivaTokens.action))
+                    .tint(UchivaColor.action)
                     .onOpenURL { url in _ = GIDSignIn.sharedInstance.handle(url) }
             } else {
                 ContentUnavailableView(
@@ -45,7 +45,6 @@ private struct PhoneShell: View {
         }
         .onChange(of: session.scope) { _, _ in bridge.accountChanged() }
         .onChange(of: session.hasRestored) { _, _ in bridge.publish(nil, revision: nil) }
-        .preferredColorScheme(.light)
         .task(id: [String(describing: scenePhase), session.scope?.uuidString ?? ""]) {
             guard scenePhase == .active, session.player != nil else { return }
             while !Task.isCancelled {
@@ -59,76 +58,105 @@ private struct PhoneShell: View {
     }
 
     private var signIn: some View {
-        VStack(spacing: 0) {
-            header
-            if session.busy { ProgressView().progressViewStyle(.linear).accessibilityLabel("Loading") }
-            if let message = session.message {
-                Text(message).font(.callout).padding().frame(maxWidth: .infinity, alignment: .leading)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+        ScrollView {
+            VStack(spacing: 20) {
+                if session.busy {
+                    ProgressView().progressViewStyle(.linear).accessibilityLabel("Loading")
+                }
+
+                VStack(spacing: 10) {
+                    Image("UchivaMark")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 68, height: 68)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityHidden(true)
+                    Text("Uchiva")
+                        .font(UchivaFont.heading(28, relativeTo: .largeTitle))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Keep score and follow your competitions.")
+                        .font(.subheadline)
+                        .foregroundStyle(UchivaColor.mutedText)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 36)
+
+                if let message = session.message {
+                    Text(message)
+                        .font(.callout)
+                        .foregroundStyle(UchivaColor.abandonedFg)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(UchivaColor.abandonedBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 14) {
                     if let registration = session.registration {
                         if let approval = registration.approval {
-                            Text("Account approval").font(.title2.weight(.semibold))
-                            Text(approval.message)
+                            Text("Account approval").font(UchivaFont.heading(20, relativeTo: .title3))
+                            Text(approval.message).foregroundStyle(UchivaColor.mutedText)
                             Button("Check approval") { Task { await session.register(nil) } }
                                 .buttonStyle(.borderedProminent)
+                                .frame(maxWidth: .infinity)
                         } else {
-                            Text("Create your player profile").font(.title2.weight(.semibold))
-                            Text(registration.email).foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
+                            Text("Create your player profile").font(UchivaFont.heading(20, relativeTo: .title3))
+                            Text(registration.email).foregroundStyle(UchivaColor.mutedText)
                             TextField("Display name", text: $displayName)
-                                .textFieldStyle(.roundedBorder).textContentType(.nickname)
+                                .textFieldStyle(.roundedBorder)
+                                .textContentType(.nickname)
                             Button("Request approval") { Task { await session.register(displayName) } }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .frame(maxWidth: .infinity)
                         }
                         Button("Cancel", role: .cancel) { Task { await session.signOut() } }
+                            .frame(maxWidth: .infinity)
                     } else {
-                        VStack(alignment: .center, spacing: 14) {
-                            Text("Sign in to Uchiva").font(.title2.weight(.semibold))
-                            Text("Keep score and follow your competitions.")
-                                .foregroundStyle(Color(uchiva: UchivaTokens.mutedText))
-                                .multilineTextAlignment(.center)
+                        VStack(spacing: 12) {
+                            Text("Sign in to Uchiva")
+                                .font(UchivaFont.heading(20, relativeTo: .title3))
                             Button { Task { await session.signIn(.google) } } label: {
-                                Text("Continue with Google").foregroundStyle(Color(uchiva: UchivaTokens.actionText)).frame(maxWidth: .infinity)
-                            }.buttonStyle(.borderedProminent).controlSize(.large)
+                                Text("Continue with Google")
+                                    .font(.headline)
+                                    .foregroundStyle(UchivaColor.text)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(UchivaColor.secondary)
                             AppleSignInButton { Task { await session.signIn(.apple) } }
                                 .frame(height: 48)
-                            Text("If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).").font(.footnote)
-
+                            Text("If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).")
+                                .font(.footnote)
+                                .foregroundStyle(UchivaColor.mutedText)
+                                .multilineTextAlignment(.center)
                         }
-                        .padding(24)
-                        .frame(maxWidth: .infinity)
-                        .background(Color(uchiva: UchivaTokens.card), in: RoundedRectangle(cornerRadius: 12))
-                        .padding(.top, 40)
                     }
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity)
+                .background(UchivaColor.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(UchivaColor.border, lineWidth: 1)
+                )
+
+                HStack(spacing: 18) {
                     if let privacy = try? session.api.url("/privacy") {
                         Link("Privacy policy", destination: privacy).font(.footnote)
                     }
-                    if let deletion = try? session.api.url("/account/deletion") {
+                    if let deletion = try? session.api.url("/delete-account") {
                         Link("Delete account", destination: deletion).font(.footnote)
                     }
                 }
-                .frame(maxWidth: 420)
-                .frame(maxWidth: .infinity)
-                .padding(24)
+                .padding(.top, 4)
             }
-            .disabled(session.busy)
+            .frame(maxWidth: 420)
+            .frame(maxWidth: .infinity)
+            .padding(24)
         }
-        .background(Color(uchiva: UchivaTokens.panel))
-        .foregroundStyle(Color(uchiva: UchivaTokens.text))
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image("UchivaMark").resizable().scaledToFit().frame(width: 32, height: 32).accessibilityHidden(true)
-            Text("Uchiva").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Spacer()
-
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .foregroundStyle(Color(uchiva: UchivaTokens.text))
-        .background(Color(uchiva: UchivaTokens.panel).ignoresSafeArea(edges: .top))
+        .disabled(session.busy)
+        .background(UchivaColor.panel.ignoresSafeArea())
+        .foregroundStyle(UchivaColor.text)
     }
 }

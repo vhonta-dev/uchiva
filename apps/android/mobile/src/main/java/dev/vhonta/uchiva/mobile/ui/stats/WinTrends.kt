@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +30,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vhonta.uchiva.mobile.data.stats.StatsTrend
-import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
+import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
+import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -56,31 +56,46 @@ private fun wins(count: Int) = "$count ${if (count == 1) "win" else "wins"}"
 @Composable
 internal fun WinTrends(weeks: List<StatsTrend>, months: List<StatsTrend>, viewer: String, opponent: String) {
     if (weeks.isEmpty() && months.isEmpty()) return
+    val palette = LocalUchivaPalette.current
     var weekly by rememberSaveable { mutableStateOf(weeks.isNotEmpty()) }
     var showValues by rememberSaveable { mutableStateOf(false) }
     val periods = if (weekly) weeks else months
     val plotted = periods.takeLast(12)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(UchivaTokens.card))) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Trends", style = MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = weekly, onClick = { weekly = true }, label = { Text("By week") })
                 FilterChip(selected = !weekly, onClick = { weekly = false }, label = { Text("By month") })
             }
-            if (plotted.isEmpty()) Text("No results for this period.")
+            if (plotted.isEmpty()) Text("No results for this period.", color = palette.mutedText)
             else {
-                Text("${plotted.sumOf { it.games }} games · ${plotted.size} ${if (plotted.size == 1) "period" else "periods"} shown", style = MaterialTheme.typography.bodySmall, color = Color(UchivaTokens.chartAxis))
+                Text(
+                    "${plotted.sumOf { it.games }} games · ${plotted.size} ${if (plotted.size == 1) "period" else "periods"} shown",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.chartAxis,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("$viewer ${wins(plotted.sumOf { it.viewerWins })}", color = Color(UchivaTokens.chartFirst), style = MaterialTheme.typography.labelLarge)
-                    Text("$opponent ${wins(plotted.sumOf { it.opponentWins })}", color = Color(UchivaTokens.chartSecond), style = MaterialTheme.typography.labelLarge)
+                    Text("$viewer ${wins(plotted.sumOf { it.viewerWins })}", color = palette.chartFirst, style = MaterialTheme.typography.labelLarge)
+                    Text("$opponent ${wins(plotted.sumOf { it.opponentWins })}", color = palette.chartSecond, style = MaterialTheme.typography.labelLarge)
                 }
                 GroupedWinsChart(plotted, viewer, opponent)
                 val latest = plotted.last()
-                Text("${periodLabel(latest.period)} · $viewer ${wins(latest.viewerWins)} · $opponent ${wins(latest.opponentWins)}", style = MaterialTheme.typography.bodySmall, color = Color(UchivaTokens.chartAxis))
-                TextButton(onClick = { showValues = !showValues }) { Text(if (showValues) "Hide trend values" else "Show trend values") }
+                Text(
+                    "${periodLabel(latest.period)} · $viewer ${wins(latest.viewerWins)} · $opponent ${wins(latest.opponentWins)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.chartAxis,
+                )
+                TextButton(onClick = { showValues = !showValues }) {
+                    Text(if (showValues) "Hide trend values" else "Show trend values")
+                }
                 if (showValues) periods.asReversed().forEach { period ->
                     Text("${period.period} · ${period.games} games", style = MaterialTheme.typography.labelLarge)
-                    Text("$viewer ${wins(period.viewerWins)}, ${period.viewerPoints} points · $opponent ${wins(period.opponentWins)}, ${period.opponentPoints} points", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "$viewer ${wins(period.viewerWins)}, ${period.viewerPoints} points · $opponent ${wins(period.opponentWins)}, ${period.opponentPoints} points",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedText,
+                    )
                 }
             }
         }
@@ -89,11 +104,12 @@ internal fun WinTrends(weeks: List<StatsTrend>, months: List<StatsTrend>, viewer
 
 @Composable
 private fun GroupedWinsChart(periods: List<StatsTrend>, viewer: String, opponent: String) {
+    val palette = LocalUchivaPalette.current
     val measurer = rememberTextMeasurer()
-    val axis = Color(UchivaTokens.chartAxis)
-    val first = Color(UchivaTokens.chartFirst)
-    val second = Color(UchivaTokens.chartSecond)
-    val grid = Color(UchivaTokens.chartGrid)
+    val axis = palette.chartAxis
+    val first = palette.chartFirst
+    val second = palette.chartSecond
+    val grid = palette.chartGrid
     val labelStyle = TextStyle(color = axis, fontSize = 12.sp)
     val maximum = periods.maxOf { maxOf(it.viewerWins, it.opponentWins) }
     val increment = chartStep(maximum)
@@ -116,7 +132,13 @@ private fun GroupedWinsChart(periods: List<StatsTrend>, viewer: String, opponent
             drawText(layout, topLeft = Offset(labelX, y - layout.size.height / 2f))
         }
         for (tick in 0..limit step increment) {
-            drawLine(grid, Offset(left, y(tick)), Offset(right, y(tick)), strokeWidth = 1.dp.toPx(), pathEffect = if (tick == 0) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+            drawLine(
+                grid,
+                Offset(left, y(tick)),
+                Offset(right, y(tick)),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = if (tick == 0) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
+            )
             label(tick.toString(), left - 6.dp.toPx(), y(tick), alignEnd = true)
         }
         val labelEvery = maxOf(1, ceil(54.dp.toPx() / step).toInt())
@@ -128,7 +150,9 @@ private fun GroupedWinsChart(periods: List<StatsTrend>, viewer: String, opponent
             if (period.viewerWins > 0) drawRoundRect(first, Offset(x1, y(period.viewerWins)), Size(bar, bottom - y(period.viewerWins)), radius)
             if (period.opponentWins > 0) drawRoundRect(second, Offset(x2, y(period.opponentWins)), Size(bar, bottom - y(period.opponentWins)), radius)
             val last = index == periods.lastIndex
-            if (last || (index % labelEvery == 0 && (periods.lastIndex - index) * step >= 54.dp.toPx())) label(periodLabel(period.period), center, bottom + 14.dp.toPx())
+            if (last || (index % labelEvery == 0 && (periods.lastIndex - index) * step >= 54.dp.toPx())) {
+                label(periodLabel(period.period), center, bottom + 14.dp.toPx())
+            }
             if (last && bar >= 13.dp.toPx()) {
                 label(period.viewerWins.toString(), x1 + bar / 2, y(period.viewerWins) - 7.dp.toPx(), labelStyle.copy(color = first))
                 label(period.opponentWins.toString(), x2 + bar / 2, y(period.opponentWins) - 7.dp.toPx(), labelStyle.copy(color = second))
