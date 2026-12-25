@@ -46,7 +46,10 @@ function competitionView(row: CompetitionRow, roster: RosterRow[]) {
             avatar_key: row.organizer_avatar_key,
           })
         : null,
-    roster: roster.map(publicPlayer),
+    roster: roster.map((member) => ({
+      ...publicPlayer(member),
+      role: member.role,
+    })),
     createdAt: row.created_at,
     endedAt: row.ended_at,
     status: row.ended_at === null ? "open" : "ended",
@@ -290,25 +293,30 @@ export class CompetitionsService {
     const competition = requireCompetition(detail.competition);
     const game = requireGame(detail.game);
     const organizer = game.creator_id === actorId;
-    if (
-      !organizer &&
-      actorId !== game.first_player_id &&
-      actorId !== game.second_player_id
-    ) {
+    const isParticipant = participates(game, actorId);
+    const isRosterOperator = detail.memberRole === "operator";
+    if (!organizer && !isParticipant && !isRosterOperator) {
       throw apiError(
         403,
         "NOT_GAME_PARTICIPANT",
-        "Only the players can open this scoreboard on a watch.",
+        "Only the players or competition operators can open this scoreboard on a watch.",
       );
     }
 
     const saved = gameView(game);
-    const players = saved.players.map(({ id, score }) => ({
-      id,
-      score,
-      name:
-        detail.players.find((player) => player.id === id)?.display_name ?? "",
-    }));
+    const players = saved.players.map(({ id, score }) => {
+      const info = detail.players.find((player) => player.id === id);
+      return {
+        id,
+        score,
+        name: info?.display_name ?? "",
+        isGuest: info?.is_guest === true,
+      };
+    });
+    const viewerRole = isParticipant
+      ? ("player" as const)
+      : ("operator" as const);
+    const hasGuest = players.some((player) => player.isGuest);
     const competitionOpen = competition.ended_at === null;
     const history = canCorrect(game, actorId)
       ? correctionView(game, detail.commands, actorId)
@@ -326,6 +334,7 @@ export class CompetitionsService {
       competitionOpen,
       target: game.target,
       players,
+      viewerRole,
       result,
       winnerId: game.winner_id,
       organizer,
@@ -336,9 +345,14 @@ export class CompetitionsService {
       canScore: inProgress && (organizer || game.scoring_mode === "two-watch"),
       canAbandon:
         inProgress &&
-        (participates(game, actorId) || competition.organizer_id === actorId),
-      canTakeOver: !organizer && inProgress && game.scoring_mode === "single",
-      canChangeScoringMode: organizer && inProgress,
+        (isParticipant || organizer || competition.organizer_id === actorId),
+      canTakeOver:
+        !organizer &&
+        inProgress &&
+        game.scoring_mode === "single" &&
+        (isParticipant || isRosterOperator),
+      canChangeScoringMode:
+        organizer && inProgress && viewerRole === "player" && !hasGuest,
       scoringMode: game.scoring_mode,
       modeVersion: game.scoring_mode_version,
       recentActionIds: detail.recentActions.map(({ command_id }) => command_id),
@@ -354,8 +368,7 @@ export class CompetitionsService {
         detail.flags?.rematched === false,
       canRematch:
         organizer &&
-        (actorId === game.first_player_id ||
-          actorId === game.second_player_id) &&
+        (isParticipant || isRosterOperator) &&
         competitionOpen &&
         game.status === "finished" &&
         game.winner_id !== null &&
@@ -375,17 +388,55 @@ export class CompetitionsService {
     organizerId: string,
     input: {
       name: string;
-      playerIds: string[];
+      playerIds?: string[];
+      operatorIds?: string[];
+      guests?: { name: string }[];
       firstServeStrategy?: FirstServeStrategy;
     },
   ) {
-    const playerIds = input.playerIds.map((id) => id.toLowerCase());
-    if (new Set(playerIds).size !== playerIds.length) {
+    const playerIds = (input.playerIds ?? []).map((id) => id.toLowerCase());
+    const operatorIds = (input.operatorIds ?? []).map((id) => id.toLowerCase());
+    const guests = (input.guests ?? []).map((guest) => ({
+      id: randomUUID(),
+      name: guest.name.trim(),
+    }));
+    const competitorCount = playerIds.length + guests.length;
+    if (competitorCount < 2) {
+      throw apiError(
+        400,
+        "INVALID_ROSTER",
+        "Choose at least two competitors (players or guests) for the roster.",
+      );
+    }
+    const allRegisteredIds = [...playerIds, ...operatorIds];
+    if (new Set(allRegisteredIds).size !== allRegisteredIds.length) {
       throw apiError(
         400,
         "INVALID_ROSTER",
         "Choose distinct players for the roster.",
       );
+    }
+    if (
+      (operatorIds.length > 0 || guests.length > 0) &&
+      !allRegisteredIds.includes(organizerId)
+    ) {
+      throw apiError(
+        400,
+        "INVALID_ROSTER",
+        "Include yourself on the roster as a player or operator.",
+      );
+    }
+    const guestNames = new Set<string>();
+    for (const guest of guests) {
+      const normalized = guest.name.toLowerCase();
+      if (!guest.name || guestNames.has(normalized)) {
+        throw apiError(
+          400,
+          "INVALID_ROSTER",
+          "Guest names must be non-blank and unique within a competition.",
+        );
+      }
+      guestNames.add(normalized);
     }
 
     const id = randomUUID();
@@ -395,6 +446,8 @@ export class CompetitionsService {
       organizerId,
       new Date().toISOString(),
       playerIds,
+      operatorIds,
+      guests,
       input.firstServeStrategy ?? "alternate",
     );
     if (!created) {
@@ -408,6 +461,75 @@ export class CompetitionsService {
     return body;
   }
 
+  async joinAsOperator(actorId: string, competitionId: string) {
+    const result = await this.dao.joinAsOperator(competitionId, actorId);
+    const competition = requireCompetition(result.competition);
+    if (competition.ended_at !== null) {
+      throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
+    }
+    if (result.existingRole) {
+      throw apiError(
+        409,
+        "ALREADY_ON_ROSTER",
+        "You are already on this competition's roster.",
+      );
+    }
+    if (!result.joined) {
+      throw apiError(
+        403,
+        "REGISTRATION_REQUIRED",
+        "An approved player account is required to join as an operator.",
+      );
+    }
+    return this.detail(competitionId, actorId);
+  }
+
+  async leaveOperator(actorId: string, competitionId: string) {
+    const result = await this.dao.leaveOperator(competitionId, actorId);
+    const competition = requireCompetition(result.competition);
+    if (competition.ended_at !== null) {
+      throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
+    }
+    if (result.existingRole !== "operator") {
+      throw apiError(
+        404,
+        "NOT_COMPETITION_OPERATOR",
+        "You are not an operator on this competition's roster.",
+      );
+    }
+    if (result.hasActiveGame) {
+      throw apiError(
+        409,
+        "OPERATOR_ACTIVE_GAME",
+        "Finish, abandon, or hand off your live game before leaving the operator role.",
+      );
+    }
+    return this.detail(competitionId, actorId);
+  }
+
+  async addGuest(organizerId: string, competitionId: string, rawName: string) {
+    const name = rawName.trim();
+    const result = await this.dao.addGuest(
+      competitionId,
+      organizerId,
+      randomUUID(),
+      name,
+    );
+    const competition = requireCompetition(result.competition);
+    requireOrganizer(competition, organizerId);
+    if (competition.ended_at !== null) {
+      throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
+    }
+    if (result.duplicate) {
+      throw apiError(
+        409,
+        "DUPLICATE_GUEST_NAME",
+        "A guest with this name is already on the roster.",
+      );
+    }
+    return this.detail(competitionId, organizerId);
+  }
+
   async createGame(
     creatorId: string,
     id: string,
@@ -418,14 +540,26 @@ export class CompetitionsService {
       scoringMode?: ScoringMode;
     },
   ) {
-    const { firstId, secondId } = await this.gamePair(creatorId, id, input);
+    const { firstId, secondId, canUseTwoWatch } = await this.gamePair(
+      creatorId,
+      id,
+      input,
+    );
+    const scoringMode = input.scoringMode ?? "single";
+    if (scoringMode === "two-watch" && !canUseTwoWatch) {
+      throw apiError(
+        400,
+        "SCORING_MODE_UNAVAILABLE",
+        "Two-watch scoring requires two registered players scoring their own game.",
+      );
+    }
     return this.insertGame(
       id,
       creatorId,
       firstId,
       secondId,
       input.target,
-      input.scoringMode ?? "single",
+      scoringMode,
     );
   }
 
@@ -445,7 +579,14 @@ export class CompetitionsService {
     id: string,
     input: { firstPlayerId: string; secondPlayerId: string },
   ) {
-    const { firstId, secondId } = await this.gamePair(actorId, id, input);
+    const { firstId, secondId, canUseTwoWatch } = await this.gamePair(
+      actorId,
+      id,
+      input,
+    );
+    if (!canUseTwoWatch) {
+      return { bothReady: false };
+    }
     return {
       bothReady: await this.dao.pairWatchReadiness(
         firstId,
@@ -464,22 +605,37 @@ export class CompetitionsService {
     requireCompetition(competition);
     const firstId = input.firstPlayerId.toLowerCase();
     const secondId = input.secondPlayerId.toLowerCase();
-    const rosterIds = new Set(roster.map((player) => player.id));
+    const byId = new Map(roster.map((member) => [member.id, member]));
+    const first = byId.get(firstId);
+    const second = byId.get(secondId);
+    const creator = byId.get(creatorId);
+    const isCompetitor = (member: RosterRow | undefined) =>
+      member?.role === "player" || member?.role === "guest";
+    const allowedStarter =
+      creator?.role === "operator" ||
+      (creator?.role === "player" &&
+        (creatorId === firstId || creatorId === secondId));
     if (
       firstId === secondId ||
-      !rosterIds.has(firstId) ||
-      !rosterIds.has(secondId) ||
-      !rosterIds.has(creatorId) ||
-      (creatorId !== firstId && creatorId !== secondId)
+      !isCompetitor(first) ||
+      !isCompetitor(second) ||
+      !allowedStarter
     ) {
       throw apiError(
         400,
         "INVALID_GAME_PLAYERS",
-        "Choose yourself and one distinct player from the roster.",
+        creator?.role === "operator"
+          ? "Choose two distinct competitors from the roster."
+          : "Choose yourself and one distinct competitor from the roster.",
       );
     }
 
-    return { firstId, secondId };
+    const canUseTwoWatch =
+      creator?.role === "player" &&
+      first?.role === "player" &&
+      second?.role === "player";
+
+    return { firstId, secondId, canUseTwoWatch };
   }
 
   async rematch(
@@ -491,18 +647,20 @@ export class CompetitionsService {
     const actionId = input.actionId?.toLowerCase();
     const expected = input.expectedHistoryVersion ?? undefined;
     const resolve = async () => {
-      const detail = await this.dao.rematchDetail(id, gameId, actionId);
+      const detail = await this.dao.rematchDetail(
+        id,
+        gameId,
+        actionId,
+        playerId,
+      );
       const competition = requireCompetition(detail.competition);
       const game = requireGame(detail.game);
       requireGameOrganizer(game, playerId);
-      if (
-        game.creator_id !== game.first_player_id &&
-        game.creator_id !== game.second_player_id
-      ) {
+      if (!participates(game, playerId) && detail.memberRole !== "operator") {
         throw apiError(
           409,
           "GAME_NOT_ELIGIBLE_FOR_REMATCH",
-          "The game organizer must be a player in the game.",
+          "The game organizer must be a player or competition operator.",
         );
       }
       const { command, successor } = detail;
@@ -694,17 +852,26 @@ export class CompetitionsService {
       modeVersion: input.modeVersion ?? undefined,
       expectedSequence: input.expectedSequence ?? undefined,
     };
-    const { competition, action, updated, applied, revision } =
-      await this.dao.recordPoint(point);
+    const {
+      competition,
+      action,
+      updated,
+      registeredCompetitorIds,
+      applied,
+      revision,
+    } = await this.dao.recordPoint(point);
     if (applied) {
       const saved = gameView(updated);
       if (saved.switchHands) {
-        this.push.notify(
-          callerId === updated.first_player_id
-            ? updated.second_player_id
-            : updated.first_player_id,
-          { kind: "switch_hands", competitionId: id, gameId },
-        );
+        for (const recipientId of registeredCompetitorIds) {
+          if (recipientId !== callerId) {
+            this.push.notify(recipientId, {
+              kind: "switch_hands",
+              competitionId: id,
+              gameId,
+            });
+          }
+        }
       }
       return { body: withCompetitionRevision(saved, revision), revision };
     }
@@ -775,6 +942,20 @@ export class CompetitionsService {
     const game = requireGame(result.game);
     if (!result.action) {
       requireGameOrganizer(game, input.actorId);
+      if (
+        input.mode === "two-watch" &&
+        game.scoring_mode_version === input.modeVersion &&
+        game.status === "in_progress" &&
+        result.competition?.ended_at === null &&
+        (result.registeredCompetitorIds.length < 2 ||
+          !participates(game, game.creator_id))
+      ) {
+        throw apiError(
+          400,
+          "SCORING_MODE_UNAVAILABLE",
+          "Two-watch scoring requires two registered players scoring their own game.",
+        );
+      }
       throw staleMode();
     }
     if (
@@ -803,18 +984,21 @@ export class CompetitionsService {
     gameId: string,
     modeVersion = 0,
   ) {
-    const { competition, game, players, revision } =
-      await this.dao.takeOverScoring(id, gameId, callerId, modeVersion);
+    const {
+      competition,
+      game,
+      players,
+      memberRole,
+      previousCreatorId,
+      revision,
+    } = await this.dao.takeOverScoring(id, gameId, callerId, modeVersion);
     const savedCompetition = requireCompetition(competition);
     const saved = requireGame(game);
-    if (
-      callerId !== saved.first_player_id &&
-      callerId !== saved.second_player_id
-    ) {
+    if (!participates(saved, callerId) && memberRole !== "operator") {
       throw apiError(
         403,
         "NOT_GAME_PARTICIPANT",
-        "Only the players can score this game.",
+        "Only the players or competition operators can score this game.",
       );
     }
     if (savedCompetition.ended_at !== null) {
@@ -836,12 +1020,8 @@ export class CompetitionsService {
         "This game is no longer in progress.",
       );
     }
-    if (revision !== undefined) {
-      const former =
-        callerId === saved.first_player_id
-          ? saved.second_player_id
-          : saved.first_player_id;
-      this.push.notify(former, {
+    if (revision !== undefined && previousCreatorId) {
+      this.push.notify(previousCreatorId, {
         kind: "takeover",
         competitionId: id,
         gameId,
@@ -939,12 +1119,15 @@ export class CompetitionsService {
     // A redo restores a point, so it can reach a boundary again. An undo only
     // returns to a score the players have already acted on.
     if (kind === "redo" && result.revision !== undefined && view.switchHands) {
-      this.push.notify(
-        actorId === updated.first_player_id
-          ? updated.second_player_id
-          : updated.first_player_id,
-        { kind: "switch_hands", competitionId, gameId },
-      );
+      for (const recipientId of result.registeredCompetitorIds) {
+        if (recipientId !== actorId) {
+          this.push.notify(recipientId, {
+            kind: "switch_hands",
+            competitionId,
+            gameId,
+          });
+        }
+      }
     }
     return {
       body: withCompetitionRevision(
@@ -975,12 +1158,13 @@ export class CompetitionsService {
     }
     if (
       competition.organizer_id !== organizerId &&
-      !participates(current, organizerId)
+      !participates(current, organizerId) &&
+      current.creator_id !== organizerId
     ) {
       throw apiError(
         403,
         "NOT_GAME_PARTICIPANT",
-        "Only the players or competition organizer can abandon this game.",
+        "Only the players, active scorer, or competition organizer can abandon this game.",
       );
     }
     if (abandoned || current.status === "abandoned") {

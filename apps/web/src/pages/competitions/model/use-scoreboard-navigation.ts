@@ -18,7 +18,9 @@ export function useScoreboardNavigation(
   const navigate = useNavigate();
   const [baseline, setBaseline] = useState<number>();
   const followed = useRef(false);
-  const canFollow = game.players.some(({ id }) => id === playerId);
+  const canFollow =
+    game.creatorId === playerId ||
+    game.players.some(({ id }) => id === playerId);
   const competitionId = competition.id;
 
   useEffect(() => {

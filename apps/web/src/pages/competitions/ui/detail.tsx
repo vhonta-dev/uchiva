@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
+  addCompetitionGuest,
   applyCompetitionWrite,
   type Competition,
   type CompetitionGame,
@@ -11,6 +12,10 @@ import {
   displayName,
   endCompetition,
   gameResult,
+  isCompetitor,
+  joinAsOperator,
+  leaveOperator,
+  rosterRole,
   type ScoringMode,
   scheduleCompetitionRefresh,
   watchReadinessQuery,
@@ -29,22 +34,45 @@ function AddGameForm({
   playerId: string;
 }) {
   const navigate = useNavigate();
+  const viewerMember = competition.roster.find(({ id }) => id === playerId);
+  const viewerIsOperator = rosterRole(viewerMember) === "operator";
+  const competitors = competition.roster.filter(isCompetitor);
+  const [selectedFirstId, setFirstPlayer] = useState("");
   const [selectedSecondId, setSecondPlayer] = useState("");
-  const firstPlayer = competition.roster.find(({ id }) => id === playerId);
-  const secondPlayer = competition.roster.find(
-    ({ id }) => id === selectedSecondId,
-  );
-  const [other] = competition.roster.filter(({ id }) => id !== playerId);
-  const fixedPair = competition.roster.length === 2 && firstPlayer && other;
+
+  const fixedPair = competitors.length === 2;
+  const firstPlayer = fixedPair
+    ? viewerIsOperator
+      ? competitors[0]
+      : (competitors.find(({ id }) => id === playerId) ?? competitors[0])
+    : viewerIsOperator
+      ? competitors.find(({ id }) => id === selectedFirstId)
+      : competitors.find(({ id }) => id === playerId);
+  const secondPlayer = fixedPair
+    ? competitors.find(({ id }) => id !== firstPlayer?.id)
+    : competitors.find(({ id }) => id === selectedSecondId);
+
   const firstPlayerId = firstPlayer?.id ?? "";
-  const secondPlayerId = fixedPair ? other.id : (secondPlayer?.id ?? "");
+  const secondPlayerId = secondPlayer?.id ?? "";
+  const involvesGuest =
+    rosterRole(firstPlayer) === "guest" || rosterRole(secondPlayer) === "guest";
+  const twoWatchAllowed = !viewerIsOperator && !involvesGuest;
+
   const [pickedMode, setMode] = useState<ScoringMode>();
   const readiness = useQuery(
-    watchReadinessQuery(competition.id, firstPlayerId, secondPlayerId),
+    watchReadinessQuery(
+      competition.id,
+      firstPlayerId,
+      secondPlayerId,
+      twoWatchAllowed,
+    ),
   );
-  const scoringMode =
-    pickedMode ??
-    (readiness.data?.bothReady && !readiness.isError ? "two-watch" : "single");
+  const scoringMode: ScoringMode = twoWatchAllowed
+    ? (pickedMode ??
+      (readiness.data?.bothReady && !readiness.isError
+        ? "two-watch"
+        : "single"))
+    : "single";
   const [target, setTarget] = useState<11 | 21>(11);
   const client = useQueryClient();
   const refresh = (saved: Competition | CompetitionGame) =>
@@ -76,17 +104,69 @@ function AddGameForm({
     }
   }
 
+  function optionLabel(member: (typeof competitors)[number]) {
+    return member.role === "guest"
+      ? `${member.displayName} (Guest)`
+      : member.displayName;
+  }
+
   return (
     <form className="panel space-y-3" onSubmit={submit}>
-      <h2 className="text-lg font-semibold">Start a game</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Start a game</h2>
+        {viewerIsOperator && (
+          <span className="rounded-full border border-primary/40 bg-secondary px-3 py-1 text-xs font-semibold text-primary">
+            Operating · You keep score
+          </span>
+        )}
+      </div>
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={add.isPending}>
-        {fixedPair ? (
+        {fixedPair && firstPlayer && secondPlayer ? (
           <div className="field sm:col-span-2">
             Players
-            <p className="flex min-h-11 items-center gap-2 wrap-anywhere text-base font-normal">
-              {firstPlayer.displayName} vs {other.displayName}
+            <p className="flex min-h-11 flex-wrap items-center gap-2 wrap-anywhere text-base font-normal">
+              <span>{optionLabel(firstPlayer)}</span>
+              <span className="text-muted-foreground">vs</span>
+              <span>{optionLabel(secondPlayer)}</span>
             </p>
           </div>
+        ) : viewerIsOperator ? (
+          <>
+            <label className="field">
+              Player A
+              <select
+                required
+                value={firstPlayerId}
+                onChange={(event) => setFirstPlayer(event.target.value)}
+              >
+                <option value="">Choose Player A</option>
+                {competitors
+                  .filter(({ id }) => id !== secondPlayerId)
+                  .map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {optionLabel(player)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field">
+              Player B
+              <select
+                required
+                value={secondPlayerId}
+                onChange={(event) => setSecondPlayer(event.target.value)}
+              >
+                <option value="">Choose Player B</option>
+                {competitors
+                  .filter(({ id }) => id !== firstPlayerId)
+                  .map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {optionLabel(player)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </>
         ) : (
           <>
             <div className="field">
@@ -105,11 +185,11 @@ function AddGameForm({
                 onChange={(event) => setSecondPlayer(event.target.value)}
               >
                 <option value="">Choose a player</option>
-                {competition.roster
+                {competitors
                   .filter(({ id }) => id !== playerId)
                   .map((player) => (
                     <option key={player.id} value={player.id}>
-                      {player.displayName}
+                      {optionLabel(player)}
                     </option>
                   ))}
               </select>
@@ -129,28 +209,82 @@ function AddGameForm({
           </select>
         </label>
       </fieldset>
-      <label className="field">
-        Scoring
-        <select
-          value={scoringMode}
-          disabled={add.isPending}
-          onChange={(event) =>
-            setMode(event.target.value === "two-watch" ? "two-watch" : "single")
-          }
-        >
-          <option value="single">One scorer</option>
-          <option value="two-watch">Each player scores their own points</option>
-        </select>
-      </label>
+      {twoWatchAllowed ? (
+        <label className="field">
+          Scoring
+          <select
+            value={scoringMode}
+            disabled={add.isPending}
+            onChange={(event) =>
+              setMode(
+                event.target.value === "two-watch" ? "two-watch" : "single",
+              )
+            }
+          >
+            <option value="single">One scorer</option>
+            <option value="two-watch">
+              Each player scores their own points
+            </option>
+          </select>
+        </label>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {viewerIsOperator
+            ? "Scoring: Operator (single scorer) — two-watch scoring is unavailable when operating."
+            : "Scoring: One scorer — guest players do not have devices."}
+        </p>
+      )}
       {add.error && <RequestError error={add.error} />}
       <button
         type="submit"
         className="action"
-        disabled={add.isPending || !firstPlayerId || !secondPlayerId}
+        disabled={
+          add.isPending ||
+          !firstPlayerId ||
+          !secondPlayerId ||
+          firstPlayerId === secondPlayerId
+        }
       >
         {add.isPending ? "Starting…" : "Start game"}
       </button>
     </form>
+  );
+}
+
+function JoinOperatorBanner({
+  competition,
+  playerId,
+}: {
+  competition: Competition;
+  playerId: string;
+}) {
+  const client = useQueryClient();
+  const join = useMutation({
+    mutationFn: () => joinAsOperator(competition.id),
+    onSuccess: (saved) => {
+      applyCompetitionWrite(client, competition.id, playerId, saved);
+      void client.invalidateQueries({ queryKey: competitionsQuery.queryKey });
+    },
+    onError: () => scheduleCompetitionRefresh(client, competition.id, playerId),
+  });
+  return (
+    <section className="panel flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-1">
+        <p className="font-semibold">Watching courtside?</p>
+        <p className="text-sm text-muted-foreground">
+          Join the roster as an operator to start and score matches for players.
+        </p>
+        {join.error && <RequestError error={join.error} />}
+      </div>
+      <button
+        type="button"
+        className="action"
+        disabled={join.isPending}
+        onClick={() => join.mutate()}
+      >
+        {join.isPending ? "Joining…" : "Join as operator"}
+      </button>
+    </section>
   );
 }
 
@@ -233,28 +367,103 @@ function EndCompetition({
   );
 }
 
-function CompetitionRoster({ competition }: { competition: Competition }) {
+function CompetitionRoster({
+  competition,
+  playerId,
+}: {
+  competition: Competition;
+  playerId: string;
+}) {
+  const client = useQueryClient();
+  const [guestName, setGuestName] = useState("");
   const wins = new Map<string, number>();
   for (const game of competition.games) {
     if (game.status === "finished") {
       wins.set(game.winnerId, (wins.get(game.winnerId) ?? 0) + 1);
     }
   }
+  const competitors = competition.roster.filter(isCompetitor);
+  const operators = competition.roster.filter(
+    (member) => rosterRole(member) === "operator",
+  );
+  const isOrganizer = playerId === competition.organizer?.id;
+  const hasLiveAsScorer = competition.games.some(
+    (game) => game.status === "in_progress" && game.creatorId === playerId,
+  );
+
+  const addGuest = useMutation({
+    mutationFn: (name: string) => addCompetitionGuest(competition.id, name),
+    onSuccess: (saved) => {
+      setGuestName("");
+      applyCompetitionWrite(client, competition.id, playerId, saved);
+      void client.invalidateQueries({ queryKey: competitionsQuery.queryKey });
+    },
+    onError: () => scheduleCompetitionRefresh(client, competition.id, playerId),
+  });
+
+  const leave = useMutation({
+    mutationFn: () => leaveOperator(competition.id),
+    onSuccess: (saved) => {
+      applyCompetitionWrite(client, competition.id, playerId, saved);
+      void client.invalidateQueries({ queryKey: competitionsQuery.queryKey });
+    },
+    onError: () => scheduleCompetitionRefresh(client, competition.id, playerId),
+  });
+
+  function submitGuest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = guestName.trim();
+    if (trimmed && !addGuest.isPending) {
+      addGuest.mutate(trimmed);
+    }
+  }
+
   return (
-    <section aria-label="Roster" className="panel space-y-2">
-      <h2 className="text-lg font-semibold">Roster</h2>
+    <section aria-label="Roster" className="panel space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Roster</h2>
+        {competition.status === "open" && isOrganizer && (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={submitGuest}
+          >
+            <input
+              type="text"
+              aria-label="Add guest display name"
+              placeholder="Guest name"
+              value={guestName}
+              disabled={addGuest.isPending}
+              onChange={(event) => setGuestName(event.target.value)}
+              className="min-h-10 rounded-md border px-3 py-1 text-sm"
+            />
+            <button
+              type="submit"
+              className="min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
+              disabled={addGuest.isPending || !guestName.trim()}
+            >
+              {addGuest.isPending ? "Adding…" : "+ Add guest"}
+            </button>
+          </form>
+        )}
+      </div>
+      {addGuest.error && <RequestError error={addGuest.error} />}
       <ul className="grid gap-3 sm:grid-cols-2">
-        {competition.roster.map((player) => {
+        {competitors.map((player) => {
           const count = wins.get(player.id) ?? 0;
+          const guest = player.role === "guest";
           return (
             <li className="flex min-w-0 items-center gap-2" key={player.id}>
-              <Avatar player={player} />
+              <Avatar player={player} guest={guest} />
               <div className="min-w-0 wrap-anywhere">
-                <p>
-                  {player.displayName}
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <span>{player.displayName}</span>
+                  {guest && (
+                    <span className="rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      Guest
+                    </span>
+                  )}
                   {player.id === competition.organizer?.id && (
                     <span className="text-sm text-muted-foreground">
-                      {" "}
                       · Organizer
                     </span>
                   )}
@@ -267,6 +476,54 @@ function CompetitionRoster({ competition }: { competition: Competition }) {
           );
         })}
       </ul>
+      {operators.length > 0 && (
+        <div className="space-y-2 border-t pt-3">
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            Operators
+          </h3>
+          {leave.error && <RequestError error={leave.error} />}
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {operators.map((operator) => (
+              <li
+                className="flex min-w-0 items-center justify-between gap-2"
+                key={operator.id}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Avatar player={operator} />
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="flex flex-wrap items-center gap-1.5">
+                      <span>{operator.displayName}</span>
+                      <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary">
+                        Operator
+                      </span>
+                      {operator.id === competition.organizer?.id && (
+                        <span className="text-sm text-muted-foreground">
+                          · Organizer
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                {competition.status === "open" && operator.id === playerId && (
+                  <button
+                    type="button"
+                    className="min-h-9 rounded-md border px-2.5 text-xs font-medium hover:bg-secondary disabled:opacity-50"
+                    disabled={leave.isPending || hasLiveAsScorer}
+                    title={
+                      hasLiveAsScorer
+                        ? "Finish or hand off your live game first"
+                        : undefined
+                    }
+                    onClick={() => leave.mutate()}
+                  >
+                    {leave.isPending ? "Leaving…" : "Leave"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -290,6 +547,7 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
         const games = [...competition.games].sort(newestGameFirst);
         const live = games.filter((game) => game.status === "in_progress");
         const history = games.filter((game) => game.status !== "in_progress");
+        const onRoster = competition.roster.some(({ id }) => id === playerId);
         return (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -298,6 +556,12 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
               </h1>
               <StatusBadge status={competition.status} />
             </div>
+            {competition.status === "open" && !onRoster && (
+              <JoinOperatorBanner
+                competition={competition}
+                playerId={playerId}
+              />
+            )}
             {live.length > 0 && (
               <GameListSection
                 title="Live games"
@@ -305,15 +569,14 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
                 competition={competition}
               />
             )}
-            {competition.status === "open" &&
-              competition.roster.some(({ id }) => id === playerId) && (
-                <AddGameForm
-                  key={`add-game:${competition.id}`}
-                  competition={competition}
-                  playerId={playerId}
-                />
-              )}
-            <CompetitionRoster competition={competition} />
+            {competition.status === "open" && onRoster && (
+              <AddGameForm
+                key={`add-game:${competition.id}`}
+                competition={competition}
+                playerId={playerId}
+              />
+            )}
+            <CompetitionRoster competition={competition} playerId={playerId} />
             <GameListSection
               title="Game history"
               games={history}
@@ -357,48 +620,67 @@ function GameListSection({
         <p className="text-muted-foreground">{empty}</p>
       ) : (
         <ul className="grid gap-2">
-          {games.map((game) => (
-            <li key={game.id}>
-              <Link
-                to={competitionGameHref(competition.id, game.id)}
-                className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 hover:border-primary focus-visible:outline-2"
-              >
-                <span className="min-w-0">
-                  <span className="block wrap-anywhere font-semibold">
-                    {game.players.map(({ id }) => {
-                      const player = competition.roster.find(
-                        (member) => member.id === id,
-                      );
-                      const name = displayName(competition, id);
-                      return (
-                        <span
-                          key={id}
-                          className="flex min-w-0 items-center gap-2 py-1"
-                        >
-                          <Avatar player={player ?? { displayName: name }} />
-                          {name}
+          {games.map((game) => {
+            const operatorScoring = !game.players.some(
+              ({ id }) => id === game.creatorId,
+            );
+            return (
+              <li key={game.id}>
+                <Link
+                  to={competitionGameHref(competition.id, game.id)}
+                  className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 hover:border-primary focus-visible:outline-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block wrap-anywhere font-semibold">
+                      {game.players.map(({ id }) => {
+                        const player = competition.roster.find(
+                          (member) => member.id === id,
+                        );
+                        const name = displayName(competition, id);
+                        const guest = player?.role === "guest";
+                        return (
+                          <span
+                            key={id}
+                            className="flex min-w-0 items-center gap-2 py-1"
+                          >
+                            <Avatar
+                              player={player ?? { displayName: name }}
+                              guest={guest}
+                            />
+                            <span>{name}</span>
+                            {guest && (
+                              <span className="rounded-full border border-dashed px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                Guest
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <StatusBadge status={game.status} />
+                      <span>To {game.target}</span>
+                      {operatorScoring && (
+                        <span>
+                          · Op: {displayName(competition, game.creatorId)}
                         </span>
-                      );
-                    })}
+                      )}
+                      {game.status === "finished" && (
+                        <span>{gameResult(competition, game)}</span>
+                      )}
+                    </span>
                   </span>
-                  <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <StatusBadge status={game.status} />
-                    <span>To {game.target}</span>
-                    {game.status === "finished" && (
-                      <span>{gameResult(competition, game)}</span>
-                    )}
+                  <span className="flex items-center gap-2 text-xl font-bold tabular-nums">
+                    {game.players.map(({ score }) => score).join("–")}
+                    <Icon
+                      name="chevron"
+                      className="size-4 text-muted-foreground"
+                    />
                   </span>
-                </span>
-                <span className="flex items-center gap-2 text-xl font-bold tabular-nums">
-                  {game.players.map(({ score }) => score).join("–")}
-                  <Icon
-                    name="chevron"
-                    className="size-4 text-muted-foreground"
-                  />
-                </span>
-              </Link>
-            </li>
-          ))}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

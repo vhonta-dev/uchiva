@@ -32,9 +32,29 @@ export const competitionGameHref = (id: string, gameId: string) =>
 export function createCompetition(body: {
   name: string;
   playerIds: string[];
+  operatorIds?: string[];
+  guests?: { name: string }[];
   firstServeStrategy: FirstServeStrategy;
 }) {
   return request<Competition>("competitions", { body });
+}
+
+export function joinAsOperator(id: string) {
+  return request<Competition>(`${competitionPath(id)}/operators/join`, {
+    body: {},
+  });
+}
+
+export function leaveOperator(id: string) {
+  return request<Competition>(`${competitionPath(id)}/operators/me`, {
+    method: "DELETE",
+  });
+}
+
+export function addCompetitionGuest(id: string, name: string) {
+  return request<Competition>(`${competitionPath(id)}/guests`, {
+    body: { name },
+  });
 }
 
 export function createCompetitionGame(

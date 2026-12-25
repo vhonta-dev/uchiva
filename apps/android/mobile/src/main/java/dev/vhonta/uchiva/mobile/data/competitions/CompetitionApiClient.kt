@@ -23,11 +23,30 @@ internal class CompetitionApiClient(private val token: String) {
         return RallyHistory(saved.getString("gameId"), saved.getLong("historyVersion"), points)
     }
 
-    fun createCompetition(name: String, playerIds: List<String>, strategy: FirstServeStrategy): Competition {
-        val body = JSONObject().put("name", name).put("playerIds", JSONArray(playerIds))
+    fun createCompetition(
+        name: String,
+        playerIds: List<String>,
+        operatorIds: List<String>,
+        guests: List<String>,
+        strategy: FirstServeStrategy,
+    ): Competition {
+        val body = JSONObject()
+            .put("name", name)
+            .put("playerIds", JSONArray(playerIds))
+            .put("operatorIds", JSONArray(operatorIds))
+            .put("guests", JSONArray(guests.map { JSONObject().put("name", it) }))
             .put("firstServeStrategy", strategy.wireValue)
         return request("competitions", body).toCompetition()
     }
+
+    fun joinAsOperator(id: String): Competition =
+        request("competitions/${Uri.encode(id)}/operators/join", JSONObject()).toCompetition()
+
+    fun leaveOperator(id: String): Competition =
+        apiRequest(token, "competitions/${Uri.encode(id)}/operators/me", method = "DELETE").toCompetition()
+
+    fun addGuest(id: String, name: String): Competition =
+        request("competitions/${Uri.encode(id)}/guests", JSONObject().put("name", name)).toCompetition()
 
     fun addCompetitionGame(id: String, setup: CompetitionGameSetup): CompetitionGame {
         val body = JSONObject().put("firstPlayerId", setup.firstPlayerId)

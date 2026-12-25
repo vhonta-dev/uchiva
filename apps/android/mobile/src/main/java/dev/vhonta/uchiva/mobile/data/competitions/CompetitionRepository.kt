@@ -13,8 +13,25 @@ internal class CompetitionRepository {
     suspend fun gameHistory(token: String, id: String, gameId: String) =
         withContext(Dispatchers.IO) { CompetitionApiClient(token).gameHistory(id, gameId) }
 
-    suspend fun createCompetition(token: String, name: String, playerIds: List<String>, strategy: FirstServeStrategy) =
-        withContext(Dispatchers.IO) { CompetitionApiClient(token).createCompetition(name, playerIds, strategy) }
+    suspend fun createCompetition(
+        token: String,
+        name: String,
+        playerIds: List<String>,
+        operatorIds: List<String>,
+        guests: List<String>,
+        strategy: FirstServeStrategy,
+    ) = withContext(Dispatchers.IO) {
+        CompetitionApiClient(token).createCompetition(name, playerIds, operatorIds, guests, strategy)
+    }
+
+    suspend fun joinAsOperator(token: String, id: String) =
+        withContext(Dispatchers.IO) { CompetitionApiClient(token).joinAsOperator(id) }
+
+    suspend fun leaveOperator(token: String, id: String) =
+        withContext(Dispatchers.IO) { CompetitionApiClient(token).leaveOperator(id) }
+
+    suspend fun addGuest(token: String, id: String, name: String) =
+        withContext(Dispatchers.IO) { CompetitionApiClient(token).addGuest(id, name) }
 
     suspend fun addCompetitionGame(token: String, id: String, setup: CompetitionGameSetup) =
         withContext(Dispatchers.IO) { CompetitionApiClient(token).addCompetitionGame(id, setup) }

@@ -65,6 +65,7 @@ internal fun JSONObject.toPlayer() = Player(
     getString("id"),
     getString("displayName"),
     optString("avatarUrl").takeIf { it.matches(avatarPath) },
+    RosterRole.read(optString("role", "player")),
 )
 
 internal fun JSONObject.toAccount(): Account {

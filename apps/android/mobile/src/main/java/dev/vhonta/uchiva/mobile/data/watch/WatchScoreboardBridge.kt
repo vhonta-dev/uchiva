@@ -23,6 +23,7 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
 import dev.vhonta.uchiva.shared.scoreboard.WatchScoreboardProtocol
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
+import dev.vhonta.uchiva.shared.scoreboard.WatchViewerRole
 import dev.vhonta.uchiva.shared.scoreboard.uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -199,7 +200,10 @@ internal class WatchScoreboardBridge(
         if (compact != null) {
             if (compact.competitionOpen) subscribe(nodeId, reference, compact.snapshot.revision)
             val saved = compact.snapshot
-            if ((saved.modeVersion ?: 0L) > 0 && version < WatchScoreboardProtocol.scoringVersion) {
+            if (saved.isOperator && version < WatchScoreboardProtocol.scoringVersion) {
+                return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
+            }
+            if ((saved.modeVersion ?: 0L) > 0 && version < 2) {
                 return reply("rejected").put("message", "Update Uchiva on your watch to score this game.")
             }
             return reply("ok").put("snapshot", saved.json())
@@ -209,9 +213,13 @@ internal class WatchScoreboardBridge(
         if (competition.summary.isOpen) subscribe(nodeId, reference, competition.revision)
 
         val players = game.scores.map { score ->
-            val name = competition.summary.roster.firstOrNull { it.id == score.playerId }?.displayName
+            val member = competition.summary.roster.firstOrNull { it.id == score.playerId }
                 ?: return reply("unavailable")
-            WatchPlayer(score.playerId, name, score.points)
+            WatchPlayer(score.playerId, member.displayName, score.points, member.isGuest)
+        }
+        val viewerRole = if (players.any { it.id == reference.accountId }) WatchViewerRole.Player else WatchViewerRole.Operator
+        if (viewerRole == WatchViewerRole.Operator && version < WatchScoreboardProtocol.scoringVersion) {
+            return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
         }
         val organizer = game.creatorId == reference.accountId
         val organizerName = competition.summary.roster.firstOrNull { it.id == game.creatorId }?.displayName
@@ -240,6 +248,7 @@ internal class WatchScoreboardBridge(
             canTakeOver = false,
             firstServerId = game.firstServerId,
             winnerId = game.winnerId,
+            viewerRole = viewerRole,
         )
         return reply("ok").put("snapshot", view.json())
     }

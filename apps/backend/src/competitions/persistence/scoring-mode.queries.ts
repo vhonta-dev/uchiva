@@ -26,6 +26,20 @@ export const scoringModeQueries = {
     WHERE g.id = ${input.gameId} AND c.id = ${input.competitionId}
       AND g.creator_id = ${input.actorId} AND g.status = 'in_progress' AND c.ended_at IS NULL
       AND g.scoring_mode_version = ${input.modeVersion} AND g.scoring_mode <> ${input.mode}
+      AND (
+        ${input.mode} <> 'two-watch'
+        OR (
+          g.creator_id IN (g.first_player_id, g.second_player_id)
+          AND EXISTS (
+            SELECT 1 FROM competition_roster AS r1
+            WHERE r1.competition_id = g.competition_id AND r1.member_id = g.first_player_id AND r1.role = 'player'
+          )
+          AND EXISTS (
+            SELECT 1 FROM competition_roster AS r2
+            WHERE r2.competition_id = g.competition_id AND r2.member_id = g.second_player_id AND r2.role = 'player'
+          )
+        )
+      )
     ON CONFLICT(game_id, action_id) DO NOTHING RETURNING action_id`,
   applyChange: (input: ScoringModeAction) => sql<{ id: string }>`
     UPDATE competition_games SET scoring_mode = ${input.mode},

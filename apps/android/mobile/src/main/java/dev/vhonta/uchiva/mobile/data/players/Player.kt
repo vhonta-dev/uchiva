@@ -1,6 +1,25 @@
 package dev.vhonta.uchiva.mobile.data.players
 
-internal data class Player(val id: String, val displayName: String, val avatarUrl: String? = null)
+internal enum class RosterRole(val wireValue: String) {
+    Player("player"),
+    Operator("operator"),
+    Guest("guest");
+
+    companion object {
+        fun read(value: String?) = entries.firstOrNull { it.wireValue == value } ?: Player
+    }
+}
+
+internal data class Player(
+    val id: String,
+    val displayName: String,
+    val avatarUrl: String? = null,
+    val role: RosterRole = RosterRole.Player,
+) {
+    val isCompetitor: Boolean get() = role != RosterRole.Operator
+    val isGuest: Boolean get() = role == RosterRole.Guest
+    val isOperator: Boolean get() = role == RosterRole.Operator
+}
 
 internal enum class FriendshipStatus(val value: String) {
     Incoming("incoming"),

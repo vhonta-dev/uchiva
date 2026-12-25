@@ -101,4 +101,31 @@ class ScoringGestureTest {
         val cancelled = line(-0.4f * width).copy(released = false)
         assertEquals(GestureOutcome.Ignored, classify(cancelled))
     }
+
+    @Test
+    fun operatorModeClassifiesLeftRightTapsWithDeadzoneAndDisablesSwipe() {
+        fun tapAt(x: Float, millis: Long = 80L) = GestureTrace(
+            listOf(TouchSample(10_000L, x, 100f), TouchSample(10_000L + millis, x, 100f)),
+        )
+        assertEquals(
+            GestureOutcome.TapLeft,
+            ScoringGesture.classify(tapAt(40f), width, operatorMode = true).outcome,
+        )
+        assertEquals(
+            GestureOutcome.TapRight,
+            ScoringGesture.classify(tapAt(160f), width, operatorMode = true).outcome,
+        )
+        assertEquals(
+            GestureOutcome.Ignored,
+            ScoringGesture.classify(tapAt(100f), width, operatorMode = true).outcome,
+        )
+        assertEquals(
+            GestureOutcome.Hold,
+            ScoringGesture.classify(tapAt(100f, millis = 650L), width, operatorMode = true).outcome,
+        )
+        assertEquals(
+            GestureOutcome.Ignored,
+            ScoringGesture.classify(line(-0.4f * width), width, operatorMode = true).outcome,
+        )
+    }
 }

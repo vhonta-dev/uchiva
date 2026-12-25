@@ -13,13 +13,21 @@ import { friendshipsQuery, playersQuery } from "@/entities/player";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
 
+type RegisteredRole = "player" | "operator";
+
 function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
   const players = useQuery(playersQuery);
   const friendships = useQuery(friendshipsQuery(organizerId));
   const [name, setName] = useState("");
   const [firstServeStrategy, setFirstServeStrategy] =
     useState<FirstServeStrategy>("alternate");
-  const [choices, setChoices] = useState(new Map<string, boolean>());
+  const [organizerRole, setOrganizerRole] = useState<RegisteredRole>("player");
+  const [choices, setChoices] = useState(
+    new Map<string, RegisteredRole | null>(),
+  );
+  const [guestDraft, setGuestDraft] = useState("");
+  const [guests, setGuests] = useState<string[]>([]);
+  const [guestError, setGuestError] = useState<string>();
   const client = useQueryClient();
   const navigate = useNavigate();
   const roster = players.data?.players ?? [];
@@ -28,21 +36,33 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
       .filter(({ status }) => status === "friends")
       .map(({ playerId }) => playerId),
   );
-  const isSelected = (id: string) => choices.get(id) ?? friendIds.has(id);
-  const selectedPlayers = roster.filter(
-    ({ id }) => id === organizerId || isSelected(id),
-  );
+  const selectedRole = (id: string): RegisteredRole | null => {
+    if (id === organizerId) return organizerRole;
+    if (choices.has(id)) return choices.get(id) ?? null;
+    return friendIds.has(id) ? "player" : null;
+  };
+  const selectedPlayerIds = roster
+    .filter(({ id }) => selectedRole(id) === "player")
+    .map(({ id }) => id);
+  const selectedOperatorIds = roster
+    .filter(({ id }) => selectedRole(id) === "operator")
+    .map(({ id }) => id);
+  const competitorNames = [
+    ...roster
+      .filter(({ id }) => selectedRole(id) === "player")
+      .map(({ displayName }) => displayName),
+    ...guests,
+  ];
   const participants = roster.filter(({ id }) => id !== organizerId);
   const suggested = participants.filter(({ id }) => friendIds.has(id));
   const others = participants.filter(({ id }) => !friendIds.has(id));
-  const selectedIds = selectedPlayers.map((player) => player.id);
-  const [first, second] = selectedPlayers;
+  const [first, second] = competitorNames;
   const matchup =
     first &&
     second &&
-    (selectedPlayers.length === 2
-      ? `${first.displayName} vs ${second.displayName}`
-      : `${first.displayName}, ${second.displayName} +${selectedPlayers.length - 2}`);
+    (competitorNames.length === 2
+      ? `${first} vs ${second}`
+      : `${first}, ${second} +${competitorNames.length - 2}`);
   const suggestion =
     matchup &&
     `${matchup} · ${new Intl.DateTimeFormat("en", {
@@ -60,18 +80,43 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
     },
   });
 
+  function addDraftGuest() {
+    const trimmed = guestDraft.trim();
+    if (!trimmed) {
+      setGuestError("Enter a guest display name.");
+      return;
+    }
+    if (trimmed.length > 160) {
+      setGuestError("Enter a guest display name of up to 160 characters.");
+      return;
+    }
+    if (
+      guests.some(
+        (existing) => existing.toLowerCase() === trimmed.toLowerCase(),
+      )
+    ) {
+      setGuestError("A guest with this name is already added.");
+      return;
+    }
+    setGuests((current) => [...current, trimmed]);
+    setGuestDraft("");
+    setGuestError(undefined);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (
       trimmedName &&
-      selectedIds.length >= 2 &&
+      competitorNames.length >= 2 &&
       !create.isPending &&
       !friendships.isPending
     ) {
       create.mutate({
         name: trimmedName,
-        playerIds: selectedIds,
+        playerIds: selectedPlayerIds,
+        operatorIds: selectedOperatorIds,
+        guests: guests.map((guestName) => ({ name: guestName })),
         firstServeStrategy,
       });
     }
@@ -87,10 +132,6 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
           error={players.error}
           retry={() => void players.refetch()}
         />
-      ) : roster.length < 2 ? (
-        <p className="text-muted-foreground">
-          At least two players must register to create a competition.
-        </p>
       ) : (
         <>
           <label className="field">
@@ -113,6 +154,48 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
               {suggestion}
             </button>
           )}
+          <fieldset className="space-y-1" disabled={create.isPending}>
+            <legend className="text-sm font-medium">Your role</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  {
+                    value: "player",
+                    label: "Player",
+                    hint: "Play and keep score",
+                  },
+                  {
+                    value: "operator",
+                    label: "Operator",
+                    hint: "Keep score for others",
+                  },
+                ] as const
+              ).map((option) => (
+                <label
+                  key={option.value}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm ${
+                    organizerRole === option.value
+                      ? "border-primary bg-secondary font-medium"
+                      : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="organizerRole"
+                    value={option.value}
+                    checked={organizerRole === option.value}
+                    onChange={() => setOrganizerRole(option.value)}
+                  />
+                  <span>
+                    <span className="block">{option.label}</span>
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {option.hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <label className="field">
             First serve
             <select
@@ -136,62 +219,162 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
               {firstServeOptions[firstServeStrategy].description}
             </span>
           </label>
-          <fieldset disabled={create.isPending || friendships.isPending}>
-            <legend className="mb-1 text-sm font-medium">
-              Choose other players
+          {participants.length > 0 && (
+            <fieldset disabled={create.isPending || friendships.isPending}>
+              <legend className="mb-1 text-sm font-medium">
+                Registered members
+              </legend>
+              {friendships.isPending && (
+                <Loading>Loading roster suggestions…</Loading>
+              )}
+              {friendships.isError && (
+                <p className="mb-2 text-sm text-muted-foreground">
+                  Friend suggestions are unavailable. Choose players below.
+                </p>
+              )}
+              {[
+                { label: "Suggested friends", players: suggested },
+                { label: "Other players", players: others },
+              ].map(
+                (group) =>
+                  group.players.length > 0 && (
+                    <fieldset
+                      key={group.label}
+                      className="mt-2 grid gap-2 sm:grid-cols-2"
+                    >
+                      {suggested.length > 0 && (
+                        <legend className="mb-1 text-sm font-medium">
+                          {group.label}
+                        </legend>
+                      )}
+                      {group.players.map((player) => {
+                        const role = selectedRole(player.id);
+                        return (
+                          <div
+                            key={player.id}
+                            className="flex min-h-11 items-center justify-between gap-2 rounded-md border px-3 py-2"
+                          >
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 wrap-anywhere">
+                              <input
+                                type="checkbox"
+                                checked={role !== null}
+                                onChange={(event) => {
+                                  const nextRole = event.target.checked
+                                    ? "player"
+                                    : null;
+                                  setChoices((current) =>
+                                    new Map(current).set(player.id, nextRole),
+                                  );
+                                }}
+                              />
+                              <span className="min-w-0 wrap-anywhere">
+                                {player.displayName}
+                              </span>
+                            </label>
+                            {role !== null && (
+                              <select
+                                aria-label={`Role for ${player.displayName}`}
+                                className="rounded border bg-background px-2 py-1 text-xs"
+                                value={role}
+                                onChange={(event) => {
+                                  const next: RegisteredRole =
+                                    event.target.value === "operator"
+                                      ? "operator"
+                                      : "player";
+                                  setChoices((current) =>
+                                    new Map(current).set(player.id, next),
+                                  );
+                                }}
+                              >
+                                <option value="player">Player</option>
+                                <option value="operator">Operator</option>
+                              </select>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </fieldset>
+                  ),
+              )}
+            </fieldset>
+          )}
+          <fieldset className="space-y-2" disabled={create.isPending}>
+            <legend className="text-sm font-medium">
+              Guests (no Uchiva account needed)
             </legend>
-            {friendships.isPending && (
-              <Loading>Loading roster suggestions…</Loading>
-            )}
-            {friendships.isError && (
-              <p className="mb-2 text-sm text-muted-foreground">
-                Friend suggestions are unavailable. Choose players below.
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                aria-label="Guest display name"
+                placeholder="Guest display name"
+                value={guestDraft}
+                onChange={(event) => {
+                  setGuestDraft(event.target.value);
+                  if (guestError) setGuestError(undefined);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addDraftGuest();
+                  }
+                }}
+                className="min-h-11 flex-1 rounded-md border px-3 py-2"
+              />
+              <button
+                type="button"
+                className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
+                onClick={addDraftGuest}
+              >
+                + Add guest
+              </button>
+            </div>
+            {guestError && (
+              <p className="text-sm text-destructive" role="alert">
+                {guestError}
               </p>
             )}
-            {[
-              { label: "Suggested friends", players: suggested },
-              { label: "Other players", players: others },
-            ].map(
-              (group) =>
-                group.players.length > 0 && (
-                  <fieldset
-                    key={group.label}
-                    className="mt-2 grid gap-1 sm:grid-cols-2"
+            {guests.length > 0 && (
+              <ul className="flex flex-wrap gap-2">
+                {guests.map((guestName) => (
+                  <li
+                    key={guestName}
+                    className="inline-flex items-center gap-2 rounded-full border border-dashed px-3 py-1 text-sm"
                   >
-                    {suggested.length > 0 && (
-                      <legend className="mb-1 text-sm font-medium">
-                        {group.label}
-                      </legend>
-                    )}
-                    {group.players.map((player) => (
-                      <label
-                        key={player.id}
-                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 wrap-anywhere"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected(player.id)}
-                          onChange={(event) => {
-                            const checked = event.target.checked;
-                            setChoices((current) =>
-                              new Map(current).set(player.id, checked),
-                            );
-                          }}
-                        />
-                        {player.displayName}
-                      </label>
-                    ))}
-                  </fieldset>
-                ),
+                    <span>{guestName}</span>
+                    <span className="text-xs text-muted-foreground">Guest</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove guest ${guestName}`}
+                      className="rounded-full px-1 text-muted-foreground hover:text-foreground"
+                      onClick={() =>
+                        setGuests((current) =>
+                          current.filter((item) => item !== guestName),
+                        )
+                      }
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </fieldset>
+          <p className="text-xs text-muted-foreground">
+            {competitorNames.length}{" "}
+            {competitorNames.length === 1 ? "competitor" : "competitors"} (
+            {selectedPlayerIds.length}{" "}
+            {selectedPlayerIds.length === 1 ? "player" : "players"},{" "}
+            {guests.length} {guests.length === 1 ? "guest" : "guests"})
+            {selectedOperatorIds.length > 0 &&
+              ` · ${selectedOperatorIds.length} ${selectedOperatorIds.length === 1 ? "operator" : "operators"}`}
+          </p>
           {create.error && <RequestError error={create.error} />}
           <button
             type="submit"
             className="action sm:justify-self-start"
             disabled={
               !name.trim() ||
-              selectedIds.length < 2 ||
+              competitorNames.length < 2 ||
               create.isPending ||
               friendships.isPending
             }
@@ -250,7 +433,13 @@ export function CompetitionsPage({ organizerId }: { organizerId: string }) {
                   </div>
                   <p className="wrap-anywhere text-sm text-muted-foreground">
                     {competition.roster
-                      .map((player) => player.displayName)
+                      .map((player) =>
+                        player.role === "guest"
+                          ? `${player.displayName} (Guest)`
+                          : player.role === "operator"
+                            ? `${player.displayName} (Operator)`
+                            : player.displayName,
+                      )
                       .join(", ")}
                   </p>
                   <time

@@ -20,6 +20,23 @@ final class WatchStore {
     private(set) var lastPointAt: ContinuousClock.Instant?
     private(set) var active = false
     private(set) var swipeForPoint = UserDefaults.standard.bool(forKey: "swipeForPoint")
+    private(set) var swappedPlayers = false
+
+    func toggleSwappedPlayers() {
+        swappedPlayers.toggle()
+    }
+
+    var displayedPlayers: [WatchSnapshot.Score] {
+        let players = score
+        if snapshot?.isOperator == true {
+            return swappedPlayers ? Array(players.reversed()) : players
+        }
+        if let wearer = players.first(where: { $0.id == outbox.account?.playerId }),
+           let opponent = players.first(where: { $0.id != wearer.id }) {
+            return [wearer, opponent]
+        }
+        return players
+    }
 
     func toggleVictoryHaptics() {
         victoryHaptics.toggle()
@@ -125,6 +142,7 @@ final class WatchStore {
         var state = outbox
         state.selected = game
         persist(state)
+        swappedPlayers = false
         resetDisplay()
         kickRefresh()
     }
@@ -133,20 +151,33 @@ final class WatchStore {
         var state = outbox
         state.selected = nil
         persist(state)
+        swappedPlayers = false
         resetDisplay()
         kickRefresh()
     }
 
     func point(wearer: Bool, beganAt: ContinuousClock.Instant) {
-        guard canInput, let snapshot, let selected,
-              lastPointAt.map({ $0.duration(to: beganAt) >= .seconds(1) }) ?? true,
-              let account = outbox.account,
+        guard let snapshot, !snapshot.isOperator, let account = outbox.account,
               let player = snapshot.players.first(where: { ($0.id == account.playerId) == wearer })
         else { return }
-
         if snapshot.twoWatch && !wearer { return }
+        recordPoint(playerId: player.id, upwardHaptic: wearer, beganAt: beganAt)
+    }
+
+    func operatorPoint(top: Bool, beganAt: ContinuousClock.Instant) {
+        guard let snapshot, snapshot.isOperator else { return }
+        let ordered = displayedPlayers
+        let index = top ? 0 : 1
+        guard ordered.indices.contains(index) else { return }
+        recordPoint(playerId: ordered[index].id, upwardHaptic: top, beganAt: beganAt)
+    }
+
+    private func recordPoint(playerId: String, upwardHaptic: Bool, beganAt: ContinuousClock.Instant) {
+        guard canInput, let snapshot, let selected,
+              lastPointAt.map({ $0.duration(to: beganAt) >= .seconds(1) }) ?? true
+        else { return }
         let command = WatchCommand(
-            action: .point, target: player.id, version: snapshot.twoWatch ? snapshot.historyVersion : nil,
+            action: .point, target: playerId, version: snapshot.twoWatch ? snapshot.historyVersion : nil,
             modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }
         )
         var state = outbox
@@ -154,7 +185,7 @@ final class WatchStore {
         persist(state)
         lastPointAt = ContinuousClock().now
         feedback = nil
-        haptic(wearer ? .directionUp : .directionDown)
+        haptic(upwardHaptic ? .directionUp : .directionDown)
         reachedBoundary(delayed: true)
         kickOutbox()
     }

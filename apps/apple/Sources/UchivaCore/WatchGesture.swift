@@ -13,7 +13,7 @@ public struct WatchTouch: Sendable {
 }
 
 public enum WatchGesture: Equatable, Sendable {
-    case wearerPoint, opponentPoint, hold, management
+    case wearerPoint, opponentPoint, topCardPoint, bottomCardPoint, hold, management
 
     public static func classify(_ samples: [WatchTouch], width: Double, contacts: Int, released: Bool) -> Self? {
         guard contacts == 1, released, let first = samples.first, let last = samples.last else { return nil }
@@ -35,5 +35,29 @@ public enum WatchGesture: Equatable, Sendable {
             samples.last(where: { $0.time < last.time })
         guard let anchor, (anchor.x - last.x) / (last.time - anchor.time) >= 250 else { return nil }
         return .opponentPoint
+    }
+
+    public static func classifyOperator(
+        _ samples: [WatchTouch],
+        cardAreaHeight: Double,
+        contacts: Int,
+        released: Bool
+    ) -> Self? {
+        guard contacts == 1, released, let first = samples.first, let last = samples.last else { return nil }
+        let duration = last.time - first.time
+        let travel = samples.reduce(0.0) { max($0, hypot($1.x - first.x, $1.y - first.y)) }
+        guard duration >= 0 else { return nil }
+        if travel <= 8 {
+            if duration >= 0.6 { return .hold }
+            guard duration <= 0.35, cardAreaHeight > 0, first.y >= 0, first.y <= cardAreaHeight else { return nil }
+            let yFraction = first.y / cardAreaHeight
+            if yFraction < 0.46 { return .topCardPoint }
+            if yFraction > 0.54 { return .bottomCardPoint }
+            return nil
+        }
+        let dx = last.x - first.x
+        let dy = last.y - first.y
+        if dy <= -24, -dy >= abs(dx) * 1.7 { return .management }
+        return nil
     }
 }

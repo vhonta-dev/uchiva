@@ -2,6 +2,7 @@ import type { ServerResponse } from "node:http";
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -27,6 +28,7 @@ import { CompetitionsService } from "../competitions.service.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
 import {
+  AddCompetitionGuest,
   AwardPoint,
   CorrectGame,
   DismissGame,
@@ -113,6 +115,36 @@ export class CompetitionsController {
   ) {
     const actor = await this.players.resolvePlayer(player);
     return this.competitions.create(actor.id, input);
+  }
+
+  @Post(":id/operators/join")
+  @HttpCode(200)
+  async joinAsOperator(
+    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Param("id") id: string,
+  ) {
+    const actor = await this.players.resolvePlayer(player);
+    return this.competitions.joinAsOperator(actor.id, id);
+  }
+
+  @Delete(":id/operators/me")
+  @HttpCode(200)
+  async leaveOperator(
+    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Param("id") id: string,
+  ) {
+    const actor = await this.players.resolvePlayer(player);
+    return this.competitions.leaveOperator(actor.id, id);
+  }
+
+  @Post(":id/guests")
+  async addGuest(
+    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Param("id") id: string,
+    @Body() input: AddCompetitionGuest,
+  ) {
+    const actor = await this.players.resolvePlayer(player);
+    return this.competitions.addGuest(actor.id, id, input.name);
   }
 
   @Get(":id/games/:gameId/history")

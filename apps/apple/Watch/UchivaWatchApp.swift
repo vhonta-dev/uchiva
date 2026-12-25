@@ -190,15 +190,15 @@ private struct WatchRoot: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(gold)
+                    .fill(activeGame.isOperator ? rose : gold)
                     .frame(width: 6, height: 6)
-                Text("LIVE MATCH")
+                Text(activeGame.isOperator ? "OPERATING" : "LIVE MATCH")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.5)
-                    .foregroundStyle(gold)
+                    .foregroundStyle(activeGame.isOperator ? rose : gold)
             }
 
-            Text("vs. \(activeGame.opponentName)")
+            Text(activeGame.displayTitle)
                 .font(UchivaFont.heading(16, relativeTo: .headline))
                 .foregroundStyle(ink)
                 .lineLimit(1)
@@ -208,7 +208,7 @@ private struct WatchRoot: View {
                 .foregroundStyle(mutedInk)
                 .lineLimit(1)
 
-            Text("\(activeGame.ownScore) – \(activeGame.opponentScore)")
+            Text("\(activeGame.displayFirstScore) – \(activeGame.displaySecondScore)")
                 .font(UchivaFont.score(primary ? 52 : 40, relativeTo: .largeTitle))
                 .monospacedDigit()
                 .foregroundStyle(ink)

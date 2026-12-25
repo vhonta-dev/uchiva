@@ -74,8 +74,20 @@ internal class WatchScoreboardState(
 
     var swipeForPoint by mutableStateOf(gesturePreferences?.getBoolean("swipeForPoint", false) == true)
         private set
+    var swappedSides by mutableStateOf(false)
+        private set
     private var awaitingClaimSnapshot by mutableStateOf<WatchGame?>(null)
     private var phoneId: String? = null
+
+    fun toggleSwapSides() {
+        swappedSides = !swappedSides
+    }
+
+    fun displayedPlayers(saved: WatchSnapshot) = if (saved.isOperator) {
+        if (swappedSides) saved.players.reversed() else saved.players
+    } else {
+        saved.players.sortedBy { it.id != saved.game.accountId }
+    }
 
     fun toggleVictoryHaptics() {
         victoryHaptics = !victoryHaptics
@@ -180,13 +192,25 @@ internal class WatchScoreboardState(
 
     fun record(side: ScoringSide): Boolean {
         val saved = snapshot ?: return false
-        val game = saved.game
-        if (game != selected || game.accountId != accountId || ambient) return false
+        if (saved.isOperator) return false
         if (saved.scoringMode == ScoringMode.TwoWatch && side != ScoringSide.Wearer) return false
         val playerId = when (side) {
-            ScoringSide.Wearer -> saved.players.firstOrNull { it.id == game.accountId }?.id
-            ScoringSide.Opponent -> saved.players.firstOrNull { it.id != game.accountId }?.id
+            ScoringSide.Wearer -> saved.players.firstOrNull { it.id == saved.game.accountId }?.id
+            ScoringSide.Opponent -> saved.players.firstOrNull { it.id != saved.game.accountId }?.id
         } ?: return false
+        return recordForPlayer(saved, playerId, side)
+    }
+
+    fun recordOperatorSlot(left: Boolean): Boolean {
+        val saved = snapshot ?: return false
+        if (!saved.isOperator) return false
+        val target = displayedPlayers(saved).getOrNull(if (left) 0 else 1) ?: return false
+        return recordForPlayer(saved, target.id, if (left) ScoringSide.Wearer else ScoringSide.Opponent)
+    }
+
+    private fun recordForPlayer(saved: WatchSnapshot, playerId: String, cueSide: ScoringSide): Boolean {
+        val game = saved.game
+        if (game != selected || game.accountId != accountId || ambient) return false
         val now = clock()
         if (!canRecord || lastPointAt?.let { now - it < ScoringGestureThresholds.LOCKOUT_MILLIS } == true) return false
         val device = phoneId ?: return false
@@ -211,7 +235,7 @@ internal class WatchScoreboardState(
         val boundary = target != null && GameRules.switchHands(shown.players[0].score, shown.players[1].score, target)
         val cue = boundary && total > highestViewedPoints
         if (target != null) highestViewedPoints = maxOf(highestViewedPoints, total)
-        cues.point(side, cue)
+        cues.point(cueSide, cue)
         if (cue) showSwitchHands(announce = false)
         return true
     }
@@ -309,6 +333,7 @@ internal class WatchScoreboardState(
         requestedUndo = null
         selected = game
         snapshot = null
+        swappedSides = false
         highestViewedPoints = 0L
         viewRevision = null
         feedback = null
@@ -326,6 +351,7 @@ internal class WatchScoreboardState(
         requestedUndo = null
         selected = null
         snapshot = null
+        swappedSides = false
         viewRevision = null
         created = null
         activeGames = null

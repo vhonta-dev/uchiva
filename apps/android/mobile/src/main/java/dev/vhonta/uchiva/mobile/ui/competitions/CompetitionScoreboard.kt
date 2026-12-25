@@ -139,16 +139,22 @@ internal fun CompetitionScoreboard(
         return
     }
     val gameOrganizer = game.creatorId == profile.id
+    val isParticipant = game.scores.any { it.playerId == profile.id }
+    val isOperatorScoring = gameOrganizer && !isParticipant
+    val scorerIsOperator = game.scores.none { it.playerId == game.creatorId }
+    val hasGuest = game.scores.any { score -> summary.scoringPlayer(score.playerId).isGuest }
     val competitionOrganizer = summary.organizer?.id == profile.id
     val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val canScore = gameOrganizer && live && game.scoringMode == ScoringMode.Single
-    val canAbandon = live && (competitionOrganizer || game.scores.any { it.playerId == profile.id })
-    val canSwitchMode = live && gameOrganizer
+    val canAbandon = live && (competitionOrganizer || isParticipant || gameOrganizer)
+    val canSwitchMode = live && gameOrganizer && isParticipant && !hasGuest
     val canTakeOver = state.canTakeOver(game)
     val hasOverflowActions = canSwitchMode || canTakeOver || canAbandon
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }
     var confirmAbandon by rememberSaveable(game.id) { mutableStateOf(false) }
     var showOverflow by rememberSaveable(game.id) { mutableStateOf(false) }
+    var swappedSides by rememberSaveable(game.id) { mutableStateOf(false) }
+    val displayedScores = if (isOperatorScoring && swappedSides) game.scores.reversed() else game.scores
     var sawLive by rememberSaveable(game.id) {
         mutableStateOf(game.status == CompetitionGameStatus.InProgress)
     }
@@ -265,6 +271,21 @@ internal fun CompetitionScoreboard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (isOperatorScoring || scorerIsOperator) {
+                        Surface(
+                            color = palette.elevated,
+                            contentColor = if (isOperatorScoring) palette.action else palette.mutedText,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                if (isOperatorScoring) "Operator · Keeping score"
+                                else "Operator: ${summary.scoringPlayer(game.creatorId).displayName}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     Text(
                         "${summary.name} · First to ${game.target} · Win by 2",
                         style = MaterialTheme.typography.bodySmall,
@@ -279,7 +300,7 @@ internal fun CompetitionScoreboard(
                 val largeText = LocalDensity.current.fontScale >= 1.4f
                 if (largeText) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        game.scores.forEachIndexed { index, score ->
+                        displayedScores.forEachIndexed { index, score ->
                             ScorePanel(
                                 state, loadAvatar, summary, game, score, index, canScore,
                                 sawLive && !celebrated, { celebrated = true }, Modifier.fillMaxWidth(),
@@ -288,12 +309,21 @@ internal fun CompetitionScoreboard(
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        game.scores.forEachIndexed { index, score ->
+                        displayedScores.forEachIndexed { index, score ->
                             ScorePanel(
                                 state, loadAvatar, summary, game, score, index, canScore,
                                 sawLive && !celebrated, { celebrated = true }, Modifier.weight(1f),
                             )
                         }
+                    }
+                }
+
+                if (isOperatorScoring && live) {
+                    OutlinedButton(
+                        onClick = { swappedSides = !swappedSides },
+                        shape = CircleShape,
+                    ) {
+                        Text("⇄ Swap table sides", style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -654,6 +684,13 @@ private fun ScorePanel(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
             )
+            if (player.isGuest) {
+                Text(
+                    "Guest",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedText,
+                )
+            }
             Box(Modifier.sizeIn(minHeight = 18.dp), contentAlignment = Alignment.Center) {
                 when {
                     won -> Text(

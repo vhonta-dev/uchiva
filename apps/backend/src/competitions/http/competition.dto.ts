@@ -1,6 +1,5 @@
-import { Transform } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
-  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -9,8 +8,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   Min,
+  ValidateNested,
 } from "class-validator";
 
 import {
@@ -18,6 +19,17 @@ import {
   firstServeStrategies,
 } from "../game-rules.ts";
 import { type ScoringMode, scoringModes } from "../scoring-mode.ts";
+
+export class RosterGuest {
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString({ message: "Enter a guest display name." })
+  @Matches(/^[\s\S]{1,160}$/, {
+    message: "Enter a guest display name of up to 160 characters.",
+  })
+  name!: string;
+}
+
+export class AddCompetitionGuest extends RosterGuest {}
 
 export class NewCompetition {
   @IsOptional()
@@ -29,10 +41,21 @@ export class NewCompetition {
   @IsNotEmpty({ message: "Enter a competition name." })
   name!: string;
 
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(2)
   @IsUUID("4", { each: true })
-  playerIds!: string[];
+  playerIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID("4", { each: true })
+  operatorIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RosterGuest)
+  guests?: RosterGuest[];
 }
 
 export class GamePair {

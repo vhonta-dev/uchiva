@@ -53,8 +53,9 @@ internal fun requestJson(
     contentType: String? = null,
     body: String? = null,
     bearer: String? = null,
+    method: String? = null,
 ): JSONObject {
-    val bytes = requestBytes(endpoint, contentType, body?.toByteArray(Charsets.UTF_8), bearer)
+    val bytes = requestBytes(endpoint, contentType, body?.toByteArray(Charsets.UTF_8), bearer, method = method)
     return JSONObject(bytes.toString(Charsets.UTF_8))
 }
 
@@ -68,6 +69,7 @@ internal fun requestBytes(
     readTimeoutMillis: Int = 10_000,
     connectTimeoutMillis: Int = 10_000,
     allowCache: Boolean = false,
+    method: String? = null,
 ): ByteArray {
     val httpUrl = endpoint.toHttpUrl()
     check(httpUrl.scheme == "https") { "Requests must use HTTPS" }
@@ -78,11 +80,12 @@ internal fun requestBytes(
     if (bearer != null) {
         requestBuilder.header("Authorization", "Bearer $bearer")
     }
-    if (!allowCache || body != null) {
+    if (!allowCache || body != null || method != null) {
         requestBuilder.cacheControl(CacheControl.FORCE_NETWORK)
     }
-    if (body != null) {
-        requestBuilder.post(body.toRequestBody(contentType?.toMediaType()))
+    when {
+        method == "DELETE" -> requestBuilder.delete(body?.toRequestBody(contentType?.toMediaType()))
+        body != null -> requestBuilder.post(body.toRequestBody(contentType?.toMediaType()))
     }
 
     val client = if (readTimeoutMillis.toLong() == DEFAULT_TIMEOUT_MILLIS &&
@@ -120,8 +123,8 @@ internal fun requestBytes(
 internal fun <T> JSONArray.objects(transform: (JSONObject) -> T): List<T> =
     List(length()) { transform(getJSONObject(it)) }
 
-internal fun apiRequest(token: String, path: String, body: JSONObject? = null): JSONObject =
-    requestJson("${apiOrigin}/api/$path", "application/json", body?.toString(), token)
+internal fun apiRequest(token: String, path: String, body: JSONObject? = null, method: String? = null): JSONObject =
+    requestJson("${apiOrigin}/api/$path", "application/json", body?.toString(), token, method)
 
 internal fun java.io.InputStream.readLimited(limit: Int): ByteArray {
     val output = java.io.ByteArrayOutputStream()
