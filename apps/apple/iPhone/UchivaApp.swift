@@ -6,6 +6,7 @@ import UchivaCore
 struct UchivaApp: App {
     @State private var session: SessionStore?
     @State private var bridge: PhoneWatchBridge?
+    @State private var deepLinkGame: GameReference?
 
     init() {
         let session = SessionStore.configured()
@@ -16,9 +17,15 @@ struct UchivaApp: App {
     var body: some Scene {
         WindowGroup {
             if let session, let bridge {
-                PhoneShell(session: session, bridge: bridge)
+                PhoneShell(session: session, bridge: bridge, deepLinkGame: $deepLinkGame)
                     .tint(UchivaColor.action)
-                    .onOpenURL { url in _ = GIDSignIn.sharedInstance.handle(url) }
+                    .onOpenURL { url in
+                        if let reference = parseGameDeepLink(url) {
+                            deepLinkGame = reference
+                        } else {
+                            _ = GIDSignIn.sharedInstance.handle(url)
+                        }
+                    }
             } else {
                 ContentUnavailableView(
                     "Uchiva unavailable", systemImage: "exclamationmark.triangle",
@@ -27,23 +34,37 @@ struct UchivaApp: App {
             }
         }
     }
+
+    private func parseGameDeepLink(_ url: URL) -> GameReference? {
+        guard url.scheme == "uchiva", url.host == "game" else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 2 else { return nil }
+        let reference = GameReference(competitionId: parts[0], gameId: parts[1])
+        return reference.hasValidIDs ? reference : nil
+    }
 }
 
 private struct PhoneShell: View {
     let session: SessionStore
     let bridge: PhoneWatchBridge
+    @Binding var deepLinkGame: GameReference?
     @Environment(\.scenePhase) private var scenePhase
     @State private var displayName = ""
 
     var body: some View {
         Group {
             if let player = session.player {
-                Dashboard(session: session, player: player, bridge: bridge).id(session.scope)
+                Dashboard(session: session, player: player, bridge: bridge, deepLinkGame: $deepLinkGame).id(session.scope)
             } else {
                 signIn
             }
         }
-        .onChange(of: session.scope) { _, _ in bridge.accountChanged() }
+        .onChange(of: session.scope) { _, _ in
+            bridge.accountChanged()
+            if session.player == nil {
+                LiveActivityManager.shared.endAll()
+            }
+        }
         .onChange(of: session.hasRestored) { _, _ in bridge.publish(nil, revision: nil) }
         .task(id: [String(describing: scenePhase), session.scope?.uuidString ?? ""]) {
             guard scenePhase == .active, session.player != nil else { return }

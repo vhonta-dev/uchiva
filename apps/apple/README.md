@@ -51,9 +51,9 @@ The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the
 
 ### One-time App Store Connect and signing setup
 
-1. In [Apple Developer Identifiers](https://developer.apple.com/account/resources/identifiers/list), register the explicit app IDs `dev.vhonta.uchiva.ios` and `dev.vhonta.uchiva.ios.watchkitapp` under the same team. In [App Store Connect Apps](https://appstoreconnect.apple.com/apps), use the existing Uchiva iOS app record or create it with the iPhone app ID. The watch app is included in that record.
+1. In [Apple Developer Identifiers](https://developer.apple.com/account/resources/identifiers/list), register the explicit app IDs `dev.vhonta.uchiva.ios`, `dev.vhonta.uchiva.ios.watchkitapp`, and `dev.vhonta.uchiva.ios.liveactivity` under the same team. In [App Store Connect Apps](https://appstoreconnect.apple.com/apps), use the existing Uchiva iOS app record or create it with the iPhone app ID. The watch app and Live Activity extension are included in that record.
 2. In Xcode **Settings → Accounts → your team → Manage Certificates**, create or reuse an **Apple Distribution** signing identity. Export it with its private key as a password-protected `.p12` in Keychain Access under **My Certificates**. A cloud-managed certificate cannot be exported; use a locally managed distribution identity for CI. [Apple signing identities](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
-3. In [Apple Developer Profiles](https://developer.apple.com/account/resources/profiles/list), create two **App Store Connect** distribution provisioning profiles, one for each app ID. Select the same distribution certificate in both, then download both `.mobileprovision` files. [Create a distribution profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/)
+3. In [Apple Developer Profiles](https://developer.apple.com/account/resources/profiles/list), create three **App Store Connect** distribution provisioning profiles, one for each app ID. Select the same distribution certificate in all three, then download all three `.mobileprovision` files. [Create a distribution profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/)
 4. Open [App Store Connect Users and Access → Integrations](https://appstoreconnect.apple.com/access/integrations/api). If necessary, request API access as Account Holder. Create a team API key with the **Developer** role, download its `AuthKey_*.p8`, and copy the Key ID and Issuer ID. A Developer key can upload builds. Team keys cover all apps in the account. [API key setup](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/) · [Upload permissions](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 5. In Uchiva's **TestFlight → Internal Testing**, create or reuse the intended group, enable **Enable automatic distribution**, and add the eligible testers. [Internal testing setup](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
 
@@ -61,15 +61,16 @@ The [Apple release workflow](../../.github/workflows/apple-release.yml) uses the
 
 Use the existing [android-release environment](https://github.com/vitaliihonta/uchiva/settings/environments), restricted to `v*` tags. Add the following **environment secrets**. On macOS, `base64 -i path/to/file | pbcopy` copies a file's Base64 representation to the clipboard for pasting into GitHub.
 
-| Secret                            | Value                                                            |
-| --------------------------------- | ---------------------------------------------------------------- |
-| `APPLE_DISTRIBUTION_P12_BASE64`   | Base64 of the distribution signing identity `.p12`               |
-| `APPLE_DISTRIBUTION_P12_PASSWORD` | Password chosen when exporting the `.p12`                        |
-| `APPLE_IPHONE_PROFILE_BASE64`     | Base64 of the iPhone App Store Connect provisioning profile      |
-| `APPLE_WATCH_PROFILE_BASE64`      | Base64 of the Apple Watch App Store Connect provisioning profile |
-| `APPLE_ASC_KEY_BASE64`            | Base64 of the downloaded App Store Connect `.p8` key             |
-| `APPLE_ASC_KEY_ID`                | Key ID shown for the team API key                                |
-| `APPLE_ASC_ISSUER_ID`             | Issuer ID shown on the Team Keys page                            |
+| Secret                               | Value                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `APPLE_DISTRIBUTION_P12_BASE64`      | Base64 of the distribution signing identity `.p12`                           |
+| `APPLE_DISTRIBUTION_P12_PASSWORD`    | Password chosen when exporting the `.p12`                                    |
+| `APPLE_IPHONE_PROFILE_BASE64`        | Base64 of the iPhone App Store Connect provisioning profile                  |
+| `APPLE_WATCH_PROFILE_BASE64`         | Base64 of the Apple Watch App Store Connect provisioning profile             |
+| `APPLE_LIVE_ACTIVITY_PROFILE_BASE64` | Base64 of the Live Activity extension App Store Connect provisioning profile |
+| `APPLE_ASC_KEY_BASE64`               | Base64 of the downloaded App Store Connect `.p8` key                         |
+| `APPLE_ASC_KEY_ID`                   | Key ID shown for the team API key                                            |
+| `APPLE_ASC_ISSUER_ID`                | Issuer ID shown on the Team Keys page                                        |
 
 Add these **environment variables**.
 

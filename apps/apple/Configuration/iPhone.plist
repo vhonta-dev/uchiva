@@ -12,9 +12,17 @@
 			<key>CFBundleURLSchemes</key>
 			<array><string>com.googleusercontent.apps.112050870401-rmb616bmej7a0sj59q709r8c6jrgngkj</string></array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Uchiva deep links</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>uchiva</string></array>
+		</dict>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>BarlowCondensed-SemiBold.ttf</string>

@@ -3,105 +3,186 @@ package dev.vhonta.uchiva.wear.ui
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material3.Text
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.wear.ui.theme.WatchPlusJakartaSans
+import kotlin.math.sin
 
 private val rose = Color(UchivaTokens.rose)
 private val cranberry = Color(UchivaTokens.Dark.action)
-private val ice = Color(UchivaTokens.headerText)
+private val ice = Color(UchivaTokens.Dark.text)
+private val darkCanvas = Color(0xFF060A14)
 
+/**
+ * Center floating switch-hands cue: pulses a soft inner rose glow and crisp centered pill
+ * without colliding with the outer DualArcBezelGauge progress arcs.
+ */
 @Composable
-internal fun Modifier.scoreboardCues(switchHands: Boolean, sequence: Int): Modifier {
-    if (!switchHands) return this
+internal fun SwitchHandsBanner(visible: Boolean, sequence: Int) {
+    if (!visible) return
     val context = LocalContext.current
     val progress = remember { Animatable(1f) }
     LaunchedEffect(sequence) {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (scale > 0f) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
+            progress.animateTo(1f, tween(1_450, easing = FastOutSlowInEasing))
         } else {
             progress.snapTo(1f)
         }
     }
-    return semantics {
-        stateDescription = "Switch hands"
-        liveRegion = LiveRegionMode.Polite
-    }.drawWithContent {
-        drawContent()
-        val radius = size.minDimension / 2 - 3.dp.toPx()
-        drawCircle(rose.copy(alpha = 0.72f), radius, style = Stroke(1.5.dp.toPx()))
-        val phase = progress.value
-        if (phase < 1f) {
-            val sweep = Brush.sweepGradient(
-                0f to Color.Transparent,
-                0.52f to Color.Transparent,
-                0.76f to rose.copy(alpha = 0.4f),
-                0.93f to ice,
-                1f to Color.Transparent,
-                center = center,
-            )
-            rotate(phase * 360f - 90f) {
-                drawCircle(sweep, radius - 1.dp.toPx(), style = Stroke(7.dp.toPx()))
-                drawCircle(sweep, radius, style = Stroke(3.dp.toPx()))
+
+    val p = progress.value
+    if (p >= 1f) return
+
+    val alpha = when {
+        p < 0.20f -> p / 0.20f
+        p > 0.72f -> ((1f - p) / 0.28f).coerceIn(0f, 1f)
+        else -> 1f
+    }
+    val scale = when {
+        p < 0.22f -> 0.84f + 0.20f * sin((p / 0.22f) * (Math.PI / 2.0)).toFloat()
+        p < 0.38f -> 1.04f - 0.04f * ((p - 0.22f) / 0.16f)
+        else -> 1f
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .semantics {
+                stateDescription = "Switch hands"
+                liveRegion = LiveRegionMode.Polite
             }
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(rose.copy(alpha = 0.28f * alpha), Color.Transparent),
+                        center = center,
+                        radius = size.minDimension * 0.52f,
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                }
+                .background(darkCanvas.copy(alpha = 0.92f), CircleShape)
+                .border(1.75.dp, rose.copy(alpha = 0.9f), CircleShape)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            Text(
+                "⇄ Switch hands",
+                color = ice,
+                fontFamily = WatchPlusJakartaSans,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+            )
         }
     }
 }
 
 /**
- * Championship Shimmer & Rim Sweep: a single luminous cranberry→rose→ice perimeter light
- * sweeping once around the round watch bezel on a confirmed wearer victory.
+ * Concept 1: Radiant Aura Pulse + Inset Circular Halo.
+ * Blooms from behind the winning score (clearly visible inside raised watch bezels) and settles
+ * into a steady warm rose victory glow rather than cutting off abruptly.
  */
 @Composable
-internal fun Modifier.victoryCue(visible: Boolean): Modifier {
-    if (!visible) return this
+internal fun Modifier.victoryAura(confirmedWin: Boolean, animate: Boolean): Modifier {
+    if (!confirmedWin) return this
     val context = LocalContext.current
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(Unit) {
+    val progress = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate) {
+        if (!animate) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (scale > 0f) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(1_150, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, tween(1_600, easing = FastOutSlowInEasing))
         } else {
             progress.snapTo(1f)
         }
     }
-    return drawWithContent {
-        drawContent()
-        val radius = size.minDimension / 2 - 3.dp.toPx()
-        val phase = progress.value
-        drawCircle(cranberry.copy(alpha = 0.6f), radius, style = Stroke(1.5.dp.toPx()))
-        if (phase < 1f) {
-            val fade = if (phase < 0.78f) 1f else (1f - phase) / 0.22f
-            val sweep = Brush.sweepGradient(
-                0f to Color.Transparent,
-                0.55f to Color.Transparent,
-                0.76f to cranberry.copy(alpha = 0.85f * fade),
-                0.90f to ice.copy(alpha = 0.95f * fade),
-                1f to Color.Transparent,
-                center = center,
+    return drawBehind {
+        val p = progress.value
+        val auraAlpha = if (p < 0.28f) {
+            (p / 0.28f) * 0.88f
+        } else {
+            0.88f - ((p - 0.28f) / 0.72f) * 0.44f
+        }
+        val auraScale = if (p < 0.28f) {
+            0.48f + 0.58f * (p / 0.28f)
+        } else {
+            1.06f - 0.06f * ((p - 0.28f) / 0.72f)
+        }
+        val rimAlpha = if (p < 0.35f) {
+            (p / 0.35f) * 0.95f
+        } else {
+            0.95f - ((p - 0.35f) / 0.65f) * 0.30f
+        }
+        val rimScale = if (p < 0.35f) 0.90f + 0.10f * (p / 0.35f) else 1f
+
+        val auraCenter = Offset(center.x, size.height * 0.43f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    rose.copy(alpha = 0.74f * auraAlpha),
+                    cranberry.copy(alpha = 0.38f * auraAlpha),
+                    Color.Transparent,
+                ),
+                center = auraCenter,
+                radius = (size.minDimension * 0.56f * auraScale).coerceAtLeast(1f),
+            ),
+            center = auraCenter,
+            radius = size.minDimension * 0.62f,
+        )
+
+        // Inset 8dp so the luminous halo stays cleanly inside physical Galaxy Watch bezels
+        val haloRadius = (size.minDimension / 2f - 8.dp.toPx()) * rimScale
+        if (haloRadius > 0f) {
+            drawCircle(
+                color = rose.copy(alpha = 0.30f * rimAlpha),
+                radius = haloRadius,
+                style = Stroke(width = 8.dp.toPx()),
             )
-            rotate(phase * 360f - 90f) {
-                drawCircle(sweep, radius - 1.dp.toPx(), style = Stroke(6.dp.toPx()))
-                drawCircle(sweep, radius, style = Stroke(2.5.dp.toPx()))
-            }
+            drawCircle(
+                color = rose.copy(alpha = rimAlpha),
+                radius = haloRadius,
+                style = Stroke(width = 3.dp.toPx()),
+            )
         }
     }
 }

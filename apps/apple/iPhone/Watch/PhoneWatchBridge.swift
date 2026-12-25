@@ -179,6 +179,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 }
                 lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, saved.revision)
                 if saved.competitionOpen { observe(game, for: account) }
+                LiveActivityManager.shared.sync(snapshot: saved)
                 var response = WatchReply(status: .ok, account: account)
                 response.snapshot = saved
                 return response
@@ -268,6 +269,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
             guard saved.matches(game, account: account) else { throw URLError(.badServerResponse) }
             response.snapshot = saved
+            LiveActivityManager.shared.sync(snapshot: saved)
             publish(game, revision: saved.revision)
         }
         return response

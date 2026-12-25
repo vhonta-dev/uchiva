@@ -108,11 +108,14 @@ struct GameScoreboard: View {
         }
         .onChange(of: game?.status) { _, status in
             if status == .live { sawLive = true }
+            syncLiveActivity()
         }
         .onAppear {
             if game?.status == .live { sawLive = true }
+            syncLiveActivity()
         }
         .onChange(of: competition?.revision) { _, revision in
+            syncLiveActivity()
             guard let revision, let game, let competition else { return }
             if enteredAtRevision == nil {
                 enteredAtRevision = revision
@@ -432,6 +435,11 @@ struct GameScoreboard: View {
             self.history = history
         } catch is CancellationError { }
         catch { historyError = error.localizedDescription }
+    }
+
+    private func syncLiveActivity() {
+        guard !historyOnly, let competition, let game else { return }
+        LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewer.id)
     }
 
     private func submit(_ action: GameCommand.Action, body: GameCommand.Body = .init()) {
