@@ -41,11 +41,9 @@ SET member_id = player_id
 WHERE member_id IS NULL;
 
 ALTER TABLE competition_roster
-  ALTER COLUMN member_id SET NOT NULL,
-  ALTER COLUMN player_id DROP NOT NULL;
-
-ALTER TABLE competition_roster
   DROP CONSTRAINT competition_roster_pkey,
+  ALTER COLUMN member_id SET NOT NULL,
+  ALTER COLUMN player_id DROP NOT NULL,
   ADD CONSTRAINT competition_roster_pkey PRIMARY KEY (competition_id, member_id),
   ADD CONSTRAINT competition_roster_unique_player UNIQUE (competition_id, player_id),
   ADD CONSTRAINT competition_roster_member_id_uuid
