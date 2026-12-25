@@ -52,8 +52,8 @@ Invariants enforced at the database layer:
 - Update `competition_roster_by_player` index to `WHERE player_id IS NOT NULL` so account deletion and player lookups stay fast.
 
 **Alternatives Considered:**
-- *Guest rows in `players` (`kind = 'guest'`, nullable `email`):* Rejected because every read/write query against `players` or `active_players` (sessions, Firebase linking, directory, friendships, admin approval, push subscriptions, account deletion) would need defensive `kind = 'registered'` filters, increasing security and maintenance risk.
-- *Separate `competition_guests` table:* Rejected because `competition_games.first_player_id` / `second_player_id` could no longer enforce a single composite foreign key to `competition_roster`.
+- _Guest rows in `players` (`kind = 'guest'`, nullable `email`):_ Rejected because every read/write query against `players` or `active_players` (sessions, Firebase linking, directory, friendships, admin approval, push subscriptions, account deletion) would need defensive `kind = 'registered'` filters, increasing security and maintenance risk.
+- _Separate `competition_guests` table:_ Rejected because `competition_games.first_player_id` / `second_player_id` could no longer enforce a single composite foreign key to `competition_roster`.
 
 ### 2. Backwards-Compatible Client-to-API Contracts
 
@@ -94,6 +94,7 @@ All writes run through NestJS `ApplicationSessionGuard` (`@VerifiedPlayer()`) an
    - Every item in `competition.roster` gains `role: "player" | "operator" | "guest"`:
      `{ id, displayName, avatarUrl, role }`.
    - `CompetitionsDao.rosterView`:
+
      ```sql
      SELECT r.competition_id, r.member_id AS id, r.role,
        COALESCE(p.display_name, r.guest_name) AS display_name,
@@ -134,6 +135,7 @@ All writes run through NestJS `ApplicationSessionGuard` (`@VerifiedPlayer()`) an
    - Include games where `g.first_player_id = actorId OR g.second_player_id = actorId OR g.creator_id = actorId`.
    - Join `competition_roster` + `LEFT JOIN active_players` for both competitors so guest names resolve cleanly.
    - Return additive fields alongside legacy fields:
+
      ```json
      {
        "gameId": "...",
@@ -149,6 +151,7 @@ All writes run through NestJS `ApplicationSessionGuard` (`@VerifiedPlayer()`) an
        "opponentScore": 5
      }
      ```
+
      (For `role: "operator"`, legacy `opponentName` carries `"Alex vs Jordan"` and `ownScore`/`opponentScore` carry `firstScore`/`secondScore`.)
 
 2. **`GET /api/competitions/:id/games/:gameId/scoreboard`**
