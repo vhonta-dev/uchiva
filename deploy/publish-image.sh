@@ -18,12 +18,15 @@ finish() {
     printf 'Uchiva image publication failed.\n' >&3
     exit 1
   fi
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+  fi
   printf 'Publication succeeded.\nCross-repository publishing denied.\nSource: %s\nDigest: %s\n' "$GITHUB_SHA" "$digest" >&3
 }
 trap finish EXIT
 : "${GCP_PROJECT_ID:?}" "${GCP_WORKLOAD_IDENTITY_PROVIDER:?}" "${GCP_SERVICE_ACCOUNT:?}"
 : "${ACTIONS_ID_TOKEN_REQUEST_URL:?}" "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?}"
-[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" =~ ^(push|workflow_dispatch)$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 [[ "$GITHUB_REPOSITORY" == vhonta-dev/uchiva ]]
 [[ "$GCP_SERVICE_ACCOUNT" == "uchiva-publisher@$GCP_PROJECT_ID.iam.gserviceaccount.com" ]]
 export DOCKER_CONFIG="$work/docker" CLOUDSDK_CONFIG="$work/gcloud"

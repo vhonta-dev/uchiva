@@ -1,9 +1,27 @@
 name: Publish Uchiva image
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/backend/**"
+      - "apps/web/**"
+      - "Dockerfile"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".nvmrc"
+      - "deploy/publish-image.sh"
+      - "deploy/container-smoke.mjs"
+      - "deploy/open-infra-pr.sh"
+      - ".github/workflows/publish-image.yml"
   workflow_dispatch:
 
 permissions: {}
+
+concurrency:
+  group: publish-uchiva-image
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -32,8 +50,16 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "uchiva-candidate:$GITHUB_SHA" .
           UCHIVA_TEST_IMAGE="uchiva-candidate:$GITHUB_SHA" node --test deploy/container-smoke.mjs
       - name: Publish reviewed immutable image
+        id: publish
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
         run: bash deploy/publish-image.sh
+      - name: Open or update infra PR
+        env:
+          INFRA_PR_TOKEN: ${{ secrets.INFRA_PR_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash deploy/open-infra-pr.sh
