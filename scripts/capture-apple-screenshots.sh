@@ -38,11 +38,6 @@ for cmd in xcodebuild xcrun node python3 git; do
   fi
 done
 
-if [[ -n "$(git status --porcelain apps/apple/)" ]]; then
-  echo "apps/apple/ has uncommitted changes. Commit or stash them before running this script." >&2
-  exit 1
-fi
-
 PATCHED=0
 DERIVED_DATA="/tmp/uchiva-apple-capture-dd"
 CLEANUP_FILES=()
