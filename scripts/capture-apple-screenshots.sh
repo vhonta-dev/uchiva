@@ -63,30 +63,58 @@ if [[ "$SKIP_CHECK" == "0" ]]; then
   ./apps/apple/check.sh
 fi
 
-echo "==> Selecting available iPhone and Apple Watch simulators..."
-SIMS="$(xcrun simctl list devices available --json | python3 -c '
+echo "==> Selecting available (preferably paired) iPhone and Apple Watch simulators..."
+SIMS="$(xcrun simctl list --json | python3 -c '
 import json, sys
-data = json.load(sys.stdin)["devices"]
+raw = json.load(sys.stdin)
+devices_by_rt = raw["devices"]
+pairs = raw.get("pairs", {})
 
+avail = {}
+for rt, devs in devices_by_rt.items():
+    for d in devs:
+        if d.get("isAvailable"):
+            avail[d["udid"]] = (rt, d["name"], d["udid"])
+
+# 1. Prefer an existing active/available iPhone + Apple Watch pair
+paired = []
+for pair in pairs.values():
+    if pair.get("state") == "(unavailable)":
+        continue
+    p_id = pair.get("phone", {}).get("udid")
+    w_id = pair.get("watch", {}).get("udid")
+    if p_id in avail and w_id in avail:
+        paired.append((avail[p_id], avail[w_id]))
+
+def rank_pair(item):
+    (p_rt, p_name, _), (w_rt, w_name, _) = item
+    p_score = 3 if "16 Pro" in p_name or "17 Pro" in p_name else (2 if "Pro" in p_name else 1)
+    w_score = 3 if "46mm" in w_name else (2 if "45mm" in w_name or "44mm" in w_name else 1)
+    return (p_rt, w_rt, p_score, w_score)
+
+if paired:
+    paired.sort(key=rank_pair, reverse=True)
+    p, w = paired[0]
+    print(f"{p[2]}|{p[1]}|{p[0]}|paired")
+    print(f"{w[2]}|{w[1]}|{w[0]}|paired")
+    sys.exit(0)
+
+# 2. Fall back to best individual iPhone + Apple Watch
 def pick(runtime_key, preferred_names, prefix):
     candidates = []
-    for runtime in sorted(data.keys(), reverse=True):
+    for runtime in sorted(devices_by_rt.keys(), reverse=True):
         if runtime_key not in runtime:
             continue
-        for dev in data[runtime]:
+        for dev in devices_by_rt[runtime]:
             if dev.get("isAvailable") and dev["name"].startswith(prefix):
                 candidates.append((runtime, dev["name"], dev["udid"]))
     for pref in preferred_names:
         for rt, name, udid in candidates:
-            if name == pref:
-                return f"{udid}|{name}|{rt}"
-    for pref in preferred_names:
-        for rt, name, udid in candidates:
-            if pref in name:
-                return f"{udid}|{name}|{rt}"
+            if name == pref or pref in name:
+                return f"{udid}|{name}|{rt}|unpaired"
     if candidates:
         rt, name, udid = candidates[0]
-        return f"{udid}|{name}|{rt}"
+        return f"{udid}|{name}|{rt}|unpaired"
     return ""
 
 iphone = pick(".iOS-", ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 16", "iPhone 15 Pro", "Pro"], "iPhone")
@@ -101,15 +129,18 @@ print(watch)
 
 IPHONE_LINE="$(printf '%s\n' "$SIMS" | sed -n '1p')"
 WATCH_LINE="$(printf '%s\n' "$SIMS" | sed -n '2p')"
-IPHONE_ID="${IPHONE_LINE%%|*}"
-IPHONE_REST="${IPHONE_LINE#*|}"
-IPHONE_NAME="${IPHONE_REST%%|*}"
-WATCH_ID="${WATCH_LINE%%|*}"
-WATCH_REST="${WATCH_LINE#*|}"
-WATCH_NAME="${WATCH_REST%%|*}"
+IPHONE_ID="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f1)"
+IPHONE_NAME="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f2)"
+PAIR_STATE="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f4)"
+WATCH_ID="$(printf '%s' "$WATCH_LINE" | cut -d'|' -f1)"
+WATCH_NAME="$(printf '%s' "$WATCH_LINE" | cut -d'|' -f2)"
 
-echo "    iPhone: $IPHONE_NAME ($IPHONE_ID)"
+echo "    iPhone: $IPHONE_NAME ($IPHONE_ID) [$PAIR_STATE]"
 echo "    Watch:  $WATCH_NAME ($WATCH_ID)"
+if [[ "$PAIR_STATE" == "unpaired" ]]; then
+  echo "    Pairing watch simulator with iPhone simulator..."
+  xcrun simctl pair "$WATCH_ID" "$IPHONE_ID" || true
+fi
 
 echo "==> Injecting temporary screenshot preview hooks into apps/apple/..."
 PATCHED=1
@@ -385,38 +416,43 @@ replace_once(
 )
 PY
 
-echo "==> Building iPhone and Apple Watch simulator apps..."
+echo "==> Building ad-hoc signed iPhone and Apple Watch simulator apps..."
 rm -rf "$DERIVED_DATA"
 CLEANUP_FILES+=("$DERIVED_DATA")
 
+# Apple Silicon simulators require ad-hoc signing (CODE_SIGN_IDENTITY="-");
+# CODE_SIGNING_ALLOWED=NO leaves binaries unsigned and causes simctl launch EINVAL (code 22).
 xcodebuild -project apps/apple/Uchiva.xcodeproj -scheme Uchiva \
   -destination "platform=iOS Simulator,id=$IPHONE_ID" \
   -derivedDataPath "$DERIVED_DATA" \
-  CODE_SIGNING_ALLOWED=NO build
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+  build
 
 xcodebuild -project apps/apple/Uchiva.xcodeproj -scheme UchivaWatch \
   -destination "platform=watchOS Simulator,id=$WATCH_ID" \
   -derivedDataPath "$DERIVED_DATA" \
-  CODE_SIGNING_ALLOWED=NO build
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+  build
 
 IPHONE_APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Uchiva.app"
 WATCH_APP="$DERIVED_DATA/Build/Products/Debug-watchsimulator/UchivaWatch.app"
 IPHONE_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$IPHONE_APP/Info.plist")"
 WATCH_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WATCH_APP/Info.plist")"
 
-echo "==> Booting simulators and capturing screenshots..."
+echo "==> Booting simulators ($IPHONE_BUNDLE & $WATCH_BUNDLE)..."
 xcrun simctl boot "$IPHONE_ID" 2>/dev/null || true
 xcrun simctl boot "$WATCH_ID" 2>/dev/null || true
 xcrun simctl bootstatus "$IPHONE_ID" -b
 xcrun simctl bootstatus "$WATCH_ID" -b
 
 # Capture iPhone (Light Mode, clean 14:00 status bar)
-xcrun simctl ui "$IPHONE_ID" appearance light
+echo "==> Capturing iPhone screenshot..."
+xcrun simctl ui "$IPHONE_ID" appearance light || true
 xcrun simctl status_bar "$IPHONE_ID" override \
   --time "14:00" \
   --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 \
-  --batteryState charged --batteryLevel 100
+  --batteryState charged --batteryLevel 100 || true
 xcrun simctl install "$IPHONE_ID" "$IPHONE_APP"
 xcrun simctl terminate "$IPHONE_ID" "$IPHONE_BUNDLE" 2>/dev/null || true
 SIMCTL_CHILD_UCHIVA_SCREENSHOT=scoreboard xcrun simctl launch "$IPHONE_ID" "$IPHONE_BUNDLE" >/dev/null
@@ -426,6 +462,7 @@ xcrun simctl status_bar "$IPHONE_ID" clear || true
 echo "Captured apps/web/src/pages/about/assets/iphone-scoreboard.png ($(file -b apps/web/src/pages/about/assets/iphone-scoreboard.png))"
 
 # Capture Apple Watch
+echo "==> Capturing Apple Watch screenshot..."
 xcrun simctl install "$WATCH_ID" "$WATCH_APP"
 xcrun simctl terminate "$WATCH_ID" "$WATCH_BUNDLE" 2>/dev/null || true
 SIMCTL_CHILD_UCHIVA_SCREENSHOT=scoreboard xcrun simctl launch "$WATCH_ID" "$WATCH_BUNDLE" >/dev/null
