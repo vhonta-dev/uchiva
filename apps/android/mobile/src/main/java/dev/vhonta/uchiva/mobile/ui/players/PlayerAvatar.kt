@@ -3,6 +3,7 @@ package dev.vhonta.uchiva.mobile.ui.players
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,10 +22,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.data.players.Player
-import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 
 @Composable
-internal fun PlayerAvatar(loadAvatar: suspend (String) -> Bitmap?, player: Player, size: Dp = 32.dp) {
+internal fun PlayerAvatar(
+    loadAvatar: suspend (String) -> Bitmap?,
+    player: Player,
+    size: Dp = 36.dp,
+    containerColor: Color = LocalUchivaPalette.current.elevated,
+    contentColor: Color = LocalUchivaPalette.current.text,
+) {
+    val palette = LocalUchivaPalette.current
     val url = player.avatarUrl
     val photo by produceState<Bitmap?>(null, url) {
         value = null
@@ -33,12 +41,21 @@ internal fun PlayerAvatar(loadAvatar: suspend (String) -> Bitmap?, player: Playe
     val initials = player.displayName.trim().split(Regex("\\s+")).take(2)
         .joinToString("") { it.take(1) }.uppercase()
     Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(Color(UchivaTokens.secondary)),
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(1.dp, palette.border.copy(alpha = 0.7f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = photo
         if (bitmap == null) {
-            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                initials,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+            )
         } else {
             Image(bitmap.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }

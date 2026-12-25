@@ -32,6 +32,14 @@ const kotlin = groups.flatMap((group) =>
 kotlin.push(
   `    val playerTints = listOf(${tokens.playerTints.map((value) => `0xFF${value.slice(1).toUpperCase()}`).join(", ")})`,
 );
+const kotlinDark = Object.entries(tokens.dark).map(
+  ([key, value]) =>
+    `        const val ${key} = 0xFF${value.slice(1).toUpperCase()}`,
+);
+kotlinDark.push(
+  `        val playerTints = listOf(${tokens.darkPlayerTints.map((value) => `0xFF${value.slice(1).toUpperCase()}`).join(", ")})`,
+);
+kotlin.push(`    object Dark {\n${kotlinDark.join("\n")}\n    }`);
 
 const swift = groups.flatMap((group) =>
   Object.entries(tokens[group]).map(([key, value]) => {
@@ -47,6 +55,14 @@ const swift = groups.flatMap((group) =>
 swift.push(
   `    public static let playerTints: [UInt32] = [${tokens.playerTints.map((value) => `0x${value.slice(1).toUpperCase()}`).join(", ")}]`,
 );
+const swiftDark = Object.entries(tokens.dark).map(
+  ([key, value]) =>
+    `        public static let ${key}: UInt32 = 0x${value.slice(1).toUpperCase()}`,
+);
+swiftDark.push(
+  `        public static let playerTints: [UInt32] = [${tokens.darkPlayerTints.map((value) => `0x${value.slice(1).toUpperCase()}`).join(", ")}]`,
+);
+swift.push(`    public enum Dark {\n${swiftDark.join("\n")}\n    }`);
 
 const outputs = [
   [

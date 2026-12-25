@@ -74,13 +74,15 @@ struct StatsView: View {
                         systemImage: "chart.bar.xaxis",
                         description: Text("Finish a game to see it here.")
                     )
+                    .listRowBackground(Color.clear)
                 } else {
                     Picker("Opponent", selection: $selected) {
                         ForEach(opponents) { Text($0.displayName).tag($0.id) }
                     }
+                    .listRowBackground(UchivaColor.card)
                 }
             } else if problem == nil {
-                ProgressView("Loading opponents")
+                ProgressView("Loading opponents").listRowBackground(UchivaColor.card)
             }
 
             if loadedOpponent == selected, let record = selectedRecord?.record,
@@ -96,10 +98,17 @@ struct StatsView: View {
                                      rate: record.pointShare.o, streak: record.longestStreak.o, side: 1)
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    .listRowBackground(UchivaColor.card)
                     if let streak = record.currentStreak {
                         LabeledContent("Current win streak", value: "\(streak.side == "v" ? viewer.displayName : name) · \(streak.length)")
+                            .listRowBackground(UchivaColor.card)
                     }
-                    if record.games < 5 { Text("Rates need at least five finished games.").font(.footnote) }
+                    if record.games < 5 {
+                        Text("Rates need at least five finished games.")
+                            .font(.footnote)
+                            .foregroundStyle(UchivaColor.mutedText)
+                            .listRowBackground(UchivaColor.card)
+                    }
                     if let form = selectedRecord?.form, !form.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Recent form").font(.subheadline.weight(.semibold))
@@ -108,19 +117,21 @@ struct StatsView: View {
                                     let won = result.winner == "v"
                                     Text(won ? "W" : "L")
                                         .font(.caption.weight(.bold)).frame(minWidth: 28, minHeight: 28)
-                                        .foregroundStyle(Color(uchiva: won ? UchivaTokens.openText : UchivaTokens.abandonedText))
-                                        .background(Color(uchiva: won ? UchivaTokens.open : UchivaTokens.abandoned),
+                                        .foregroundStyle(won ? UchivaColor.openFg : UchivaColor.abandonedFg)
+                                        .background(won ? UchivaColor.openBg : UchivaColor.abandonedBg,
                                                     in: RoundedRectangle(cornerRadius: 8))
                                         .accessibilityLabel(won ? "Win" : "Loss")
                                 }
                             }
                             .accessibilityLabel("Recent results, newest first")
                         }
+                        .listRowBackground(UchivaColor.card)
                     }
                 }
                 if let trends = selectedRecord?.trends, !trends.weeks.isEmpty || !trends.months.isEmpty {
                     Section("Trends") {
                         WinTrends(weeks: trends.weeks, months: trends.months, viewer: viewer.displayName, opponent: name)
+                            .listRowBackground(UchivaColor.card)
                     }
                 }
                 if let page {
@@ -131,16 +142,17 @@ struct StatsView: View {
                                     let won = game.winner == "v"
                                     Text(won ? "Win" : "Loss").font(.caption.weight(.semibold))
                                         .padding(.horizontal, 8).padding(.vertical, 4)
-                                        .foregroundStyle(Color(uchiva: won ? UchivaTokens.openText : UchivaTokens.abandonedText))
-                                        .background(Color(uchiva: won ? UchivaTokens.open : UchivaTokens.abandoned), in: Capsule())
+                                        .foregroundStyle(won ? UchivaColor.openFg : UchivaColor.abandonedFg)
+                                        .background(won ? UchivaColor.openBg : UchivaColor.abandonedBg, in: Capsule())
                                     Text("\(game.points.v) – \(game.points.o)")
-                                        .font(.headline.monospacedDigit())
-                                        .foregroundStyle(Color(uchiva: UchivaTokens.text))
+                                        .font(UchivaFont.score(24, relativeTo: .headline)).monospacedDigit()
+                                        .foregroundStyle(UchivaColor.text)
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption)
-                                        .foregroundStyle(Color(uchiva: UchivaTokens.mutedText)).accessibilityHidden(true)
+                                        .foregroundStyle(UchivaColor.mutedText).accessibilityHidden(true)
                                 }
                             }
+                            .listRowBackground(UchivaColor.card)
                         }
                         HStack {
                             Button("Newer") { move(to: Array(history.dropLast())) }.disabled(history.count <= 1)
@@ -152,17 +164,19 @@ struct StatsView: View {
                         }
                         .buttonStyle(.borderless)
                         .disabled(loading)
+                        .listRowBackground(UchivaColor.card)
                     }
                 }
             } else if loading {
-                ProgressView("Loading games")
+                ProgressView("Loading games").listRowBackground(UchivaColor.card)
             }
             if let problem {
-                Text(problem).foregroundStyle(.secondary)
-                Button("Retry") { retry += 1 }
+                Text(problem).foregroundStyle(.secondary).listRowBackground(UchivaColor.card)
+                Button("Retry") { retry += 1 }.listRowBackground(UchivaColor.card)
             }
         }
-        .navigationTitle("Stats")
+        .scrollContentBackground(.hidden)
+        .background(UchivaColor.panel)
         .task(id: retry) {
             if opponents == nil { await loadOpponents() }
             else if !selected.isEmpty { await loadPair(selected) }
@@ -178,21 +192,31 @@ struct StatsView: View {
     }
 
     private func playerRecord(_ name: String, wins: Int, points: Int, rate: Double?, streak: Int, side: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(name).font(.headline)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(name)
+                .font(UchivaFont.subheading(15, relativeTo: .headline))
+                .foregroundStyle(UchivaColor.text)
             Text("\(wins) \(wins == 1 ? "win" : "wins")")
-                .font(.title.weight(.bold).monospacedDigit())
-                .foregroundStyle(Color(uchiva: side == 0 ? UchivaTokens.chartFirst : UchivaTokens.chartSecond))
-            Text("\(points) points").font(.subheadline)
-            if let rate { Text("\(rate.formatted(.percent.precision(.fractionLength(1)))) point share").font(.subheadline) }
-            else { Text("Not enough games yet").font(.footnote) }
-            Text("Longest streak \(streak)").font(.footnote)
+                .font(UchivaFont.score(30, relativeTo: .title)).monospacedDigit()
+                .foregroundStyle(side == 0 ? UchivaColor.chartFirst : UchivaColor.chartSecond)
+            Text("\(points) points").font(.subheadline).foregroundStyle(UchivaColor.text)
+            if let rate {
+                Text("\(rate.formatted(.percent.precision(.fractionLength(1)))) point share")
+                    .font(.caption)
+                    .foregroundStyle(UchivaColor.mutedText)
+            } else {
+                Text("Not enough games yet").font(.footnote).foregroundStyle(UchivaColor.mutedText)
+            }
+            Text("Longest streak \(streak)").font(.footnote).foregroundStyle(UchivaColor.mutedText)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uchiva: UchivaTokens.playerTints[side]), in: RoundedRectangle(cornerRadius: 12))
+        .background(UchivaColor.playerTint(side), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(UchivaColor.border, lineWidth: 1)
+        )
     }
-
 
     private func loadOpponents() async {
         struct Result: Decodable { let opponents: [Player] }
@@ -264,7 +288,8 @@ struct StatsGameView: View {
     var body: some View {
         List {
             Section("Result") {
-                LabeledContent(game.winner == "v" ? viewer : opponent, value: "\(game.points.v) – \(game.points.o)")
+                LabeledContent(game.winner == "v" ? "\(viewer) won" : "\(opponent) won", value: "\(game.points.v) – \(game.points.o)")
+                    .listRowBackground(UchivaColor.card)
             }
             Section("Rally progression") {
                 if !game.progression.isEmpty {
@@ -273,28 +298,51 @@ struct StatsGameView: View {
                         rows: game.progression.map { ["v": $0.vScore, "o": $0.oScore] },
                         turningPoint: game.turningPoint
                     )
+                    .listRowBackground(UchivaColor.card)
                 } else {
-                    Text("No rallies recorded.").foregroundStyle(.secondary)
+                    Text("No rallies recorded.").foregroundStyle(UchivaColor.mutedText)
+                        .listRowBackground(UchivaColor.card)
                 }
             }
             Section("Game details") {
-                LabeledContent("Lead changes", value: "\(game.leadChanges)")
+                LabeledContent("Lead changes", value: "\(game.leadChanges)").listRowBackground(UchivaColor.card)
                 LabeledContent("Largest lead", value: "\(viewer) \(game.biggestLead.v) · \(opponent) \(game.biggestLead.o)")
+                    .listRowBackground(UchivaColor.card)
                 if let rally = game.turningPoint {
-                    LabeledContent("Winner stayed ahead from", value: "Rally \(rally)")
+                    LabeledContent("Winner stayed ahead from", value: "Rally \(rally)").listRowBackground(UchivaColor.card)
                 }
-                Button("Open saved scoreboard", action: open)
+                Button("Open saved scoreboard", action: open).listRowBackground(UchivaColor.card)
             }
             Section("Rally history") {
                 ForEach(game.progression, id: \.index) { rally in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Rally \(rally.index) · \(rally.vScore) – \(rally.oScore)").font(.headline)
-                        Text(rally.at).font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Rally \(rally.index)")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(UchivaColor.text)
+                            Text(formattedRallyTime(rally.at))
+                                .font(.footnote)
+                                .foregroundStyle(UchivaColor.mutedText)
+                        }
+                        Spacer()
+                        Text("\(rally.vScore) – \(rally.oScore)")
+                            .font(UchivaFont.score(22, relativeTo: .headline)).monospacedDigit()
+                            .foregroundStyle(UchivaColor.text)
                     }
+                    .listRowBackground(UchivaColor.card)
                 }
             }
         }
-        .navigationTitle("Finished game")
+        .scrollContentBackground(.hidden)
+        .background(UchivaColor.panel)
+        .navigationTitle("Game progression")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func formattedRallyTime(_ iso: String) -> String {
+        let parsed = (try? Date(iso, strategy: .iso8601.time(includingFractionalSeconds: true)))
+            ?? (try? Date(iso, strategy: .iso8601))
+        guard let parsed else { return iso }
+        return parsed.formatted(date: .omitted, time: .standard)
     }
 }

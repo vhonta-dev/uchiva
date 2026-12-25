@@ -133,7 +133,7 @@ struct CompetitionGame: Decodable, Identifiable {
 
     func result(in competition: Competition) -> String {
         switch status {
-        case .live: "In progress"
+        case .live: "Live"
         case .abandoned: "Abandoned"
         case .finished: winnerId.map { "\(competition.playerName($0)) wins" } ?? (tied ? "Game tied" : "Game finished")
         }

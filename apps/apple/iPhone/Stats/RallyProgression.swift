@@ -49,12 +49,12 @@ struct ScoreProgressionChart: View {
     var turningPoint: Int? = nil
     @State private var selection: Int?
 
-    private let firstInk = Color(uchiva: UchivaTokens.chartFirst)
-    private let secondInk = Color(uchiva: UchivaTokens.chartSecond)
-    private let axis = Color(uchiva: UchivaTokens.chartAxis)
-    private let grid = Color(uchiva: UchivaTokens.chartGrid)
-    private let tie = Color(uchiva: UchivaTokens.chartTie)
-    private let highlight = Color(uchiva: UchivaTokens.chartSelection)
+    private let firstInk = UchivaColor.chartFirst
+    private let secondInk = UchivaColor.chartSecond
+    private let axis = UchivaColor.chartAxis
+    private let grid = UchivaColor.chartGrid
+    private let tie = UchivaColor.chartTie
+    private let highlight = UchivaColor.chartSelection
 
     var body: some View {
         if players.count == 2, !rows.isEmpty {
@@ -89,11 +89,13 @@ struct ScoreProgressionChart: View {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Rally \(moment.rally)").font(.caption).foregroundStyle(axis)
-                                Text(moment.label).font(.subheadline.weight(moment.rally == rally ? .semibold : .regular)).foregroundStyle(Color(uchiva: UchivaTokens.text))
+                                Text(moment.label)
+                                    .font(.subheadline.weight(moment.rally == rally ? .semibold : .regular))
+                                    .foregroundStyle(UchivaColor.text)
                             }
                             Spacer(minLength: 4)
-                            scoreChip(score.first, name: firstName, color: firstInk, tint: UchivaTokens.playerTints[0])
-                            scoreChip(score.second, name: secondName, color: secondInk, tint: UchivaTokens.playerTints[1])
+                            scoreChip(score.first, name: firstName, color: firstInk, side: 0)
+                            scoreChip(score.second, name: secondName, color: secondInk, side: 1)
                         }
                         .padding(8)
                         .frame(minHeight: 44)
@@ -124,13 +126,13 @@ struct ScoreProgressionChart: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uchiva: UchivaTokens.secondary), in: RoundedRectangle(cornerRadius: 10))
+        .background(UchivaColor.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func scoreChip(_ score: Int, name: String, color: Color, tint: UInt32) -> some View {
+    private func scoreChip(_ score: Int, name: String, color: Color, side: Int) -> some View {
         Text(score, format: .number).font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(color).padding(6)
-            .background(Color(uchiva: tint), in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 5)
+            .background(UchivaColor.playerTint(side), in: RoundedRectangle(cornerRadius: 6))
             .accessibilityLabel("\(name) \(score)")
     }
 

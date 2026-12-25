@@ -16,9 +16,11 @@ struct PlayersView: View {
         List {
             Section("Your profile") {
                 HStack(spacing: 12) {
-                    PlayerAvatar(player: player, directory: directory, size: 52)
-                    VStack(alignment: .leading) {
-                        Text(player.displayName).font(.headline)
+                    PlayerAvatar(player: player, directory: directory, size: 52, tintIndex: 0)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.displayName)
+                            .font(UchivaFont.subheading(16, relativeTo: .headline))
+                            .foregroundStyle(UchivaColor.text)
                         PhotosPicker(selection: $photo, matching: .images) { Text("Choose photo") }
                     }
                     Spacer()
@@ -27,32 +29,39 @@ struct PlayersView: View {
                             .buttonStyle(.borderless)
                     }
                 }
-                TextField("Display name", text: $displayName).textContentType(.nickname)
+                .listRowBackground(UchivaColor.card)
+                TextField("Display name", text: $displayName)
+                    .textContentType(.nickname)
+                    .listRowBackground(UchivaColor.card)
                 Button("Save name") { Task { await directory.rename(displayName) } }
                     .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || displayName == player.displayName)
+                    .listRowBackground(UchivaColor.card)
                 if let problem = photoProblem ?? directory.problem {
-                    Text(problem).font(.footnote).foregroundStyle(.secondary)
+                    Text(problem).font(.footnote).foregroundStyle(UchivaColor.mutedText)
+                        .listRowBackground(UchivaColor.card)
                 }
             }
-            Section("Players") {
+            Section("Community") {
                 if let players = directory.players {
-                    ForEach(players.filter { $0.id != player.id }) { listed in
+                    ForEach(Array(players.filter { $0.id != player.id }.enumerated()), id: \.element.id) { index, listed in
                         HStack(spacing: 12) {
-                            PlayerAvatar(player: listed, directory: directory)
-                            Text(listed.displayName)
+                            PlayerAvatar(player: listed, directory: directory, tintIndex: index + 1)
+                            Text(listed.displayName).foregroundStyle(UchivaColor.text)
                             Spacer()
                             relationship(listed)
                         }
+                        .listRowBackground(UchivaColor.card)
                     }
                 } else if directory.problem == nil {
-                    ProgressView("Loading players")
+                    ProgressView("Loading players").listRowBackground(UchivaColor.card)
                 } else {
-                    Button("Retry") { Task { await directory.load() } }
+                    Button("Retry") { Task { await directory.load() } }.listRowBackground(UchivaColor.card)
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(UchivaColor.panel)
         .disabled(directory.saving)
-        .navigationTitle("Players")
         .task {
             displayName = player.displayName
             await directory.load()
@@ -89,9 +98,9 @@ struct PlayersView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Accept friend request from \(listed.displayName)")
         case .outgoing:
-            Text("Requested").foregroundStyle(.secondary)
+            Text("Requested").foregroundStyle(UchivaColor.mutedText)
         case .friends:
-            Text("Friends").foregroundStyle(.secondary)
+            Text("Friends").foregroundStyle(UchivaColor.openFg)
         case nil:
             Button("Add friend") { Task { await directory.connect(listed, accept: false) } }
                 .buttonStyle(.borderless)
@@ -104,21 +113,30 @@ struct PlayerAvatar: View {
     let player: Player
     let directory: Directory
     var size: CGFloat = 38
+    var tintIndex: Int? = nil
     @State private var image: UIImage?
 
     var body: some View {
         let displayImage = image ?? player.avatarUrl.flatMap { directory.cachedAvatarImage($0) }
+        let bg = tintIndex.map { UchivaColor.playerTint($0) } ?? UchivaColor.secondary
+        let fg: Color = switch tintIndex {
+        case 0: UchivaColor.chartFirst
+        case 1: UchivaColor.chartSecond
+        default: UchivaColor.text
+        }
         ZStack {
-            Circle().fill(Color(uchiva: UchivaTokens.secondary))
+            Circle().fill(bg)
             if let displayImage {
                 Image(uiImage: displayImage).resizable().scaledToFill()
             } else {
                 Text(String(player.displayName.prefix(1)).uppercased())
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(fg)
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        .overlay(Circle().stroke(UchivaColor.border.opacity(0.6), lineWidth: 1))
         .accessibilityHidden(true)
         .task(id: player.avatarUrl) {
             guard let path = player.avatarUrl else {

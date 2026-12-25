@@ -1,6 +1,8 @@
 package dev.vhonta.uchiva.wear.ui
 
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -8,32 +10,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private val rose = Color(UchivaTokens.rose)
+private val cranberry = Color(UchivaTokens.Dark.action)
 private val ice = Color(UchivaTokens.headerText)
 
 @Composable
 internal fun Modifier.scoreboardCues(switchHands: Boolean, sequence: Int): Modifier {
     if (!switchHands) return this
+    val context = LocalContext.current
     val progress = remember { Animatable(1f) }
     LaunchedEffect(sequence) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        if (scale > 0f) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(820, easing = LinearOutSlowInEasing))
+        } else {
+            progress.snapTo(1f)
+        }
     }
     return semantics {
         stateDescription = "Switch hands"
@@ -60,32 +65,43 @@ internal fun Modifier.scoreboardCues(switchHands: Boolean, sequence: Int): Modif
     }
 }
 
-/** A single short radial burst around the result, drawn behind the score and controls. */
+/**
+ * Championship Shimmer & Rim Sweep: a single luminous cranberry→rose→ice perimeter light
+ * sweeping once around the round watch bezel on a confirmed wearer victory.
+ */
 @Composable
 internal fun Modifier.victoryCue(visible: Boolean): Modifier {
     if (!visible) return this
+    val context = LocalContext.current
     val progress = remember { Animatable(1f) }
     LaunchedEffect(Unit) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(1_100, easing = LinearOutSlowInEasing))
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        if (scale > 0f) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(1_150, easing = FastOutSlowInEasing))
+        } else {
+            progress.snapTo(1f)
+        }
     }
     return drawWithContent {
+        drawContent()
+        val radius = size.minDimension / 2 - 3.dp.toPx()
         val phase = progress.value
+        drawCircle(cranberry.copy(alpha = 0.6f), radius, style = Stroke(1.5.dp.toPx()))
         if (phase < 1f) {
-            val radius = size.minDimension * (0.25f + 0.21f * phase)
-            val alpha = (1f - phase) * 0.7f
-            drawCircle(rose.copy(alpha = alpha * 0.7f), radius, style = Stroke(1.5.dp.toPx()))
-            repeat(12) { index ->
-                val angle = (index * 30 + 15) * PI / 180
-                val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat())
-                val start = center + direction * radius
-                val end = center + direction * (radius + 7.dp.toPx() * (1f - phase))
-                drawLine(
-                    color = (if (index % 3 == 0) ice else rose).copy(alpha = alpha),
-                    start = start, end = end, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
-                )
+            val fade = if (phase < 0.78f) 1f else (1f - phase) / 0.22f
+            val sweep = Brush.sweepGradient(
+                0f to Color.Transparent,
+                0.55f to Color.Transparent,
+                0.76f to cranberry.copy(alpha = 0.85f * fade),
+                0.90f to ice.copy(alpha = 0.95f * fade),
+                1f to Color.Transparent,
+                center = center,
+            )
+            rotate(phase * 360f - 90f) {
+                drawCircle(sweep, radius - 1.dp.toPx(), style = Stroke(6.dp.toPx()))
+                drawCircle(sweep, radius, style = Stroke(2.5.dp.toPx()))
             }
         }
-        drawContent()
     }
 }

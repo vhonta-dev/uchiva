@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,27 +19,54 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Shapes
 import androidx.wear.compose.material3.Typography
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.wear.R
+
+internal val WatchBarlowCondensed = FontFamily(
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+)
+
+internal val WatchPlusJakartaSans = FontFamily(
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+)
 
 private val colors = ColorScheme(
-    primary = Color(UchivaTokens.action),
-    onPrimary = Color(UchivaTokens.actionText),
-    background = Color(UchivaTokens.header),
-    onBackground = Color(UchivaTokens.headerText),
-    surfaceContainerLow = Color(UchivaTokens.panel),
-    surfaceContainer = Color(UchivaTokens.secondary),
-    surfaceContainerHigh = Color(UchivaTokens.card),
-    onSurface = Color(UchivaTokens.text),
-    onSurfaceVariant = Color(UchivaTokens.mutedText),
-    outline = Color(UchivaTokens.mutedText),
-    outlineVariant = Color(UchivaTokens.border),
+    primary = Color(UchivaTokens.Dark.action),
+    onPrimary = Color(UchivaTokens.Dark.actionText),
+    background = Color(0xFF0A1120),
+    onBackground = Color(UchivaTokens.Dark.text),
+    surfaceContainerLow = Color(UchivaTokens.Dark.watchIdle),
+    surfaceContainer = Color(UchivaTokens.Dark.watchContainer),
+    surfaceContainerHigh = Color(UchivaTokens.Dark.watchContainerHigh),
+    onSurface = Color(UchivaTokens.Dark.text),
+    onSurfaceVariant = Color(UchivaTokens.Dark.mutedText),
+    outline = Color(UchivaTokens.Dark.controlBorder),
+    outlineVariant = Color(UchivaTokens.Dark.border),
 )
 private val ambientColors = colors.copy(background = Color.Black)
 
 private val baseTypography = Typography()
 private val typography = baseTypography.copy(
     bodyMedium = baseTypography.bodyMedium.copy(fontSize = UchivaTokens.typeBody.sp),
-    displayLarge = baseTypography.displayLarge.copy(fontWeight = FontWeight.Bold),
-    displaySmall = baseTypography.displaySmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = baseTypography.titleLarge.copy(
+        fontFamily = WatchPlusJakartaSans,
+        fontWeight = FontWeight.Bold,
+    ),
+    titleMedium = baseTypography.titleMedium.copy(
+        fontFamily = WatchPlusJakartaSans,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    displayLarge = baseTypography.displayLarge.copy(
+        fontFamily = WatchBarlowCondensed,
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    ),
+    displaySmall = baseTypography.displaySmall.copy(
+        fontFamily = WatchBarlowCondensed,
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    ),
 )
 
 @Composable
