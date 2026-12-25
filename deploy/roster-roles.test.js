@@ -6,7 +6,9 @@ import { apiValidation } from "../apps/backend/dist/api-errors.js";
 import { AppModule } from "../apps/backend/dist/app.module.js";
 import { PushClient } from "../apps/backend/dist/infrastructure/push.client.js";
 import {
+  firebaseProof,
   fixtureSessions,
+  syntheticFirebase,
   testApplicationKeys,
 } from "./application-auth.test-support.js";
 import { postgresTestDatabase } from "./postgres.test-support.js";
@@ -17,18 +19,31 @@ test("operator and guest roster roles work end-to-end across games, notification
 
   const notifications = [];
   const originalSend = PushClient.prototype.send;
-  PushClient.prototype.send = async function mockedSend(subscription, payload) {
-    notifications.push({ endpoint: subscription.endpoint, payload });
-    return "sent";
+  PushClient.prototype.send = async function mockedSend(
+    subscriptions,
+    payload,
+  ) {
+    for (const subscription of subscriptions) {
+      notifications.push({ endpoint: subscription.endpoint, payload });
+    }
+    return subscriptions.map(({ endpoint }) => ({ endpoint, status: 201 }));
   };
   t.after(() => {
     PushClient.prototype.send = originalSend;
   });
 
+  const waitForNotifications = async (predicate, timeoutMs = 2000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+  };
+
   const app = await NestFactory.create(AppModule, {
     logger: false,
     abortOnError: false,
   });
+  syntheticFirebase(t, app);
   database.onCleanup(() => app.close());
   app.setGlobalPrefix("api");
   app.useGlobalPipes(apiValidation);
@@ -292,6 +307,11 @@ test("operator and guest roster roles work end-to-end across games, notification
     token: tokens.maya,
     data: { playerId: sam.id, actionId: randomUUID() },
   });
+  await waitForNotifications(
+    () =>
+      notifications.filter((n) => n.payload.kind === "switch_hands").length >=
+      2,
+  );
   const switchRecipients = notifications
     .filter((n) => n.payload.kind === "switch_hands")
     .map((n) => n.endpoint)
@@ -307,6 +327,13 @@ test("operator and guest roster roles work end-to-end across games, notification
     token: tokens.leo,
     data: { modeVersion: 0 },
   });
+  await waitForNotifications(() =>
+    notifications.some(
+      (n) =>
+        n.endpoint === "https://push.example.test/maya" &&
+        n.payload.kind === "takeover",
+    ),
+  );
   assert.equal(
     notifications.some(
       (n) =>
@@ -349,7 +376,14 @@ test("operator and guest roster roles work end-to-end across games, notification
       data: { playerId: alex.id, actionId: randomUUID() },
     });
   }
+  await waitForNotifications(
+    () =>
+      notifications.filter((n) => n.payload.kind === "switch_hands").length >=
+      5,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
   // Only Alex received switch-hands notifications (Jordan is a guest).
+  assert.equal(notifications.length >= 5, true);
   assert.equal(
     notifications.every((n) => n.endpoint === "https://push.example.test/alex"),
     true,
@@ -400,8 +434,8 @@ test("operator and guest roster roles work end-to-end across games, notification
     },
     status: 201,
   });
-  const deletionOptions = await api("account-deletion/options", {
-    token: tokens.alex,
+  const deletionOptions = await api("me/deletion", {
+    token: firebaseProof("alex-roles@example.test"),
   });
   const guestOnlyChoice = deletionOptions.competitions.find(
     (c) => c.id === guestOnlyComp.id,
