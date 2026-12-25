@@ -29,12 +29,7 @@ struct WatchGameView: View {
     private let idleCardSurface = Color(uchiva: 0x142038)
 
     private var ordered: [WatchSnapshot.Score] {
-        let players = store.score
-        if let wearer = players.first(where: { $0.id == store.outbox.account?.playerId }),
-           let opponent = players.first(where: { $0.id != wearer.id }) {
-            return [wearer, opponent]
-        }
-        return players
+        store.displayedPlayers
     }
 
     private var nextServer: String? {
@@ -188,13 +183,22 @@ struct WatchGameView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .contentShape(Rectangle())
-            .gesture(scoringGesture(width: geometry.size.width))
+            .gesture(scoringGesture(width: geometry.size.width, height: geometry.size.height))
             .accessibilityElement(children: .combine)
             .accessibilityActions {
                 if store.canInput {
-                    Button("Point for me") { store.point(wearer: true, beganAt: ContinuousClock().now) }
-                    if !snapshot.twoWatch {
-                        Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                    if snapshot.isOperator {
+                        if let first = ordered.first {
+                            Button("Point for \(first.name)") { store.operatorPoint(top: true, beganAt: ContinuousClock().now) }
+                        }
+                        if ordered.count > 1 {
+                            Button("Point for \(ordered[1].name)") { store.operatorPoint(top: false, beganAt: ContinuousClock().now) }
+                        }
+                    } else {
+                        Button("Point for me") { store.point(wearer: true, beganAt: ContinuousClock().now) }
+                        if !snapshot.twoWatch {
+                            Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                        }
                     }
                 }
                 if store.canHold { Button("Undo last rally", action: store.hold) }
@@ -287,6 +291,10 @@ struct WatchGameView: View {
                                 .foregroundStyle(ink.opacity(0.88))
                                 .lineLimit(1)
                         }
+                    } else if player.isGuest == true {
+                        Text("Guest · to \(target)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(mutedInk.opacity(0.72))
                     } else {
                         Text("to \(target)")
                             .font(.system(size: 10.5, weight: .semibold))
@@ -335,8 +343,9 @@ struct WatchGameView: View {
         if store.switchCue { return "Switch hands" }
         if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }
         if let status = store.status { return status }
-        if !snapshot.canScore { return "Opponent scoring" }
+        if !snapshot.canScore { return "\(snapshot.organizerName ?? "Opponent") scoring" }
         if isMatchPoint { return "Match point" }
+        if snapshot.isOperator { return "OP · Tap player" }
         if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
         return "Tap: you · Swipe: opp"
     }
@@ -420,6 +429,21 @@ struct WatchGameView: View {
                     Button("Check saved score", action: store.kick)
                 }
                 if snapshot.competitionOpen {
+                    if snapshot.isOperator && snapshot.result == nil {
+                        Button {
+                            store.toggleSwappedPlayers()
+                            touchedActionPage = UUID()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Swap players")
+                                if ordered.count == 2 {
+                                    Text("\(ordered[0].name) ↔ \(ordered[1].name)")
+                                        .font(.caption2)
+                                        .foregroundStyle(mutedInk)
+                                }
+                            }
+                        }
+                    }
                     if snapshot.canChangeScoringMode == true || (snapshot.modeVersion ?? 0) > 0 {
                         Text((snapshot.scoringMode ?? .single).title).font(.caption).foregroundStyle(mutedInk)
                     }
@@ -553,19 +577,30 @@ struct WatchGameView: View {
         store.manage(action)
     }
 
-    private func scoringGesture(width: Double) -> some Gesture {
+    private func scoringGesture(width: Double, height: Double) -> some Gesture {
         SpatialEventGesture()
             .onChanged { events in sample(events) }
             .onEnded { events in
                 sample(events)
                 defer { resetGesture() }
                 guard interactive, !canceled, let start else { return }
-                switch WatchGesture.classify(samples, width: width, contacts: contacts.count, released: released) {
-                case .wearerPoint: store.scoreGesture(swipe: false, beganAt: start)
-                case .opponentPoint: store.scoreGesture(swipe: true, beganAt: start)
-                case .hold: store.hold()
-                case .management: showManagement()
-                case nil: break
+                if snapshot.isOperator {
+                    let cardAreaHeight = max(1, height - 30)
+                    switch WatchGesture.classifyOperator(samples, cardAreaHeight: cardAreaHeight, contacts: contacts.count, released: released) {
+                    case .topCardPoint: store.operatorPoint(top: true, beganAt: start)
+                    case .bottomCardPoint: store.operatorPoint(top: false, beganAt: start)
+                    case .hold: store.hold()
+                    case .management: showManagement()
+                    default: break
+                    }
+                } else {
+                    switch WatchGesture.classify(samples, width: width, contacts: contacts.count, released: released) {
+                    case .wearerPoint: store.scoreGesture(swipe: false, beganAt: start)
+                    case .opponentPoint: store.scoreGesture(swipe: true, beganAt: start)
+                    case .hold: store.hold()
+                    case .management: showManagement()
+                    default: break
+                    }
                 }
             }
     }

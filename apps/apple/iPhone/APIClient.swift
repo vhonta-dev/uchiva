@@ -62,16 +62,23 @@ final class APIClient: Sendable {
         try await decode(url(path, query: query), token: token, body: JSONEncoder().encode(body))
     }
 
-    func decode<Value: Decodable>(
-        _ url: URL, token: String? = nil, body: Data? = nil, contentType: String = "application/json"
+    func delete<Value: Decodable>(
+        _ path: String, token: String? = nil, query: [URLQueryItem] = []
     ) async throws -> Value {
-        let response = try await data(url, token: token, body: body, contentType: contentType)
+        try await decode(url(path, query: query), token: token, method: "DELETE")
+    }
+
+    func decode<Value: Decodable>(
+        _ url: URL, token: String? = nil, body: Data? = nil, contentType: String = "application/json",
+        method: String? = nil
+    ) async throws -> Value {
+        let response = try await data(url, token: token, body: body, contentType: contentType, method: method)
         return try JSONDecoder().decode(Value.self, from: response)
     }
 
     func data(
         _ url: URL, token: String? = nil, body: Data? = nil, contentType: String = "application/json",
-        accept: String = "application/json"
+        accept: String = "application/json", method: String? = nil
     ) async throws -> Data {
         guard Self.https(url) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
@@ -79,8 +86,11 @@ final class APIClient: Sendable {
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        if let method {
+            request.httpMethod = method
+        }
         if let body {
-            request.httpMethod = "POST"
+            if method == nil { request.httpMethod = "POST" }
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }

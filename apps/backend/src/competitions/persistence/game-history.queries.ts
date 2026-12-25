@@ -242,7 +242,8 @@ export const historyWrites = {
 
 const correctionCommands = sql`
       SELECT c.game_id, c.command_id, c.kind, c.target_command_id, c.actor_id,
-        recipient.id AS player_id, recipient.display_name AS player_name,
+        recipient.member_id AS player_id,
+        coalesce(recipient_player.display_name, recipient.guest_name) AS player_name,
         CASE WHEN c.kind = 'abandon' THEN e.occurred_at ELSE finished.occurred_at END AS ended_at
       FROM available_competition_games AS g
       JOIN game_commands AS c ON c.game_id = g.id
@@ -251,7 +252,10 @@ const correctionCommands = sql`
           WHEN 'award_point' THEN 'point_awarded' WHEN 'abandon' THEN 'abandoned'
           WHEN 'undo' THEN 'undone' WHEN 'redo' THEN 'redone'
         END
-      LEFT JOIN players AS recipient ON recipient.id = c.request_json::jsonb ->> 'playerId'
+      LEFT JOIN competition_roster AS recipient
+        ON recipient.competition_id = g.competition_id
+        AND recipient.member_id = c.request_json::jsonb ->> 'playerId'
+      LEFT JOIN players AS recipient_player ON recipient_player.id = recipient.player_id
       LEFT JOIN game_events AS finished ON finished.game_id = c.game_id AND finished.command_id = c.command_id
         AND finished.kind = 'finished' AND c.kind = 'award_point'`;
 
@@ -293,7 +297,7 @@ export const historyQueries = {
           WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
           ELSE replay.undo_player_id
         END AS undo_player_id,
-        undo_player.display_name AS undo_player_name,
+        coalesce(undo_player.display_name, undo_roster.guest_name) AS undo_player_name,
         CASE
           WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
           ELSE replay.redo_command_id
@@ -314,7 +318,7 @@ export const historyQueries = {
           WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
           ELSE replay.redo_player_id
         END AS redo_player_id,
-        redo_player.display_name AS redo_player_name
+        coalesce(redo_player.display_name, redo_roster.guest_name) AS redo_player_name
       FROM available_competition_games AS g
       LEFT JOIN LATERAL (
         SELECT e.command_id, e.kind
@@ -398,14 +402,20 @@ export const historyQueries = {
           (SELECT player_id FROM top_redo) AS redo_player_id
         WHERE last_corr.kind IN ('undone', 'redone')
       ) AS replay ON TRUE
-      LEFT JOIN players AS undo_player ON undo_player.id = CASE
-        WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
-        ELSE replay.undo_player_id
-      END
-      LEFT JOIN players AS redo_player ON redo_player.id = CASE
-        WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
-        ELSE replay.redo_player_id
-      END
+      LEFT JOIN competition_roster AS undo_roster
+        ON undo_roster.competition_id = g.competition_id
+        AND undo_roster.member_id = CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
+          ELSE replay.undo_player_id
+        END
+      LEFT JOIN players AS undo_player ON undo_player.id = undo_roster.player_id
+      LEFT JOIN competition_roster AS redo_roster
+        ON redo_roster.competition_id = g.competition_id
+        AND redo_roster.member_id = CASE
+          WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
+          ELSE replay.redo_player_id
+        END
+      LEFT JOIN players AS redo_player ON redo_player.id = redo_roster.player_id
       WHERE g.competition_id = ${competitionId}
         AND (g.creator_id = ${viewerId}
           OR (g.scoring_mode = 'two-watch' AND ${viewerId} IN (g.first_player_id, g.second_player_id)))

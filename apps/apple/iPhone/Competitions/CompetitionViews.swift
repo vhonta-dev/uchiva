@@ -46,7 +46,11 @@ struct CompetitionListView: View {
                     Text(competition.name)
                         .font(UchivaFont.subheading(15.5, relativeTo: .headline))
                         .foregroundStyle(UchivaColor.text)
-                    Text(competition.roster.map(\.displayName).joined(separator: ", "))
+                    Text(competition.roster.map { member in
+                        if member.isGuest { return "\(member.displayName) (Guest)" }
+                        if member.isOperator { return "\(member.displayName) (Op)" }
+                        return member.displayName
+                    }.joined(separator: ", "))
                         .font(.subheadline)
                         .foregroundStyle(UchivaColor.mutedText)
                         .lineLimit(1)
@@ -82,9 +86,32 @@ struct CreateCompetitionView: View {
     let created: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var roster: Set<String> = []
+    @State private var organizerIsOperator = false
+    @State private var memberRoles: [String: RosterRole] = [:]
+    @State private var guestDraft = ""
+    @State private var guests: [String] = []
+    @State private var guestError: String?
     @State private var strategy = ServeStrategy.alternate
     @State private var appliedSuggestions = false
+
+    private var selectedPlayerIds: [String] {
+        var ids = memberRoles.compactMap { $0.value == .player ? $0.key : nil }
+        if !organizerIsOperator { ids.append(playerId) }
+        return ids
+    }
+
+    private var selectedOperatorIds: [String] {
+        var ids = memberRoles.compactMap { $0.value == .operatorRole ? $0.key : nil }
+        if organizerIsOperator { ids.append(playerId) }
+        return ids
+    }
+
+    private var competitorNames: [String] {
+        let playerNames = (directory.players ?? [])
+            .filter { selectedPlayerIds.contains($0.id) }
+            .map(\.displayName)
+        return playerNames + guests
+    }
 
     var body: some View {
         NavigationStack {
@@ -94,26 +121,63 @@ struct CreateCompetitionView: View {
                     if let suggestedName, name != suggestedName {
                         Button(suggestedName) { name = suggestedName }
                     }
+                    Picker("Your role", selection: $organizerIsOperator) {
+                        Text("Player").tag(false)
+                        Text("Operator").tag(true)
+                    }
+                    .pickerStyle(.segmented)
                     Picker("First serve", selection: $strategy) {
                         ForEach(ServeStrategy.allCases) { Text($0.title).tag($0) }
                     }
                 }
-                Section("Roster") {
+                Section("Registered members") {
                     if let players = directory.players {
                         ForEach(players.filter { $0.id != playerId }) { player in
-                            Toggle(player.displayName, isOn: Binding(
-                                get: { roster.contains(player.id) },
-                                set: { selected in
-                                    if selected { roster.insert(player.id) }
-                                    else { roster.remove(player.id) }
+                            HStack {
+                                Toggle(player.displayName, isOn: Binding(
+                                    get: { memberRoles[player.id] != nil },
+                                    set: { selected in
+                                        if selected { memberRoles[player.id] = .player }
+                                        else { memberRoles.removeValue(forKey: player.id) }
+                                    }
+                                ))
+                                if let role = memberRoles[player.id] {
+                                    Button(role == .operatorRole ? "Operator" : "Player") {
+                                        memberRoles[player.id] = role == .operatorRole ? .player : .operatorRole
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .buttonStyle(.bordered)
                                 }
-                            ))
+                            }
                         }
                     } else if let problem = directory.problem {
                         Text(problem)
                         Button("Retry") { Task { await loadPlayers() } }
                     } else {
                         ProgressView("Loading roster")
+                    }
+                }
+                Section("Guests") {
+                    HStack {
+                        TextField("Guest display name", text: $guestDraft)
+                        Button("Add") { addDraftGuest() }
+                            .disabled(guestDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    if let guestError {
+                        Text(guestError).font(.caption).foregroundStyle(.red)
+                    }
+                    ForEach(guests, id: \.self) { guestName in
+                        HStack {
+                            Text(guestName)
+                            Text("Guest")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(UchivaColor.mutedText)
+                            Spacer()
+                            Button("Remove", role: .destructive) {
+                                guests.removeAll { $0 == guestName }
+                            }
+                            .font(.caption)
+                        }
                     }
                 }
                 if let problem = store.problem { Text(problem).foregroundStyle(.secondary) }
@@ -124,31 +188,55 @@ struct CreateCompetitionView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
                         Task {
-                            if let competition = await store.create(name, roster: roster.union([playerId]), strategy: strategy) {
+                            if let competition = await store.create(
+                                name,
+                                playerIds: selectedPlayerIds,
+                                operatorIds: selectedOperatorIds,
+                                guests: guests,
+                                strategy: strategy
+                            ) {
                                 dismiss()
                                 created(competition.id)
                             }
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || roster.isEmpty || store.working)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || competitorNames.count < 2 || store.working)
                 }
             }
             .task { await loadPlayers() }
         }
     }
 
+    private func addDraftGuest() {
+        let trimmed = guestDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { guestError = "Enter a guest display name."; return }
+        guard trimmed.count <= 160 else { guestError = "Up to 160 characters."; return }
+        guard !guests.contains(where: { $0.lowercased() == trimmed.lowercased() }) else {
+            guestError = "Guest already added."
+            return
+        }
+        guests.append(trimmed)
+        guestDraft = ""
+        guestError = nil
+    }
+
     private func loadPlayers() async {
         await directory.load()
         if !appliedSuggestions, directory.players != nil {
             appliedSuggestions = true
-            roster.formUnion(directory.friends.subtracting([playerId]))
+            for friendId in directory.friends where friendId != playerId {
+                memberRoles[friendId] = .player
+            }
         }
     }
 
     private var suggestedName: String? {
-        guard roster.count == 1, let opponent = directory.players?.first(where: { roster.contains($0.id) }),
-              let viewer = directory.session.player else { return nil }
-        return "\(viewer.displayName) vs \(opponent.displayName)"
+        guard competitorNames.count >= 2 else { return nil }
+        let date = Date.now.formatted(date: .abbreviated, time: .omitted)
+        let matchup = competitorNames.count == 2
+            ? "\(competitorNames[0]) vs \(competitorNames[1])"
+            : "\(competitorNames[0]), \(competitorNames[1]) +\(competitorNames.count - 2)"
+        return "\(matchup) · \(date)"
     }
 }
 
@@ -162,12 +250,35 @@ struct CompetitionDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var setup = false
     @State private var end = false
+    @State private var newGuestName = ""
 
     var body: some View {
         List {
             if let competition = store.saved[id] {
                 let games = competition.games ?? []
                 let active = games.filter { $0.status == .live }
+                let onRoster = competition.roster.contains(where: { $0.id == viewer.id })
+                let competitors = competition.roster.filter(\.isCompetitor)
+                let operators = competition.roster.filter(\.isOperator)
+                let hasActiveAsScorer = active.contains(where: { $0.creatorId == viewer.id })
+                if competition.isOpen && !onRoster {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Watching courtside?")
+                                .font(UchivaFont.subheading(15, relativeTo: .headline))
+                            Text("Join the roster as an operator to start and score matches.")
+                                .font(.footnote)
+                                .foregroundStyle(UchivaColor.mutedText)
+                            Button("Join as operator") {
+                                Task { await store.joinAsOperator(id) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(UchivaColor.action)
+                            .disabled(store.working)
+                        }
+                        .listRowBackground(UchivaColor.card)
+                    }
+                }
                 if !active.isEmpty {
                     Section("Live games") {
                         ForEach(active) { game in gameRow(game, competition: competition) }
@@ -180,21 +291,73 @@ struct CompetitionDetailView: View {
                         Text((competition.firstServeStrategy ?? .alternate).title).foregroundStyle(UchivaColor.mutedText)
                     }
                     .listRowBackground(UchivaColor.card)
-                    if competition.isOpen {
+                    if competition.isOpen && onRoster && competitors.count >= 2 {
                         Button("Start game", systemImage: "plus") { setup = true }
                             .listRowBackground(UchivaColor.card)
                     }
                 }
                 Section("Roster") {
-                    ForEach(Array(competition.roster.enumerated()), id: \.element.id) { index, player in
+                    ForEach(Array(competitors.enumerated()), id: \.element.id) { index, player in
                         HStack(spacing: 10) {
                             PlayerAvatar(player: player, directory: directory, size: 32, tintIndex: index)
-                            Text(player.displayName).foregroundStyle(UchivaColor.text)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(player.displayName).foregroundStyle(UchivaColor.text)
+                                    if player.isGuest {
+                                        Text("Guest")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(UchivaColor.mutedText)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .overlay(Capsule().stroke(UchivaColor.border, style: StrokeStyle(lineWidth: 1, dash: [3])))
+                                    }
+                                }
+                                if player.id == competition.organizer?.id {
+                                    Text("Organizer").font(.caption2).foregroundStyle(UchivaColor.mutedText)
+                                }
+                            }
                             Spacer()
                             let wins = competition.games?.filter { $0.status == .finished && $0.winnerId == player.id }.count ?? 0
                             Text(wins == 1 ? "1 win" : "\(wins) wins").foregroundStyle(UchivaColor.mutedText)
                         }
                         .listRowBackground(UchivaColor.card)
+                    }
+                    if competition.isOpen && competition.organizer?.id == viewer.id {
+                        HStack {
+                            TextField("Add guest", text: $newGuestName)
+                            Button("Add") {
+                                let trimmed = newGuestName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !trimmed.isEmpty else { return }
+                                newGuestName = ""
+                                Task { await store.addGuest(id, name: trimmed) }
+                            }
+                            .disabled(newGuestName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.working)
+                        }
+                        .listRowBackground(UchivaColor.card)
+                    }
+                }
+                if !operators.isEmpty {
+                    Section("Operators") {
+                        ForEach(Array(operators.enumerated()), id: \.element.id) { index, op in
+                            HStack(spacing: 10) {
+                                PlayerAvatar(player: op, directory: directory, size: 30, tintIndex: index)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(op.displayName).foregroundStyle(UchivaColor.text)
+                                    Text(op.id == competition.organizer?.id ? "Organizer · Operator" : "Operator")
+                                        .font(.caption2)
+                                        .foregroundStyle(UchivaColor.mutedText)
+                                }
+                                Spacer()
+                                if competition.isOpen && op.id == viewer.id {
+                                    Button("Leave") {
+                                        Task { await store.leaveOperator(id) }
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .disabled(store.working || hasActiveAsScorer)
+                                }
+                            }
+                            .listRowBackground(UchivaColor.card)
+                        }
                     }
                 }
                 Section("Game history") {
@@ -226,7 +389,9 @@ struct CompetitionDetailView: View {
         .navigationTitle(store.saved[id]?.name ?? "Competition")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let competition = store.saved[id], competition.isOpen {
+            if let competition = store.saved[id], competition.isOpen,
+               competition.roster.contains(where: { $0.id == viewer.id }),
+               competition.roster.filter(\.isCompetitor).count >= 2 {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Start game", systemImage: "plus") { setup = true }
                 }
@@ -291,36 +456,74 @@ private struct GameSetup: View {
     @State private var readyPair: [String]?
     @Environment(\.scenePhase) private var scenePhase
 
-    private var scoringMode: ScoringMode { selectedMode ?? (readyPair == [first, second] ? .twoWatch : .single) }
+    private var competitors: [Player] { competition.roster.filter(\.isCompetitor) }
+    private var viewerIsOperator: Bool { competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true }
+    private var involvesGuest: Bool {
+        competitors.first(where: { $0.id == first })?.isGuest == true ||
+            competitors.first(where: { $0.id == second })?.isGuest == true
+    }
+    private var twoWatchAllowed: Bool { !viewerIsOperator && !involvesGuest }
+    private var scoringMode: ScoringMode {
+        twoWatchAllowed ? (selectedMode ?? (readyPair == [first, second] ? .twoWatch : .single)) : .single
+    }
+
+    private func label(for player: Player) -> String {
+        player.isGuest ? "\(player.displayName) (Guest)" : player.displayName
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if competition.roster.count > 2 {
-                    Picker("First player", selection: $first) {
-                        Text("Select a player").tag("")
-                        ForEach(competition.roster.filter { $0.id != second }) { Text($0.displayName).tag($0.id) }
+                if viewerIsOperator {
+                    Section {
+                        Label("Operating match · You will keep score", systemImage: "person.badge.shield.checkmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(UchivaColor.action)
                     }
-                    Picker("Second player", selection: $second) {
-                        Text("Select a player").tag("")
-                        ForEach(competition.roster.filter { $0.id != first }) { Text($0.displayName).tag($0.id) }
+                }
+                if competitors.count > 2 {
+                    if viewerIsOperator {
+                        Picker("Player A", selection: $first) {
+                            Text("Select a player").tag("")
+                            ForEach(competitors.filter { $0.id != second }) { Text(label(for: $0)).tag($0.id) }
+                        }
+                        Picker("Player B", selection: $second) {
+                            Text("Select a player").tag("")
+                            ForEach(competitors.filter { $0.id != first }) { Text(label(for: $0)).tag($0.id) }
+                        }
+                    } else {
+                        HStack {
+                            Text("You")
+                            Spacer()
+                            Text(viewer.displayName).foregroundStyle(UchivaColor.mutedText)
+                        }
+                        Picker("Opponent", selection: $second) {
+                            Text("Select a player").tag("")
+                            ForEach(competitors.filter { $0.id != viewer.id }) { Text(label(for: $0)).tag($0.id) }
+                        }
                     }
                 } else {
-                    Text(competition.roster.map(\.displayName).joined(separator: " vs "))
+                    Text(competitors.map(label(for:)).joined(separator: " vs "))
                 }
                 Picker("Play to", selection: $target) {
                     Text("11").tag(11)
                     Text("21").tag(21)
                 }
                 .pickerStyle(.segmented)
-                Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
-                    ForEach(ScoringMode.allCases) { Text($0.title).tag($0) }
+                if twoWatchAllowed {
+                    Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
+                        ForEach(ScoringMode.allCases) { Text($0.title).tag($0) }
+                    }
+                } else {
+                    Text(viewerIsOperator ? "Scoring: Operator (single scorer)" : "Scoring: One scorer (guest has no device)")
+                        .font(.footnote)
+                        .foregroundStyle(UchivaColor.mutedText)
                 }
                 if let problem = store.problem { Text(problem).foregroundStyle(.secondary) }
             }
             .navigationTitle("Set up game")
-            .task(id: [first, second, String(describing: scenePhase)]) {
-                guard scenePhase == .active, !first.isEmpty, !second.isEmpty, first != second else { return }
+            .task(id: [first, second, String(twoWatchAllowed), String(describing: scenePhase)]) {
+                guard twoWatchAllowed, scenePhase == .active, !first.isEmpty, !second.isEmpty, first != second else { return }
                 let pair = [first, second]
                 while !Task.isCancelled {
                     let ready = try? await store.client.watchReadiness(competition.id, first: pair[0], second: pair[1])
@@ -343,10 +546,16 @@ private struct GameSetup: View {
                 }
             }
             .onAppear {
-                if competition.roster.count == 2 {
-                    first = competition.roster[0].id
-                    second = competition.roster[1].id
-                } else if competition.roster.contains(where: { $0.id == viewer.id }) {
+                if competitors.count == 2 {
+                    if !viewerIsOperator, let me = competitors.first(where: { $0.id == viewer.id }),
+                       let opp = competitors.first(where: { $0.id != viewer.id }) {
+                        first = me.id
+                        second = opp.id
+                    } else {
+                        first = competitors[0].id
+                        second = competitors[1].id
+                    }
+                } else if !viewerIsOperator, competitors.contains(where: { $0.id == viewer.id }) {
                     first = viewer.id
                 }
             }

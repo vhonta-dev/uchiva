@@ -219,15 +219,15 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                                 ) {
                                     Box(Modifier.size(5.5.dp).background(MatchPointGold, CircleShape))
                                     Text(
-                                        "LIVE MATCH",
-                                        color = MatchPointGold,
+                                        if (active.isOperator) "OPERATING" else "LIVE MATCH",
+                                        color = if (active.isOperator) ServeRose else MatchPointGold,
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         letterSpacing = 0.5.sp,
                                     )
                                 }
                                 Text(
-                                    "vs. ${active.opponentName}",
+                                    active.title,
                                     color = ScoreInk,
                                     fontFamily = WatchPlusJakartaSans,
                                     fontWeight = FontWeight.Bold,
@@ -243,7 +243,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    "${active.ownScore} – ${active.opponentScore}",
+                                    "${active.firstScore} – ${active.secondScore}",
                                     color = ScoreInk,
                                     fontFamily = WatchBarlowCondensed,
                                     fontWeight = FontWeight.Bold,
@@ -498,7 +498,7 @@ private fun LiveBackHandler(enabled: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
-    val players = snapshot.playersInDisplayOrder()
+    val players = state.displayedPlayers(snapshot)
     val scores = players.map { it.score.toString() }
     val confirmedWin = snapshot.confirmedWearerWin && !state.ambient
     var stamped by remember(snapshot.game, state.victoryVisible) { mutableStateOf(!state.victoryVisible) }
@@ -654,7 +654,7 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
 @Composable
 private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
     val snapshot = state.displayed ?: return
-    val players = snapshot.playersInDisplayOrder()
+    val players = state.displayedPlayers(snapshot)
     if (players.size < 2) return
     val wearer = players[0]
     val opponent = players[1]
@@ -675,6 +675,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
 
     val scoring = Modifier.scoringSurface(
         enabled = snapshot.canScore,
+        operatorMode = snapshot.isOperator,
         gate = {
             state.scoringGate().copy(
                 settling = pagerState.isScrollInProgress || pagerState.currentPageOffsetFraction != 0f,
@@ -684,6 +685,8 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
     ) { outcome ->
         when (outcome) {
             GestureOutcome.Tap -> state.scoreGesture(swipe = false)
+            GestureOutcome.TapLeft -> state.recordOperatorSlot(left = true)
+            GestureOutcome.TapRight -> state.recordOperatorSlot(left = false)
             GestureOutcome.Swipe -> state.scoreGesture(swipe = true)
             GestureOutcome.Hold -> state.undoLatest(hold = true)
             GestureOutcome.Ignored -> Unit
@@ -698,7 +701,12 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 .background(if (ambient) Color.Black else WatchCanvas)
                 .then(scoring)
                 .semantics {
-                    if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
+                    if (snapshot.isOperator && state.canRecord && !ambient) {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Point for ${wearer.name}") { state.recordOperatorSlot(left = true) },
+                            CustomAccessibilityAction("Point for ${opponent.name}") { state.recordOperatorSlot(left = false) },
+                        )
+                    } else if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
                         customActions = listOf(CustomAccessibilityAction("Score my point") { state.record(ScoringSide.Wearer) })
                     }
                 },
@@ -782,8 +790,9 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 state.switchHandsVisible -> "⇄ Switch hands"
                 state.queueStatus != null -> state.queueStatus
                 state.connection != null -> state.connection
-                !snapshot.canScore -> "Opponent scoring"
+                !snapshot.canScore -> "${snapshot.organizerName?.take(10) ?: "Opponent"} scoring"
                 matchPoint -> "Match point"
+                snapshot.isOperator -> "OP · Tap side"
                 wearerServes -> "${wearer.name.take(10)} serves"
                 opponentServes -> "${opponent.name.take(10)} serves"
                 snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe to score" else "Tap to score"
@@ -916,6 +925,14 @@ private fun SplitCourtHalf(
                             ),
                     )
                 }
+            } else if (player.isGuest && !ambient) {
+                Text(
+                    "Guest",
+                    color = MutedInk,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -1010,9 +1027,6 @@ private fun DualArcBezelGauge(
     }
 }
 
-private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> =
-    players.sortedBy { it.id != game.accountId }
-
 @Composable
 private fun GestureSelection(state: WatchScoreboardState, back: () -> Unit) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
@@ -1081,6 +1095,11 @@ private fun ManagementPage(
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             item { ListHeader { Text("Game actions") } }
+            if (snapshot != null && snapshot.isOperator && snapshot.result == null) {
+                val ordered = state.displayedPlayers(snapshot)
+                val detail = if (ordered.size == 2) "${ordered[0].name} ↔ ${ordered[1].name}" else null
+                item { ScoreButton("Swap sides", enabled = true, detail = detail, onClick = state::toggleSwapSides) }
+            }
             if (snapshot != null && state.canTakeOver) {
                 item { StatusText("${snapshot.organizerName ?: "Your opponent"} is scoring", color = MutedInk) }
                 item { ScoreButton("Take over scoring", enabled = true, prominent = true) { state.takeOver(snapshot) } }

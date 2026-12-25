@@ -20,6 +20,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
 import dev.vhonta.uchiva.mobile.data.competitions.ScoringModeAction
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
+import dev.vhonta.uchiva.mobile.data.players.RosterRole
 import dev.vhonta.uchiva.mobile.ui.RequestState
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
@@ -103,8 +104,11 @@ internal class CompetitionScreenState(
     fun changeScoringMode(displayed: CompetitionGame) = requests.run {
         val current = competition ?: return@run
         val game = competitionGame ?: return@run
+        val viewerId = session.account?.player?.id ?: return@run
+        val hasGuest = game.scores.any { score -> current.summary.roster.find { it.id == score.playerId }?.isGuest == true }
         if (game.id != displayed.id || game.modeVersion != displayed.modeVersion || !current.summary.isOpen ||
-            game.creatorId != session.account?.player?.id || game.status != CompetitionGameStatus.InProgress) return@run
+            game.creatorId != viewerId || game.status != CompetitionGameStatus.InProgress ||
+            game.scores.none { it.playerId == viewerId } || hasGuest) return@run
         val mode = if (game.scoringMode == ScoringMode.Single) ScoringMode.TwoWatch else ScoringMode.Single
         val version = game.modeVersion ?: 0L
         val action = modeAction?.takeIf { it.first == game.id && it.second.mode == mode && it.second.modeVersion == version }
@@ -129,11 +133,14 @@ internal class CompetitionScreenState(
             current.games.none { it.rematchOfId == game.id }
     }
 
-    // A participant can take over scoring of a live game that another participant organizes.
+    // A registered participant or roster operator can take over scoring of a single-scorer live game.
     fun canTakeOver(game: CompetitionGame): Boolean {
         val viewerId = session.account?.player?.id ?: return false
-        return competition?.summary?.isOpen == true && game.status == CompetitionGameStatus.InProgress &&
-            game.scoringMode == ScoringMode.Single && game.creatorId != viewerId && game.scores.any { it.playerId == viewerId }
+        val current = competition ?: return false
+        val isParticipant = game.scores.any { it.playerId == viewerId }
+        val isOperator = current.summary.roster.any { it.id == viewerId && it.role == RosterRole.Operator }
+        return current.summary.isOpen && game.status == CompetitionGameStatus.InProgress &&
+            game.scoringMode == ScoringMode.Single && game.creatorId != viewerId && (isParticipant || isOperator)
     }
 
     fun takeOverScoring(displayed: CompetitionGame) = requests.run {
@@ -181,9 +188,35 @@ internal class CompetitionScreenState(
         openDetail(saved)
     }
 
-    fun createCompetition(name: String, playerIds: List<String>, strategy: FirstServeStrategy) = requests.run {
-        val saved = session.authenticated { repository.createCompetition(it, name, playerIds, strategy) }
+    fun createCompetition(
+        name: String,
+        playerIds: List<String>,
+        operatorIds: List<String>,
+        guests: List<String>,
+        strategy: FirstServeStrategy,
+    ) = requests.run {
+        val saved = session.authenticated {
+            repository.createCompetition(it, name, playerIds, operatorIds, guests, strategy)
+        }
         openDetail(saved)
+    }
+
+    fun joinAsOperator() = requests.run {
+        val id = competition?.summary?.id ?: return@run
+        val saved = session.authenticated { repository.joinAsOperator(it, id) }
+        savedCompetition.applySnapshot(saved, session.account?.player?.id)
+    }
+
+    fun leaveOperator() = requests.run {
+        val id = competition?.summary?.id ?: return@run
+        val saved = session.authenticated { repository.leaveOperator(it, id) }
+        savedCompetition.applySnapshot(saved, session.account?.player?.id)
+    }
+
+    fun addGuest(name: String) = requests.run {
+        val id = competition?.summary?.id ?: return@run
+        val saved = session.authenticated { repository.addGuest(it, id, name.trim()) }
+        savedCompetition.applySnapshot(saved, session.account?.player?.id)
     }
 
     private fun openDetail(saved: Competition) {
@@ -533,7 +566,12 @@ internal class CompetitionScreenState(
     }
 
     fun canRematch(game: CompetitionGame): Boolean = competition?.let { current ->
-        current.summary.isOpen && game.creatorId == session.account?.player?.id &&
+        val viewerId = session.account?.player?.id
+        val eligible = viewerId != null && (
+            game.scores.any { it.playerId == viewerId } ||
+                current.summary.roster.any { it.id == viewerId && it.role == RosterRole.Operator }
+            )
+        current.summary.isOpen && game.creatorId == viewerId && eligible &&
             game.status == CompetitionGameStatus.Finished && game.winnerId != null &&
             current.games.none { it.rematchOfId == game.id }
     } == true

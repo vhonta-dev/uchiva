@@ -1,5 +1,6 @@
 export {
   abandonGame,
+  addCompetitionGuest,
   awardPoint,
   changeScoringMode,
   competitionGameHref,
@@ -9,6 +10,8 @@ export {
   createCompetitionGame,
   createRematch,
   endCompetition,
+  joinAsOperator,
+  leaveOperator,
   takeOverScoring,
 } from "./api/competition.client";
 export {
@@ -31,7 +34,11 @@ export {
   type FirstServeStrategy,
   firstServeOptions,
   gameResult,
+  isCompetitor,
   type PointAction,
+  type RosterMember,
+  type RosterRole,
+  rosterRole,
   type ScoringMode,
   type ScoringModeAction,
 } from "./model/competition";

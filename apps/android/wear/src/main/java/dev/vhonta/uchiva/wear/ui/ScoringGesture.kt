@@ -18,9 +18,11 @@ internal object ScoringGestureThresholds {
     const val PALM_TOUCH_MAJOR_DP = 113f
     const val LOCKOUT_MILLIS = 1_000L
     const val VELOCITY_WINDOW_MILLIS = 100L
+    const val OPERATOR_LEFT_MAX_FRACTION = 0.45f
+    const val OPERATOR_RIGHT_MIN_FRACTION = 0.55f
 }
 
-internal enum class GestureOutcome { Tap, Swipe, Hold, Ignored }
+internal enum class GestureOutcome { Tap, TapLeft, TapRight, Swipe, Hold, Ignored }
 
 internal data class GestureResult(val outcome: GestureOutcome, val reason: String)
 
@@ -48,6 +50,7 @@ internal object ScoringGesture {
         widthDp: Float,
         gate: ScoringGate = ScoringGate(),
         touchSlopDp: Float = ScoringGestureThresholds.DEFAULT_TOUCH_SLOP_DP,
+        operatorMode: Boolean = false,
     ): GestureResult {
         val thresholds = ScoringGestureThresholds
         val down = trace.samples.firstOrNull() ?: return ignored("empty")
@@ -69,9 +72,17 @@ internal object ScoringGesture {
             return ignored("lockout")
         }
         if (travel <= touchSlopDp) {
-            return if (duration <= thresholds.TAP_MAX_MILLIS) GestureResult(GestureOutcome.Tap, "tap")
-            else ignored("long_press")
+            if (duration > thresholds.TAP_MAX_MILLIS) return ignored("long_press")
+            if (!operatorMode) return GestureResult(GestureOutcome.Tap, "tap")
+            if (widthDp <= 0f) return ignored("invalid_width")
+            val xFraction = down.xDp / widthDp
+            return when {
+                xFraction < thresholds.OPERATOR_LEFT_MAX_FRACTION -> GestureResult(GestureOutcome.TapLeft, "tap_left")
+                xFraction > thresholds.OPERATOR_RIGHT_MIN_FRACTION -> GestureResult(GestureOutcome.TapRight, "tap_right")
+                else -> ignored("center_seam")
+            }
         }
+        if (operatorMode) return ignored("operator_swipe_disabled")
 
         val dx = up.xDp - down.xDp
         val dy = up.yDp - down.yDp

@@ -5,12 +5,13 @@ export const watchReadinessQuery = (
   competitionId: string,
   first: string,
   second: string,
+  enabled = true,
 ) =>
   queryOptions({
     queryKey: ["watch-readiness", competitionId, first, second],
     queryFn: ({ signal }) =>
       fetchWatchReadiness(competitionId, first, second, signal),
-    enabled: Boolean(first && second),
+    enabled: enabled && Boolean(first && second),
     retry: false,
     refetchInterval: 30_000,
   });

@@ -9,7 +9,16 @@ internal object WatchScoreboardProtocol {
     const val path = "/ping-pong/scoreboard/v1"
     const val changed = "$path/changed"
     const val twoWatchCapability = "uchiva_two_watch_scoring"
-    const val scoringVersion = 2
+    const val scoringVersion = 3
+}
+
+internal enum class WatchViewerRole(val wireValue: String) {
+    Player("player"),
+    Operator("operator");
+
+    companion object {
+        fun read(value: String) = entries.firstOrNull { it.wireValue == value } ?: Player
+    }
 }
 
 internal data class WatchGame(
@@ -32,13 +41,39 @@ internal data class WatchActiveGame(
     val opponentName: String,
     val ownScore: Long,
     val opponentScore: Long,
+    val role: WatchViewerRole = WatchViewerRole.Player,
+    val firstPlayerName: String? = null,
+    val secondPlayerName: String? = null,
+    val firstScore: Long = ownScore,
+    val secondScore: Long = opponentScore,
 ) {
+    val isOperator: Boolean get() = role == WatchViewerRole.Operator
+    val title: String
+        get() = if (isOperator && !firstPlayerName.isNullOrBlank() && !secondPlayerName.isNullOrBlank()) {
+            "$firstPlayerName vs $secondPlayerName"
+        } else if (isOperator) {
+            opponentName
+        } else {
+            "vs. $opponentName"
+        }
+
     companion object {
-        fun read(accountId: String, data: JSONObject) = WatchActiveGame(
-            WatchGame(accountId, data.uuid("competitionId"), data.uuid("gameId")),
-            data.getString("competitionName"), data.getString("opponentName"),
-            data.getLong("ownScore"), data.getLong("opponentScore"),
-        )
+        fun read(accountId: String, data: JSONObject): WatchActiveGame {
+            val ownScore = data.getLong("ownScore")
+            val opponentScore = data.getLong("opponentScore")
+            return WatchActiveGame(
+                game = WatchGame(accountId, data.uuid("competitionId"), data.uuid("gameId")),
+                competitionName = data.getString("competitionName"),
+                opponentName = data.getString("opponentName"),
+                ownScore = ownScore,
+                opponentScore = opponentScore,
+                role = WatchViewerRole.read(data.optString("role", "player")),
+                firstPlayerName = if (data.isNull("firstPlayerName")) null else data.optString("firstPlayerName").takeIf { it.isNotBlank() },
+                secondPlayerName = if (data.isNull("secondPlayerName")) null else data.optString("secondPlayerName").takeIf { it.isNotBlank() },
+                firstScore = data.optLong("firstScore", ownScore),
+                secondScore = data.optLong("secondScore", opponentScore),
+            )
+        }
     }
 }
 
@@ -86,11 +121,16 @@ internal data class WatchCommand(
     }
 }
 
-internal data class WatchPlayer(val id: String, val name: String, val score: Long) {
-    fun json() = JSONObject().put("id", id).put("name", name).put("score", score)
+internal data class WatchPlayer(val id: String, val name: String, val score: Long, val isGuest: Boolean = false) {
+    fun json() = JSONObject().put("id", id).put("name", name).put("score", score).put("isGuest", isGuest)
 
     companion object {
-        fun read(data: JSONObject) = WatchPlayer(data.uuid("id"), data.getString("name"), data.getLong("score"))
+        fun read(data: JSONObject) = WatchPlayer(
+            data.uuid("id"),
+            data.getString("name"),
+            data.getLong("score"),
+            data.optBoolean("isGuest"),
+        )
     }
 }
 
@@ -139,10 +179,14 @@ internal data class WatchSnapshot(
     val canChangeScoringMode: Boolean = false,
     val canAbandon: Boolean = false,
     val winnerId: String? = null,
+    val viewerRole: WatchViewerRole = WatchViewerRole.Player,
 ) {
+    val isOperator: Boolean
+        get() = viewerRole == WatchViewerRole.Operator || players.none { it.id == game.accountId }
+
     val confirmedWearerWin: Boolean
         get() {
-            if (result == null) return false
+            if (result == null || isOperator) return false
             if (winnerId != null) return winnerId == game.accountId
             val wearer = players.find { it.id == game.accountId } ?: return false
             val opponent = players.find { it.id != game.accountId } ?: return false
@@ -161,15 +205,23 @@ internal data class WatchSnapshot(
         .put("organizerId", organizerId).put("organizerName", organizerName).put("canTakeOver", canTakeOver)
         .put("canRematch", canRematch).put("rematch", rematch?.json()).put("firstServerId", firstServerId)
         .put("scoringMode", scoringMode.wireValue).put("modeVersion", modeVersion).put("canChangeScoringMode", canChangeScoringMode)
-        .put("canAbandon", canAbandon).put("winnerId", winnerId)
+        .put("canAbandon", canAbandon).put("winnerId", winnerId).put("viewerRole", viewerRole.wireValue)
 
     companion object {
         fun read(data: JSONObject): WatchSnapshot {
             val players = data.getJSONArray("players")
             require(players.length() == 2)
+            val game = WatchGame.read(data.getJSONObject("game"))
+            val parsedPlayers = List(players.length()) { WatchPlayer.read(players.getJSONObject(it)) }
+            val defaultRole = if (parsedPlayers.any { it.id == game.accountId }) WatchViewerRole.Player else WatchViewerRole.Operator
+            val viewerRole = if (data.has("viewerRole") && !data.isNull("viewerRole")) {
+                WatchViewerRole.read(data.getString("viewerRole"))
+            } else {
+                defaultRole
+            }
             return WatchSnapshot(
-                WatchGame.read(data.getJSONObject("game")), data.getLong("revision"),
-                List(players.length()) { WatchPlayer.read(players.getJSONObject(it)) },
+                game, data.getLong("revision"),
+                parsedPlayers,
                 if (data.isNull("result")) null else data.getString("result"),
                 data.getBoolean("organizer"), data.getBoolean("canScore"),
                 if (data.isNull("historyVersion")) null else data.getLong("historyVersion"),
@@ -195,6 +247,7 @@ internal data class WatchSnapshot(
                 data.optBoolean("canChangeScoringMode"),
                 data.optBoolean("canAbandon"),
                 if (data.isNull("winnerId")) null else data.uuid("winnerId"),
+                viewerRole,
             )
         }
     }

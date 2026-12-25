@@ -58,7 +58,7 @@ internal class CompetitionState {
             return
         }
         val source = saved.games.find { it.id == sourceId } ?: return
-        if (source.scores.none { it.playerId == viewerId }) return
+        if (source.creatorId != viewerId && source.scores.none { it.playerId == viewerId }) return
         val rematch = saved.games
             .filter { it.rematchOfId == sourceId && (it.createdRevision ?: 0) in (baseline + 1)..saved.revision }
             .maxByOrNull { it.createdRevision ?: 0 }

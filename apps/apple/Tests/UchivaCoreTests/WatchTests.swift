@@ -148,3 +148,55 @@ private func snapshot(
     #expect(release(0.11, 111, 121, contacts: 2) == nil)
     #expect(release(0.77, 111, 121, ended: false) == nil)
 }
+
+@Test func operatorGestureClassifiesTopAndBottomCardsAndDisablesHorizontalSwipe() {
+    #expect(WatchGesture.classifyOperator(
+        [WatchTouch(time: 0, x: 90, y: 40), WatchTouch(time: 0.1, x: 90, y: 40)],
+        cardAreaHeight: 160, contacts: 1, released: true
+    ) == .topCardPoint)
+    #expect(WatchGesture.classifyOperator(
+        [WatchTouch(time: 0, x: 90, y: 120), WatchTouch(time: 0.1, x: 90, y: 120)],
+        cardAreaHeight: 160, contacts: 1, released: true
+    ) == .bottomCardPoint)
+    #expect(WatchGesture.classifyOperator(
+        [WatchTouch(time: 0, x: 90, y: 80), WatchTouch(time: 0.1, x: 90, y: 80)],
+        cardAreaHeight: 160, contacts: 1, released: true
+    ) == nil)
+    #expect(WatchGesture.classifyOperator(
+        [WatchTouch(time: 0, x: 140, y: 40), WatchTouch(time: 0.2, x: 40, y: 40)],
+        cardAreaHeight: 160, contacts: 1, released: true
+    ) == nil)
+    #expect(WatchGesture.classifyOperator(
+        [WatchTouch(time: 0, x: 90, y: 80), WatchTouch(time: 0.7, x: 90, y: 80)],
+        cardAreaHeight: 160, contacts: 1, released: true
+    ) == .hold)
+}
+
+@Test func operatorSnapshotNeverTriggersWearerVictoryCelebration() throws {
+    let json: [String: Any] = [
+        "game": ["accountId": "operator-1", "competitionId": game.competitionId, "gameId": game.gameId],
+        "revision": 9,
+        "competitionOpen": true,
+        "target": 11,
+        "viewerRole": "operator",
+        "players": [
+            ["id": "p1", "name": "Alex", "score": 11, "isGuest": false],
+            ["id": "g1", "name": "Jordan", "score": 7, "isGuest": true],
+        ],
+        "result": "Alex wins",
+        "winnerId": "p1",
+        "organizerId": "operator-1",
+        "organizerName": "Maya",
+        "canScore": false,
+        "canTakeOver": false,
+        "recentActionIds": [],
+        "historyVersion": 18,
+        "canFinish": true,
+        "canRematch": true,
+        "firstServerId": "p1",
+    ]
+    let decoded = try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded.isOperator)
+    #expect(!decoded.confirmedWearerWin)
+    #expect(decoded.players[1].isGuest == true)
+}

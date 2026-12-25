@@ -32,6 +32,9 @@ export async function request<T>(
       headers: { "Content-Type": "application/octet-stream" },
       body: options.photo,
     }),
+    ...(options.method &&
+      !options.body &&
+      !options.photo && { method: options.method }),
     ...(options.body && {
       method: options.method ?? "POST",
       headers: { "Content-Type": "application/json" },

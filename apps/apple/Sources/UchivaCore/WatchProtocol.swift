@@ -31,6 +31,11 @@ public struct WatchAccount: Codable, Equatable, Sendable {
     }
 }
 
+public enum WatchViewerRole: String, Codable, Equatable, Sendable {
+    case player
+    case operatorRole = "operator"
+}
+
 public struct WatchActiveGame: Codable, Identifiable, Sendable {
     public let gameId: String
     public let competitionId: String
@@ -38,9 +43,23 @@ public struct WatchActiveGame: Codable, Identifiable, Sendable {
     public let opponentName: String
     public let ownScore: Int
     public let opponentScore: Int
+    public let role: WatchViewerRole?
+    public let firstPlayerName: String?
+    public let secondPlayerName: String?
+    public let firstScore: Int?
+    public let secondScore: Int?
 
     public var id: String { gameId }
     public var game: GameReference { GameReference(competitionId: competitionId, gameId: gameId) }
+    public var isOperator: Bool { role == .operatorRole }
+    public var displayTitle: String {
+        if isOperator, let firstPlayerName, let secondPlayerName {
+            return "\(firstPlayerName) vs \(secondPlayerName)"
+        }
+        return isOperator ? opponentName : "vs. \(opponentName)"
+    }
+    public var displayFirstScore: Int { firstScore ?? ownScore }
+    public var displaySecondScore: Int { secondScore ?? opponentScore }
 }
 
 public struct WatchOffers: Codable, Sendable {
@@ -76,11 +95,13 @@ public struct WatchSnapshot: Codable, Sendable {
         public let id: String
         public let name: String
         public var score: Int
+        public let isGuest: Bool?
 
-        public init(id: String, name: String, score: Int) {
+        public init(id: String, name: String, score: Int, isGuest: Bool? = nil) {
             self.id = id
             self.name = name
             self.score = score
+            self.isGuest = isGuest
         }
     }
 
@@ -105,8 +126,10 @@ public struct WatchSnapshot: Codable, Sendable {
     public let competitionOpen: Bool
     public let target: Int
     public let players: [Score]
+    public let viewerRole: WatchViewerRole?
     public let result: String?
     public let organizerId: String
+    public let organizerName: String?
     public let canScore: Bool
     public let canTakeOver: Bool
     public let recentActionIds: [String]
@@ -124,8 +147,12 @@ public struct WatchSnapshot: Codable, Sendable {
     public let canAbandon: Bool?
     public let winnerId: String?
 
+    public var isOperator: Bool {
+        viewerRole == .operatorRole || !players.contains(where: { $0.id == game.accountId })
+    }
+
     public var confirmedWearerWin: Bool {
-        guard let result else { return false }
+        guard let result, !isOperator else { return false }
         if let winnerId { return winnerId == game.accountId }
         // Older phones omit the winner ID. Use the confirmed result and winning score.
         guard let wearer = players.first(where: { $0.id == game.accountId }),
@@ -185,7 +212,7 @@ public struct WatchRequest: Codable, Sendable {
     public enum Operation: String, Codable, Sendable { case offers, snapshot, command, openOnPhone }
 
     public static let currentVersion = 1
-    public static let scoringProtocolVersion = 2
+    public static let scoringProtocolVersion = 3
     public static let readinessContextKey = "uchiva-two-watch-scoring"
     public let scoringProtocol: Int?
     public let version: Int

@@ -152,12 +152,48 @@ final class CompetitionStore {
         catch { problem = error.localizedDescription }
     }
 
-    func create(_ name: String, roster: Set<String>, strategy: ServeStrategy) async -> Competition? {
+    func create(
+        _ name: String,
+        playerIds: [String],
+        operatorIds: [String] = [],
+        guests: [String] = [],
+        strategy: ServeStrategy
+    ) async -> Competition? {
         await perform {
-            let competition = try await client.create(name, roster: roster, strategy: strategy)
+            let competition = try await client.create(
+                name,
+                playerIds: playerIds,
+                operatorIds: operatorIds,
+                guests: guests,
+                strategy: strategy
+            )
             saved[competition.id] = competition
             await list()
             return competition
+        }
+    }
+
+    func joinAsOperator(_ competitionId: String) async {
+        _ = await perform {
+            let updated = try await client.joinAsOperator(competitionId)
+            saved[competitionId] = updated
+            await list()
+        }
+    }
+
+    func leaveOperator(_ competitionId: String) async {
+        _ = await perform {
+            let updated = try await client.leaveOperator(competitionId)
+            saved[competitionId] = updated
+            await list()
+        }
+    }
+
+    func addGuest(_ competitionId: String, name: String) async {
+        _ = await perform {
+            let updated = try await client.addGuest(competitionId, name: name)
+            saved[competitionId] = updated
+            await list()
         }
     }
 
@@ -281,7 +317,7 @@ final class CompetitionStore {
         for game in games {
             if game.status == .live || game.status == .finished || game.status == .abandoned {
                 if game.status == .live {
-                    if game.players.contains(where: { $0.id == viewerId }) {
+                    if game.creatorId == viewerId || game.players.contains(where: { $0.id == viewerId }) {
                         LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
                     }
                 } else {

@@ -21,6 +21,7 @@ struct GameScoreboard: View {
     @State private var sawLive = false
     @State private var celebrated = false
     @State private var scoreTapCount = 0
+    @State private var swappedSides = false
     @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 72
 
     private var competition: Competition? { store.saved[reference.competitionId] }
@@ -122,7 +123,7 @@ struct GameScoreboard: View {
                 return
             }
             guard !historyOnly, let baseline = enteredAtRevision,
-                  game.players.contains(where: { $0.id == viewer.id }) else { return }
+                  game.creatorId == viewer.id || game.players.contains(where: { $0.id == viewer.id }) else { return }
             if let successor = competition.successor(of: game), (successor.createdRevision ?? 0) > baseline {
                 openRematch(GameReference(competitionId: competition.id, gameId: successor.id))
             } else if (game.dismissalRevision ?? 0) > baseline {
@@ -157,11 +158,21 @@ struct GameScoreboard: View {
 
     private func matchHeader(_ game: CompetitionGame, competition: Competition) -> some View {
         let matchup = game.players.map { competition.playerName($0.id) }.joined(separator: " vs ")
-        return VStack(spacing: 3) {
+        let isOperatorScoring = game.creatorId == viewer.id && !game.players.contains(where: { $0.id == viewer.id })
+        let scorerIsOperator = !game.players.contains(where: { $0.id == game.creatorId })
+        return VStack(spacing: 4) {
             Text(matchup)
                 .font(UchivaFont.heading(22, relativeTo: .title2))
                 .foregroundStyle(UchivaColor.text)
                 .multilineTextAlignment(.center)
+            if isOperatorScoring || scorerIsOperator {
+                Text(isOperatorScoring ? "Operator · Keeping score" : "Operator: \(competition.playerName(game.creatorId))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isOperatorScoring ? UchivaColor.action : UchivaColor.mutedText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(UchivaColor.secondary, in: Capsule())
+            }
             Text("\(competition.name) · First to \(game.target) · Win by 2")
                 .font(.footnote)
                 .foregroundStyle(UchivaColor.mutedText)
@@ -172,14 +183,29 @@ struct GameScoreboard: View {
 
     private func scoreCards(_ game: CompetitionGame, competition: Competition) -> some View {
         let canScore = !historyOnly && competition.isOpen && game.creatorId == viewer.id && game.status == .live && !game.twoWatch
+        let isOperatorScoring = canScore && !game.players.contains(where: { $0.id == viewer.id })
+        let displayed = (isOperatorScoring && swappedSides) ? Array(game.players.reversed()) : game.players
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         return VStack(spacing: 10) {
             layout {
-                ForEach(Array(game.players.enumerated()), id: \.element.id) { index, score in
+                ForEach(Array(displayed.enumerated()), id: \.element.id) { index, score in
                     scoreCard(score, index: index, game: game, competition: competition, canScore: canScore)
                 }
+            }
+            if isOperatorScoring {
+                Button {
+                    swappedSides.toggle()
+                } label: {
+                    Label("Swap table sides", systemImage: "arrow.left.arrow.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(UchivaColor.text)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .uchivaGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
             }
             if competition.isOpen, game.status == .live, game.switchHands == true {
                 Label("Switch hands", systemImage: "arrow.left.arrow.right")
@@ -214,6 +240,11 @@ struct GameScoreboard: View {
                 .foregroundStyle(UchivaColor.text)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+            if competition.roster.first(where: { $0.id == score.id })?.isGuest == true {
+                Text("Guest")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(UchivaColor.mutedText)
+            }
             Group {
                 if isWinner {
                     Text("Winner")
@@ -287,16 +318,24 @@ struct GameScoreboard: View {
         guard competition.isOpen, game.status == .live else { return false }
         let scorer = game.creatorId == viewer.id
         let participates = game.players.contains { $0.id == viewer.id }
-        let canAbandon = competition.organizer?.id == viewer.id || participates
-        return scorer || (participates && !scorer && !game.twoWatch) || canAbandon
+        let isOperator = competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true
+        let hasGuest = game.players.contains { score in competition.roster.first(where: { $0.id == score.id })?.isGuest == true }
+        let canSwitchMode = scorer && participates && !hasGuest
+        let canTakeOver = (participates || isOperator) && !scorer && !game.twoWatch
+        let canAbandon = competition.organizer?.id == viewer.id || participates || scorer
+        return canSwitchMode || canTakeOver || canAbandon
     }
 
     private func overflowMenu(_ game: CompetitionGame, competition: Competition) -> some View {
         let scorer = game.creatorId == viewer.id
         let participates = game.players.contains { $0.id == viewer.id }
-        let canAbandon = competition.organizer?.id == viewer.id || participates
+        let isOperator = competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true
+        let hasGuest = game.players.contains { score in competition.roster.first(where: { $0.id == score.id })?.isGuest == true }
+        let canSwitchMode = scorer && participates && !hasGuest
+        let canTakeOver = (participates || isOperator) && !scorer && !game.twoWatch
+        let canAbandon = competition.organizer?.id == viewer.id || participates || scorer
         return Menu {
-            if scorer {
+            if canSwitchMode {
                 Button(game.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") {
                     submit(.scoringMode, body: .init(
                         actionId: GameCommand.id(), modeVersion: game.modeVersion ?? 0,
@@ -304,7 +343,7 @@ struct GameScoreboard: View {
                     ))
                 }
             }
-            if participates, !scorer, !game.twoWatch {
+            if canTakeOver {
                 Button("Take over scoring") {
                     submit(.scorer, body: .init(modeVersion: game.modeVersion))
                 }
@@ -367,9 +406,10 @@ struct GameScoreboard: View {
 
             if scorer, successor == nil, game.status == .finished, game.winnerId != nil,
                let version = game.historyVersion {
+                let isOperator = competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true
                 UchivaGlassBar(spacing: 10) {
                     HStack(spacing: 10) {
-                        if competition.isOpen {
+                        if competition.isOpen && (participates || isOperator) {
                             Button("Rematch") {
                                 submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
                             }

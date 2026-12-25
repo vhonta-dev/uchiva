@@ -19,10 +19,48 @@ struct CompetitionClient {
         try await session.authorized { try await session.api.get(game.path + "/history", token: $0) }
     }
 
-    func create(_ name: String, roster: Set<String>, strategy: ServeStrategy) async throws -> Competition {
-        struct Input: Encodable { let name: String; let playerIds: [String]; let firstServeStrategy: ServeStrategy }
-        let input = Input(name: name, playerIds: roster.sorted(), firstServeStrategy: strategy)
+    func create(
+        _ name: String,
+        playerIds: [String],
+        operatorIds: [String] = [],
+        guests: [String] = [],
+        strategy: ServeStrategy
+    ) async throws -> Competition {
+        struct GuestInput: Encodable { let name: String }
+        struct Input: Encodable {
+            let name: String
+            let playerIds: [String]
+            let operatorIds: [String]
+            let guests: [GuestInput]
+            let firstServeStrategy: ServeStrategy
+        }
+        let input = Input(
+            name: name,
+            playerIds: playerIds.sorted(),
+            operatorIds: operatorIds.sorted(),
+            guests: guests.map { GuestInput(name: $0) },
+            firstServeStrategy: strategy
+        )
         return try await session.authorized { try await session.api.post("/api/competitions", body: input, token: $0) }
+    }
+
+    func joinAsOperator(_ competitionId: String) async throws -> Competition {
+        try await session.authorized {
+            try await session.api.post("/api/competitions/\(competitionId)/operators/join", body: [String: String](), token: $0)
+        }
+    }
+
+    func leaveOperator(_ competitionId: String) async throws -> Competition {
+        try await session.authorized {
+            try await session.api.delete("/api/competitions/\(competitionId)/operators/me", token: $0)
+        }
+    }
+
+    func addGuest(_ competitionId: String, name: String) async throws -> Competition {
+        struct GuestInput: Encodable { let name: String }
+        return try await session.authorized {
+            try await session.api.post("/api/competitions/\(competitionId)/guests", body: GuestInput(name: name), token: $0)
+        }
     }
 
     func start(_ competitionId: String, first: String, second: String, target: Int, scoringMode: ScoringMode) async throws -> CompetitionGame {

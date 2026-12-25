@@ -35,9 +35,12 @@ type CompetitionRow = {
   ended_at: string | null;
 };
 
+export type RosterRole = "player" | "operator" | "guest";
+
 type RosterRow = {
   competition_id: string;
   id: string;
+  role: RosterRole;
   display_name: string;
   avatar_key: string | null;
 };
@@ -80,10 +83,13 @@ const competitionView = sql`
   FROM competitions AS s LEFT JOIN active_players AS p ON p.id = s.organizer_id`;
 
 const rosterView = sql`
-  SELECT r.competition_id, p.id, p.display_name, p.avatar_key
-  FROM competition_roster AS r JOIN active_players AS p ON p.id = r.player_id`;
+  SELECT r.competition_id, r.member_id AS id, r.role,
+    coalesce(p.display_name, r.guest_name) AS display_name,
+    p.avatar_key
+  FROM competition_roster AS r LEFT JOIN active_players AS p ON p.id = r.player_id
+  WHERE r.role = 'guest' OR p.id IS NOT NULL`;
 
-const rosterOrder = sql`ORDER BY p.display_name, p.id`;
+const rosterOrder = sql`ORDER BY coalesce(p.display_name, r.guest_name), r.member_id`;
 
 const pairHistory = (first: string, second: string) => sql`
   previous.competition_id = c.id
@@ -113,12 +119,36 @@ const competitionQueries = {
     SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
     WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   gamePlayers: (competitionId: string, gameId: string) =>
-    sql<{ id: string; display_name: string }>`
-      SELECT p.id, p.display_name
+    sql<{ id: string; display_name: string; is_guest: boolean }>`
+      SELECT r.member_id AS id,
+        coalesce(p.display_name, r.guest_name, '') AS display_name,
+        (r.role = 'guest') AS is_guest
       FROM available_competition_games AS g
-      JOIN players AS p ON p.id IN (g.first_player_id, g.second_player_id)
+      JOIN competition_roster AS r
+        ON r.competition_id = g.competition_id
+        AND r.member_id IN (g.first_player_id, g.second_player_id)
+      LEFT JOIN players AS p ON p.id = r.player_id
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
-      ORDER BY p.display_name, p.id`,
+      UNION
+      SELECT p.id, p.display_name, false AS is_guest
+      FROM available_competition_games AS g
+      JOIN players AS p ON p.id = g.creator_id
+      WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
+      ORDER BY display_name, id`,
+  memberRole: (competitionId: string, playerId: string) =>
+    sql<{ role: RosterRole }>`
+      SELECT role FROM competition_roster
+      WHERE competition_id = ${competitionId} AND player_id = ${playerId}`,
+  registeredCompetitors: (competitionId: string, gameId: string) =>
+    sql<{ id: string }>`
+      SELECT r.player_id AS id
+      FROM available_competition_games AS g
+      JOIN competition_roster AS r
+        ON r.competition_id = g.competition_id
+        AND r.member_id IN (g.first_player_id, g.second_player_id)
+        AND r.role = 'player'
+        AND r.player_id IS NOT NULL
+      WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   successor: (competitionId: string, sourceId: string) => sql<
     CompetitionGameHistoryRow & { source_version: number | null }
   >`
@@ -146,20 +176,29 @@ const competitionQueries = {
     name: string,
     organizerId: string,
     createdAt: string,
-    roster: string,
+    registeredRoster: string,
     firstServeStrategy: FirstServeStrategy,
   ) => sql<{ id: string }>`
     INSERT INTO competitions (id, name, organizer_id, created_at, first_serve_strategy)
     SELECT ${id}, ${name}, ${organizerId}, ${createdAt}, ${firstServeStrategy}
     WHERE NOT EXISTS (
-      SELECT 1 FROM jsonb_array_elements_text(${roster}::jsonb) AS member(value)
+      SELECT 1 FROM jsonb_array_elements_text(${registeredRoster}::jsonb) AS member(value)
       WHERE NOT EXISTS (SELECT 1 FROM active_players WHERE id = member.value AND approval_status='approved')
     )
     RETURNING id`,
-  addRoster: (id: string, roster: string) => sql`
-    INSERT INTO competition_roster (competition_id, player_id)
-    SELECT s.id, member.value
+  addRegisteredRoster: (
+    id: string,
+    roster: string,
+    role: "player" | "operator",
+  ) => sql`
+    INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
+    SELECT s.id, member.value, member.value, ${role}, NULL
     FROM competitions AS s CROSS JOIN jsonb_array_elements_text(${roster}::jsonb) AS member(value)
+    WHERE s.id = ${id}`,
+  addGuestRoster: (id: string, guests: string) => sql`
+    INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
+    SELECT s.id, guest.value ->> 'id', NULL, 'guest', guest.value ->> 'name'
+    FROM competitions AS s CROSS JOIN jsonb_array_elements(${guests}::jsonb) AS guest(value)
     WHERE s.id = ${id}`,
   createGame: (game: {
     id: string;
@@ -202,9 +241,39 @@ const competitionQueries = {
     WHERE c.id = ${game.competitionId} AND c.ended_at IS NULL
       AND EXISTS (
         SELECT 1 FROM competition_roster
-        WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId}
+        WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role IN ('player', 'guest')
       )
-      AND ${game.creatorId} IN (${game.firstId}, ${game.secondId})
+      AND EXISTS (
+        SELECT 1 FROM competition_roster
+        WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role IN ('player', 'guest')
+      )
+      AND (
+        (
+          ${game.creatorId} IN (${game.firstId}, ${game.secondId})
+          AND EXISTS (
+            SELECT 1 FROM competition_roster
+            WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId} AND role = 'player'
+          )
+        )
+        OR EXISTS (
+          SELECT 1 FROM competition_roster
+          WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId} AND role = 'operator'
+        )
+      )
+      AND (
+        ${game.scoringMode} <> 'two-watch'
+        OR (
+          ${game.creatorId} IN (${game.firstId}, ${game.secondId})
+          AND EXISTS (
+            SELECT 1 FROM competition_roster
+            WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role = 'player'
+          )
+          AND EXISTS (
+            SELECT 1 FROM competition_roster
+            WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role = 'player'
+          )
+        )
+      )
       AND NOT ${activeGameConflict(game.firstId, game.secondId)}
       AND (
         ${game.rematchOfId}::text IS NULL OR EXISTS (
@@ -222,7 +291,13 @@ const competitionQueries = {
             AND NOT EXISTS (
               SELECT 1 FROM game_commands WHERE game_id = source.id AND command_id = ${game.rematchActionId ?? game.id}
             )
-            AND ${game.creatorId} IN (source.first_player_id, source.second_player_id)
+            AND (
+              ${game.creatorId} IN (source.first_player_id, source.second_player_id)
+              OR EXISTS (
+                SELECT 1 FROM competition_roster
+                WHERE competition_id = ${game.competitionId} AND player_id = ${game.creatorId} AND role = 'operator'
+              )
+            )
             AND source.first_player_id = ${game.firstId}
             AND source.second_player_id = ${game.secondId}
             AND source.target = ${game.target}
@@ -241,7 +316,11 @@ const competitionQueries = {
       AND EXISTS (
         SELECT 1 FROM competitions WHERE id = ${id}
           AND ended_at IS NULL
-          AND (organizer_id = ${organizerId} OR ${organizerId} IN (competition_games.first_player_id, competition_games.second_player_id))
+          AND (
+            organizer_id = ${organizerId}
+            OR ${organizerId} IN (competition_games.first_player_id, competition_games.second_player_id)
+            OR competition_games.creator_id = ${organizerId}
+          )
           AND EXISTS (SELECT 1 FROM active_players WHERE id = ${organizerId})
       )
     RETURNING *`,
@@ -273,27 +352,42 @@ const orderedWrites = {
     playerId: string,
     modeVersion: number,
   ) =>
-    sql<{ id: string }>`
-    UPDATE competition_games SET creator_id = ${playerId},
-      scoring_mode_version = scoring_mode_version + (scoring_mode_version > 0)::int
-    WHERE id = ${gameId} AND competition_id = ${competitionId}
-      AND status = 'in_progress' AND creator_id <> ${playerId}
-      AND scoring_mode = 'single' AND scoring_mode_version = ${modeVersion}
-      AND ${playerId} IN (first_player_id, second_player_id)
-      AND EXISTS (SELECT 1 FROM competitions WHERE id = ${competitionId} AND ended_at IS NULL)
-    RETURNING id`,
+    sql<{ id: string; previous_creator_id: string }>`
+    WITH prior AS (
+      SELECT id, creator_id AS previous_creator_id
+      FROM competition_games
+      WHERE id = ${gameId} AND competition_id = ${competitionId}
+        AND status = 'in_progress' AND creator_id <> ${playerId}
+        AND scoring_mode = 'single' AND scoring_mode_version = ${modeVersion}
+        AND (
+          ${playerId} IN (first_player_id, second_player_id)
+          OR EXISTS (
+            SELECT 1 FROM competition_roster
+            WHERE competition_id = ${competitionId} AND player_id = ${playerId} AND role = 'operator'
+          )
+        )
+        AND EXISTS (SELECT 1 FROM competitions WHERE id = ${competitionId} AND ended_at IS NULL)
+    )
+    UPDATE competition_games AS g
+    SET creator_id = ${playerId},
+      scoring_mode_version = g.scoring_mode_version + (g.scoring_mode_version > 0)::int
+    FROM prior
+    WHERE g.id = prior.id
+    RETURNING g.id, prior.previous_creator_id`,
   advanceRevision: (competitionId: string) => sql`
     UPDATE competitions SET revision = revision + 1
     WHERE id = ${competitionId}`,
   inviteGamePlayers: (gameId: string) => sql`
     INSERT INTO game_invitations (id, game_id, recipient_id, created_at)
-    SELECT ${randomUUID()}, id, first_player_id, created_at
-    FROM available_competition_games WHERE id = ${gameId}
-      AND first_player_id <> creator_id
-    UNION ALL
-    SELECT ${randomUUID()}, id, second_player_id, created_at
-    FROM available_competition_games WHERE id = ${gameId}
-      AND second_player_id <> creator_id`,
+    SELECT gen_random_uuid()::text, g.id, r.player_id, g.created_at
+    FROM available_competition_games AS g
+    JOIN competition_roster AS r
+      ON r.competition_id = g.competition_id
+      AND r.member_id IN (g.first_player_id, g.second_player_id)
+      AND r.role = 'player'
+      AND r.player_id IS NOT NULL
+      AND r.player_id <> g.creator_id
+    WHERE g.id = ${gameId}`,
   // The command insert is adjacent to the projection update so only a new
   // command may increment the score, even when identical requests race.
   applyPoint: (point: PointOperation) => sql<CompetitionGameRow>`
@@ -380,6 +474,7 @@ export class CompetitionsDao {
       [flags],
       recentActions,
       [successor],
+      [member],
     ] = await this.database.batch([
       competitionQueries.find(competitionId).compile(queries),
       competitionQueries
@@ -394,6 +489,7 @@ export class CompetitionsDao {
         .compile(queries),
       historyQueries.recentPoints(gameId).compile(queries),
       competitionQueries.successor(competitionId, gameId).compile(queries),
+      competitionQueries.memberRole(competitionId, actorId).compile(queries),
     ]);
     return {
       competition,
@@ -403,6 +499,7 @@ export class CompetitionsDao {
       flags,
       recentActions,
       successor,
+      memberRole: member?.role,
     };
   }
 
@@ -430,16 +527,200 @@ export class CompetitionsDao {
     organizerId: string,
     createdAt: string,
     playerIds: string[],
+    operatorIds: string[],
+    guests: readonly { id: string; name: string }[],
     firstServeStrategy: FirstServeStrategy,
   ) {
-    const roster = JSON.stringify(playerIds);
-    const [[created]] = await this.database.transactionBatch([
+    const registered = JSON.stringify([...playerIds, ...operatorIds]);
+    const statements = [
       competitionQueries
-        .create(id, name, organizerId, createdAt, roster, firstServeStrategy)
+        .create(
+          id,
+          name,
+          organizerId,
+          createdAt,
+          registered,
+          firstServeStrategy,
+        )
         .compile(queries),
-      competitionQueries.addRoster(id, roster).compile(queries),
-    ]);
-    return created;
+    ];
+    if (playerIds.length > 0) {
+      statements.push(
+        competitionQueries
+          .addRegisteredRoster(id, JSON.stringify(playerIds), "player")
+          .compile(queries),
+      );
+    }
+    if (operatorIds.length > 0) {
+      statements.push(
+        competitionQueries
+          .addRegisteredRoster(id, JSON.stringify(operatorIds), "operator")
+          .compile(queries),
+      );
+    }
+    if (guests.length > 0) {
+      statements.push(
+        competitionQueries
+          .addGuestRoster(id, JSON.stringify(guests))
+          .compile(queries),
+      );
+    }
+    const [createdRows] = await this.database.transactionBatch(statements);
+    return (createdRows as { id: string }[] | undefined)?.[0];
+  }
+
+  async joinAsOperator(competitionId: string, playerId: string) {
+    return this.database.writeCompetition(
+      competitionId,
+      async (transaction) => {
+        const {
+          rows: [competition],
+        } = await competitionQueries.find(competitionId).execute(transaction);
+        if (!competition)
+          return {
+            competition: undefined,
+            existingRole: undefined,
+            joined: false,
+          };
+        const {
+          rows: [existing],
+        } = await competitionQueries
+          .memberRole(competitionId, playerId)
+          .execute(transaction);
+        if (competition.ended_at !== null || existing) {
+          return { competition, existingRole: existing?.role, joined: false };
+        }
+        const { rows: inserted } = await sql<{ member_id: string }>`
+        INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
+        SELECT ${competitionId}, ${playerId}, ${playerId}, 'operator', NULL
+        WHERE EXISTS (
+          SELECT 1 FROM active_players WHERE id = ${playerId} AND approval_status = 'approved'
+        )
+        RETURNING member_id
+      `.execute(transaction);
+        if (inserted.length === 1) {
+          await orderedWrites
+            .advanceRevision(competitionId)
+            .execute(transaction);
+          return { competition, existingRole: undefined, joined: true };
+        }
+        return { competition, existingRole: undefined, joined: false };
+      },
+    );
+  }
+
+  async leaveOperator(competitionId: string, playerId: string) {
+    return this.database.writeCompetition(
+      competitionId,
+      async (transaction) => {
+        const {
+          rows: [competition],
+        } = await competitionQueries.find(competitionId).execute(transaction);
+        if (!competition) {
+          return {
+            competition: undefined,
+            existingRole: undefined,
+            hasActiveGame: false,
+            left: false,
+          };
+        }
+        const {
+          rows: [existing],
+        } = await competitionQueries
+          .memberRole(competitionId, playerId)
+          .execute(transaction);
+        if (competition.ended_at !== null || existing?.role !== "operator") {
+          return {
+            competition,
+            existingRole: existing?.role,
+            hasActiveGame: false,
+            left: false,
+          };
+        }
+        const {
+          rows: [active],
+        } = await sql<{ id: string }>`
+        SELECT id FROM available_competition_games
+        WHERE competition_id = ${competitionId}
+          AND creator_id = ${playerId}
+          AND status = 'in_progress'
+        LIMIT 1
+      `.execute(transaction);
+        if (active) {
+          return {
+            competition,
+            existingRole: existing.role,
+            hasActiveGame: true,
+            left: false,
+          };
+        }
+        const { rows: deleted } = await sql<{ member_id: string }>`
+        DELETE FROM competition_roster
+        WHERE competition_id = ${competitionId}
+          AND player_id = ${playerId}
+          AND role = 'operator'
+        RETURNING member_id
+      `.execute(transaction);
+        if (deleted.length === 1) {
+          await orderedWrites
+            .advanceRevision(competitionId)
+            .execute(transaction);
+          return {
+            competition,
+            existingRole: existing.role,
+            hasActiveGame: false,
+            left: true,
+          };
+        }
+        return {
+          competition,
+          existingRole: existing.role,
+          hasActiveGame: false,
+          left: false,
+        };
+      },
+    );
+  }
+
+  async addGuest(
+    competitionId: string,
+    organizerId: string,
+    guestId: string,
+    name: string,
+  ) {
+    return this.database.writeCompetition(
+      competitionId,
+      async (transaction) => {
+        const {
+          rows: [competition],
+        } = await competitionQueries.find(competitionId).execute(transaction);
+        if (
+          !competition ||
+          competition.ended_at !== null ||
+          competition.organizer_id !== organizerId
+        ) {
+          return { competition, duplicate: false, added: false };
+        }
+        const {
+          rows: [dup],
+        } = await sql<{ member_id: string }>`
+        SELECT member_id FROM competition_roster
+        WHERE competition_id = ${competitionId}
+          AND role = 'guest'
+          AND lower(btrim(guest_name)) = lower(btrim(${name}))
+        LIMIT 1
+      `.execute(transaction);
+        if (dup) {
+          return { competition, duplicate: true, added: false };
+        }
+        await sql`
+        INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
+        VALUES (${competitionId}, ${guestId}, NULL, 'guest', ${name})
+      `.execute(transaction);
+        await orderedWrites.advanceRevision(competitionId).execute(transaction);
+        return { competition, duplicate: false, added: true };
+      },
+    );
   }
 
   async findWithRoster(id: string) {
@@ -503,10 +784,14 @@ export class CompetitionsDao {
         } = await competitionQueries
           .gameWithHistory(input.competitionId, input.gameId)
           .execute(transaction);
+        const { rows: registeredCompetitors } = await competitionQueries
+          .registeredCompetitors(input.competitionId, input.gameId)
+          .execute(transaction);
         return {
           action,
           competition,
           game,
+          registeredCompetitorIds: registeredCompetitors.map((row) => row.id),
           revision: applied ? competition?.revision : undefined,
         };
       },
@@ -521,8 +806,13 @@ export class CompetitionsDao {
     return { competition, game };
   }
 
-  async rematchDetail(id: string, gameId: string, actionId?: string) {
-    const [[competition], [game], [successor], [command]] =
+  async rematchDetail(
+    id: string,
+    gameId: string,
+    actionId: string | undefined,
+    actorId: string,
+  ) {
+    const [[competition], [game], [successor], [command], [member]] =
       await this.database.batch([
         competitionQueries.find(id).compile(queries),
         competitionQueries.gameWithHistory(id, gameId).compile(queries),
@@ -530,8 +820,9 @@ export class CompetitionsDao {
         competitionQueries
           .rematchCommand(gameId, actionId ?? null)
           .compile(queries),
+        competitionQueries.memberRole(id, actorId).compile(queries),
       ]);
-    return { competition, game, successor, command };
+    return { competition, game, successor, command, memberRole: member?.role };
   }
 
   async createGame(input: Parameters<typeof competitionQueries.createGame>[0]) {
@@ -660,6 +951,9 @@ export class CompetitionsDao {
             if (finished) historyVersion = finished.sequence;
             await upsertGameMetrics(transaction, updatedGame);
           }
+          const { rows: registeredCompetitors } = await competitionQueries
+            .registeredCompetitors(point.competitionId, point.gameId)
+            .execute(transaction);
           const updated: CompetitionGameHistoryRow = {
             ...updatedGame,
             history_version: historyVersion,
@@ -669,6 +963,7 @@ export class CompetitionsDao {
             competition: undefined as CompetitionRow | undefined,
             action: undefined,
             updated,
+            registeredCompetitorIds: registeredCompetitors.map((row) => row.id),
             applied: true as const,
             revision: awarded.revision,
           };
@@ -692,6 +987,7 @@ export class CompetitionsDao {
           competition,
           action,
           updated,
+          registeredCompetitorIds: [] as string[],
           applied: false as const,
           revision: undefined,
         };
@@ -728,10 +1024,17 @@ export class CompetitionsDao {
         const { rows: players } = await competitionQueries
           .gamePlayers(competitionId, gameId)
           .execute(transaction);
+        const {
+          rows: [member],
+        } = await competitionQueries
+          .memberRole(competitionId, playerId)
+          .execute(transaction);
         return {
           competition,
           game,
           players,
+          memberRole: member?.role,
+          previousCreatorId: applied?.previous_creator_id,
           revision: applied ? competition?.revision : undefined,
         };
       },
@@ -869,10 +1172,14 @@ export class CompetitionsDao {
       }>`SELECT ${activeGameConflict(sql`g.first_player_id`, sql`g.second_player_id`, gameId)} AS conflict FROM available_competition_games AS g WHERE g.id = ${gameId}`.execute(
         transaction,
       );
+      const { rows: registeredCompetitors } = await competitionQueries
+        .registeredCompetitors(competitionId, gameId)
+        .execute(transaction);
       return {
         game,
         action,
         commands,
+        registeredCompetitorIds: registeredCompetitors.map((row) => row.id),
         conflict: outcome === "reopened" && availability?.conflict === true,
         revision: applied ? version?.revision : undefined,
         currentRevision: version?.revision,

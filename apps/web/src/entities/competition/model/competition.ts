@@ -17,6 +17,8 @@ export const firstServeOptions = {
 } as const;
 
 export type FirstServeStrategy = keyof typeof firstServeOptions;
+export type RosterRole = "player" | "operator" | "guest";
+export type RosterMember = Player & { role?: RosterRole };
 export type ScoringMode = "single" | "two-watch";
 export type ScoringModeAction = {
   actionId: string;
@@ -56,9 +58,18 @@ export type CompetitionSummary = {
   type: "free-form";
   firstServeStrategy?: FirstServeStrategy;
   organizer: Player | null;
-  roster: Player[];
+  roster: RosterMember[];
   createdAt: string;
 } & ({ status: "open"; endedAt: null } | { status: "ended"; endedAt: string });
+
+export function rosterRole(member: RosterMember | undefined): RosterRole {
+  return member?.role ?? "player";
+}
+
+export function isCompetitor(member: RosterMember | undefined) {
+  const role = rosterRole(member);
+  return role === "player" || role === "guest";
+}
 
 export type Competition = CompetitionSummary & {
   games: CompetitionGame[];

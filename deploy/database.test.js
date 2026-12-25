@@ -640,6 +640,7 @@ test("NestJS player and competition API persists and authorizes requests through
       id: samId,
       displayName: "Sam Updated",
       avatarUrl: null,
+      role: "player",
     },
   );
   for (const [route, type, body] of [
@@ -1538,6 +1539,11 @@ async function checkActiveGamesAndInvitations(
     competitionId: game.competitionId,
     competitionName:
       game.competitionId === first.id ? "First table" : "Second table",
+    role: "player",
+    firstPlayerName: creator === alex ? "Alex" : "Pat",
+    secondPlayerName: "Sam",
+    firstScore: 0,
+    secondScore: 0,
     ownScore: 0,
     opponentScore: 0,
   };
@@ -1621,11 +1627,15 @@ async function checkCompetitionApi(
   assert.equal(competition.name, "Friday Doubles");
   assert.equal(competition.type, "free-form");
   assert.deepEqual(competition.roster, [
-    { id: alexId, displayName: "Alex", avatarUrl: null },
-    { id: patId, displayName: "Pat", avatarUrl: null },
-    { id: samId, displayName: "Sam", avatarUrl: null },
+    { id: alexId, displayName: "Alex", avatarUrl: null, role: "player" },
+    { id: patId, displayName: "Pat", avatarUrl: null, role: "player" },
+    { id: samId, displayName: "Sam", avatarUrl: null, role: "player" },
   ]);
-  assert.deepEqual(competition.organizer, competition.roster[0]);
+  assert.deepEqual(competition.organizer, {
+    id: alexId,
+    displayName: "Alex",
+    avatarUrl: null,
+  });
   assert.deepEqual(competition.games, []);
   assert.deepEqual(await request(competitionPath, { email: pat }), {
     ...competition,

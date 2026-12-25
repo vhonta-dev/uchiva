@@ -15,6 +15,7 @@ import {
   displayName,
   gameResult,
   type PointAction,
+  rosterRole,
   type ScoringModeAction,
   takeOverScoring,
 } from "@/entities/competition";
@@ -81,6 +82,7 @@ function Scoreboard({
     game.status === "in_progress",
   );
   const [showHistory, setShowHistory] = useState(game.status !== "in_progress");
+  const [swappedSides, setSwappedSides] = useState(false);
   const navigate = useNavigate();
   useScoreboardNavigation(competition, game, playerId);
   const refreshSaved = (saved: CompetitionGame) =>
@@ -163,6 +165,18 @@ function Scoreboard({
   const gameOrganizer = playerId === game.creatorId;
   const twoWatch = game.scoringMode === "two-watch";
   const participant = game.players.some(({ id }) => id === playerId);
+  const viewerIsRosterOperator = competition.roster.some(
+    (member) => member.id === playerId && rosterRole(member) === "operator",
+  );
+  const isOperatorScoring = gameOrganizer && !participant;
+  const scorerIsOperator = !game.players.some(
+    ({ id }) => id === game.creatorId,
+  );
+  const hasGuest = game.players.some(
+    ({ id }) =>
+      rosterRole(competition.roster.find((member) => member.id === id)) ===
+      "guest",
+  );
   const live = competition.status === "open" && game.status === "in_progress";
   const correction = useGameCorrection(competition.id, game, playerId);
   const hasRematch = competition.games.some(
@@ -181,8 +195,24 @@ function Scoreboard({
     !hasRematch;
   const competitionOrganizer = playerId === competition.organizer?.id;
   const canScore = gameOrganizer && live && !twoWatch;
-  const canTakeOver = !gameOrganizer && participant && live && !twoWatch;
-  const canAbandon = (competitionOrganizer || participant) && live;
+  const canSwitchMode = gameOrganizer && live && participant && !hasGuest;
+  const canTakeOver =
+    !gameOrganizer &&
+    (participant || viewerIsRosterOperator) &&
+    live &&
+    !twoWatch;
+  const canAbandon =
+    (competitionOrganizer || participant || gameOrganizer) && live;
+  const canRematch =
+    gameOrganizer &&
+    (participant || viewerIsRosterOperator) &&
+    competition.status === "open" &&
+    !hasRematch &&
+    Boolean(game.winnerId);
+  const displayedPlayers =
+    isOperatorScoring && swappedSides
+      ? [...game.players].reverse()
+      : game.players;
   const nextServerId =
     competition.status === "open" && game.status === "in_progress"
       ? game.nextServerId
@@ -223,9 +253,22 @@ function Scoreboard({
   return (
     <section aria-label="Scoreboard" className="panel space-y-4">
       <div className="space-y-2">
-        <p className="text-sm font-medium text-muted-foreground">
-          First to {game.target} · Win by 2
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-muted-foreground">
+            First to {game.target} · Win by 2
+          </p>
+          {isOperatorScoring ? (
+            <span className="rounded-full border border-primary/40 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary">
+              Operator · You are keeping score
+            </span>
+          ) : (
+            scorerIsOperator && (
+              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                Operator: {displayName(competition, game.creatorId)}
+              </span>
+            )
+          )}
+        </div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <GameClock game={game} />
@@ -259,9 +302,10 @@ function Scoreboard({
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-6">
-        {game.players.map((player, index) => {
+        {displayedPlayers.map((player, index) => {
           const name = displayName(competition, player.id);
           const member = competition.roster.find(({ id }) => id === player.id);
+          const guest = member?.role === "guest";
           const winner = game.winnerId === player.id;
           return (
             <div
@@ -279,9 +323,14 @@ function Scoreboard({
                   aria-hidden="true"
                 />
               )}
-              <Avatar player={member ?? { displayName: name }} />
+              <Avatar player={member ?? { displayName: name }} guest={guest} />
               <h2 className="uchiva-player-name">
                 {name}
+                {guest && (
+                  <span className="mt-1 block text-xs font-medium text-muted-foreground">
+                    Guest
+                  </span>
+                )}
                 {nextServerId && (
                   <span className="mt-1 block min-h-5 text-xs leading-5 font-semibold text-primary">
                     {nextServerId === player.id && " Serves next"}
@@ -332,6 +381,17 @@ function Scoreboard({
           );
         })}
       </div>
+      {isOperatorScoring && live && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className="min-h-10 rounded-full border px-4 text-sm font-medium hover:bg-secondary focus-visible:outline-2"
+            onClick={() => setSwappedSides((current) => !current)}
+          >
+            ⇄ Swap table sides
+          </button>
+        </div>
+      )}
       {(gameOrganizer || (twoWatch && participant)) &&
         (game.historyVersion !== undefined || game.history) && (
           <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-2">
@@ -430,12 +490,12 @@ function Scoreboard({
       )}
       {takeOver.error && <RequestError error={takeOver.error} />}
       {live &&
-        (gameOrganizer || twoWatch || game.modeVersion !== undefined) && (
+        (canSwitchMode || twoWatch || game.modeVersion !== undefined) && (
           <div className="flex flex-col items-center gap-2">
             <p className="text-sm text-muted-foreground" role="status">
               {twoWatch ? "Each player scores their own points" : "One scorer"}
             </p>
-            {gameOrganizer && (
+            {canSwitchMode && (
               <button
                 type="button"
                 className="min-h-11 rounded-md border px-3 hover:bg-secondary"
@@ -543,38 +603,33 @@ function Scoreboard({
               {finish.isPending ? "Finishing…" : "Finish"}
             </button>
           )}
-          {gameOrganizer &&
-            competition.status === "open" &&
-            !hasRematch &&
-            game.winnerId && (
-              <button
-                type="button"
-                className="action"
-                disabled={gameWritePending || correctionBusy}
-                onClick={() => {
-                  if (!rematch.isPending) {
-                    const previous = rematch.variables;
-                    const action =
-                      previous?.source === game.id &&
-                      previous.expectedHistoryVersion === game.historyVersion
-                        ? previous
-                        : {
-                            source: game.id,
-                            actionId: crypto.randomUUID(),
-                            expectedHistoryVersion: game.historyVersion,
-                          };
-                    rematch.mutate(action, {
-                      onSuccess: (created) =>
-                        navigate(
-                          competitionGameHref(competition.id, created.id),
-                        ),
-                    });
-                  }
-                }}
-              >
-                {rematch.isPending ? "Starting rematch…" : "Rematch"}
-              </button>
-            )}
+          {canRematch && (
+            <button
+              type="button"
+              className="action"
+              disabled={gameWritePending || correctionBusy}
+              onClick={() => {
+                if (!rematch.isPending) {
+                  const previous = rematch.variables;
+                  const action =
+                    previous?.source === game.id &&
+                    previous.expectedHistoryVersion === game.historyVersion
+                      ? previous
+                      : {
+                          source: game.id,
+                          actionId: crypto.randomUUID(),
+                          expectedHistoryVersion: game.historyVersion,
+                        };
+                  rematch.mutate(action, {
+                    onSuccess: (created) =>
+                      navigate(competitionGameHref(competition.id, created.id)),
+                  });
+                }
+              }}
+            >
+              {rematch.isPending ? "Starting rematch…" : "Rematch"}
+            </button>
+          )}
           <button
             type="button"
             className="min-h-11 rounded-md border px-4 font-medium hover:bg-secondary"

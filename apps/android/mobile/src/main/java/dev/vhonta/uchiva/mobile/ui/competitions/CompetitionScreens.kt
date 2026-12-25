@@ -76,6 +76,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.FirstServeStrategy
 import dev.vhonta.uchiva.mobile.data.players.FriendshipStatus
 import dev.vhonta.uchiva.mobile.data.players.Player
+import dev.vhonta.uchiva.mobile.data.players.RosterRole
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
 import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
 import dev.vhonta.uchiva.mobile.ui.theme.BarlowCondensedFamily
@@ -103,7 +104,7 @@ internal fun Competitions(
 ) {
     val palette = LocalUchivaPalette.current
     val players = directory.players
-    val canCreate = players != null && players.size >= 2
+    val canCreate = players != null
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.busy,
@@ -175,9 +176,9 @@ internal fun Competitions(
                 friendIds = directory.friendships.orEmpty()
                     .filterValues { status -> status == FriendshipStatus.Friends }.keys,
                 busy = state.busy,
-                create = { name, roster, strategy ->
+                create = { name, playerIds, operatorIds, guests, strategy ->
                     onShowCreateSheet(false)
-                    state.createCompetition(name, roster, strategy)
+                    state.createCompetition(name, playerIds, operatorIds, guests, strategy)
                 },
             )
         }
@@ -224,7 +225,13 @@ private fun CompetitionSummaryCard(
             ) {
                 AvatarStack(competition.roster.take(3), loadAvatar)
                 Text(
-                    competition.roster.joinToString(", ") { it.displayName },
+                    competition.roster.joinToString(", ") { member ->
+                        when (member.role) {
+                            RosterRole.Guest -> "${member.displayName} (Guest)"
+                            RosterRole.Operator -> "${member.displayName} (Op)"
+                            RosterRole.Player -> member.displayName
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.mutedText,
@@ -261,20 +268,30 @@ private fun CreateCompetitionForm(
     organizerId: String,
     friendIds: Set<String>,
     busy: Boolean,
-    create: (String, List<String>, FirstServeStrategy) -> Unit,
+    create: (String, List<String>, List<String>, List<String>, FirstServeStrategy) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
     var name by rememberSaveable(organizerId) { mutableStateOf("") }
     var firstServe by rememberSaveable(organizerId) { mutableStateOf(FirstServeStrategy.Alternate) }
     var showStrategies by remember { mutableStateOf(false) }
-    var choices by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, Boolean>()) }
-    fun isSelected(id: String) = choices[id] ?: (id in friendIds)
-    val participants = players.filter { it.id != organizerId }
-    val selectedPlayers = players.filter { player ->
-        player.id == organizerId || isSelected(player.id)
+    var organizerIsOperator by rememberSaveable(organizerId) { mutableStateOf(false) }
+    var choices by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, String>()) }
+    var guestDraft by rememberSaveable(organizerId) { mutableStateOf("") }
+    var guests by rememberSaveable(organizerId) { mutableStateOf(listOf<String>()) }
+    var guestError by remember { mutableStateOf<String?>(null) }
+
+    fun selectedRole(id: String): RosterRole? {
+        if (id == organizerId) return if (organizerIsOperator) RosterRole.Operator else RosterRole.Player
+        val saved = choices[id]
+        if (saved != null) return if (saved.isEmpty()) null else RosterRole.read(saved)
+        return if (id in friendIds) RosterRole.Player else null
     }
+
+    val participants = players.filter { it.id != organizerId }
+    val selectedPlayerIds = players.filter { selectedRole(it.id) == RosterRole.Player }.map { it.id }
+    val selectedOperatorIds = players.filter { selectedRole(it.id) == RosterRole.Operator }.map { it.id }
+    val competitorNames = players.filter { selectedRole(it.id) == RosterRole.Player }.map { it.displayName } + guests
     val (suggested, others) = participants.partition { it.id in friendIds }
-    val roster = selectedPlayers.map { it.id }
 
     Column(
         modifier = Modifier
@@ -284,11 +301,6 @@ private fun CreateCompetitionForm(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("New competition", style = MaterialTheme.typography.headlineSmall)
-        if (players.size < 2) {
-            Text("At least two players must register to create a competition.", color = palette.mutedText)
-            Spacer(Modifier.height(16.dp))
-            return
-        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -297,14 +309,25 @@ private fun CreateCompetitionForm(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (selectedPlayers.size >= 2) {
+        if (competitorNames.size >= 2) {
             val date = LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-            val first = selectedPlayers[0].displayName
-            val second = selectedPlayers[1].displayName
-            val matchup = if (selectedPlayers.size == 2) "$first vs $second"
-            else "$first, $second +${selectedPlayers.size - 2}"
+            val first = competitorNames[0]
+            val second = competitorNames[1]
+            val matchup = if (competitorNames.size == 2) "$first vs $second"
+            else "$first, $second +${competitorNames.size - 2}"
             val suggestion = "$matchup · $date"
             OutlinedButton(onClick = { name = suggestion }, enabled = !busy) { Text(suggestion) }
+        }
+        Text("Your role", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "Player", true to "Operator").forEachIndexed { index, (isOp, label) ->
+                SegmentedButton(
+                    selected = organizerIsOperator == isOp,
+                    onClick = { organizerIsOperator = isOp },
+                    enabled = !busy,
+                    shape = SegmentedButtonDefaults.itemShape(index, 2),
+                ) { Text(label) }
+            }
         }
         Text("First serve", style = MaterialTheme.typography.labelLarge)
         Box {
@@ -319,34 +342,111 @@ private fun CreateCompetitionForm(
             }
         }
         Text(firstServe.description, style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
-        Text("Roster", style = MaterialTheme.typography.labelLarge)
-        for ((label, group) in listOf("Suggested friends" to suggested, "Other players" to others)) {
-            if (group.isEmpty()) continue
-            if (suggested.isNotEmpty()) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
-            }
-            group.forEach { player ->
-                val checked = isSelected(player.id)
-                Row(
-                    modifier = Modifier.fillMaxWidth().toggleable(
-                        value = checked,
-                        enabled = !busy,
-                        role = Role.Checkbox,
-                        onValueChange = { select ->
-                            choices = HashMap(choices).apply { put(player.id, select) }
-                        },
-                    ).padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = null, enabled = !busy)
-                    Text(player.displayName)
+        if (participants.isNotEmpty()) {
+            Text("Registered members", style = MaterialTheme.typography.labelLarge)
+            for ((label, group) in listOf("Suggested friends" to suggested, "Other players" to others)) {
+                if (group.isEmpty()) continue
+                if (suggested.isNotEmpty()) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                }
+                group.forEach { player ->
+                    val role = selectedRole(player.id)
+                    val checked = role != null
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).toggleable(
+                                value = checked,
+                                enabled = !busy,
+                                role = Role.Checkbox,
+                                onValueChange = { select ->
+                                    choices = HashMap(choices).apply {
+                                        put(player.id, if (select) RosterRole.Player.wireValue else "")
+                                    }
+                                },
+                            ).padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null, enabled = !busy)
+                            Text(player.displayName)
+                        }
+                        if (role != null) {
+                            TextButton(
+                                onClick = {
+                                    val next = if (role == RosterRole.Operator) RosterRole.Player else RosterRole.Operator
+                                    choices = HashMap(choices).apply { put(player.id, next.wireValue) }
+                                },
+                                enabled = !busy,
+                            ) {
+                                Text(if (role == RosterRole.Operator) "Operator" else "Player")
+                            }
+                        }
+                    }
                 }
             }
         }
+        Text("Guests", style = MaterialTheme.typography.labelLarge)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = guestDraft,
+                onValueChange = {
+                    guestDraft = it
+                    guestError = null
+                },
+                label = { Text("Guest name") },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = {
+                    val trimmed = guestDraft.trim()
+                    when {
+                        trimmed.isEmpty() -> guestError = "Enter a guest display name."
+                        trimmed.length > 160 -> guestError = "Up to 160 characters."
+                        guests.any { it.equals(trimmed, ignoreCase = true) } ->
+                            guestError = "Guest already added."
+                        else -> {
+                            guests = guests + trimmed
+                            guestDraft = ""
+                            guestError = null
+                        }
+                    }
+                },
+                enabled = !busy && guestDraft.isNotBlank(),
+            ) { Text("Add") }
+        }
+        guestError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        guests.forEach { guestName ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("$guestName · Guest", style = MaterialTheme.typography.bodyMedium)
+                TextButton(
+                    onClick = { guests = guests.filterNot { it == guestName } },
+                    enabled = !busy,
+                ) { Text("Remove") }
+            }
+        }
+        Text(
+            "${competitorNames.size} competitors (${selectedPlayerIds.size} players, ${guests.size} guests)" +
+                if (selectedOperatorIds.isNotEmpty()) " · ${selectedOperatorIds.size} operators" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.mutedText,
+        )
         Button(
-            onClick = { create(name.trim(), roster, firstServe) },
-            enabled = !busy && name.isNotBlank() && roster.size >= 2,
+            onClick = { create(name.trim(), selectedPlayerIds, selectedOperatorIds, guests, firstServe) },
+            enabled = !busy && name.isNotBlank() && competitorNames.size >= 2,
             modifier = Modifier.fillMaxWidth().height(48.dp),
         ) { Text("Create competition", fontWeight = FontWeight.SemiBold) }
         Spacer(Modifier.height(16.dp))
@@ -366,7 +466,15 @@ internal fun CompetitionDetailScreen(
     val palette = LocalUchivaPalette.current
     val competition = state.competition ?: return
     val summary = competition.summary
-    val canStart = summary.isOpen && summary.roster.any { it.id == profile.id }
+    val onRoster = summary.roster.any { it.id == profile.id }
+    val competitors = remember(summary.roster) { summary.roster.filter { it.isCompetitor } }
+    val operators = remember(summary.roster) { summary.roster.filter { it.isOperator } }
+    val canStart = summary.isOpen && onRoster && competitors.size >= 2
+    val isOrganizer = summary.organizer?.id == profile.id
+    val hasActiveAsScorer = remember(competition.games, profile.id) {
+        competition.games.any { it.status == CompetitionGameStatus.InProgress && it.creatorId == profile.id }
+    }
+    var guestNameInput by rememberSaveable(summary.id) { mutableStateOf("") }
     val games = remember(competition.games) {
         competition.games.sortedWith(
             compareByDescending<CompetitionGame> { it.createdAt }.thenByDescending { it.id },
@@ -417,6 +525,29 @@ internal fun CompetitionDetailScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (summary.isOpen && !onRoster) {
+                        item {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = uchivaCardColors(),
+                                border = uchivaCardBorder(),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Watching courtside?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text("Join as an operator to keep score for players.", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+                                    }
+                                    Button(onClick = state::joinAsOperator, enabled = !state.busy) {
+                                        Text("Join")
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (active.isNotEmpty()) {
                         item {
                             Text("Live games", style = MaterialTheme.typography.titleMedium)
@@ -437,7 +568,7 @@ internal fun CompetitionDetailScreen(
                             border = uchivaCardBorder(),
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                summary.roster.forEachIndexed { idx, player ->
+                                competitors.forEachIndexed { idx, player ->
                                     if (idx > 0) HorizontalDivider(color = palette.border.copy(alpha = 0.6f))
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -450,9 +581,12 @@ internal fun CompetitionDetailScreen(
                                             containerColor = palette.playerTints[idx % palette.playerTints.size],
                                         )
                                         Column(Modifier.weight(1f)) {
+                                            val suffix = buildString {
+                                                if (player.isGuest) append(" · Guest")
+                                                if (player.id == summary.organizer?.id) append(" · Organizer")
+                                            }
                                             Text(
-                                                if (player.id == summary.organizer?.id) "${player.displayName} · Organizer"
-                                                else player.displayName,
+                                                "${player.displayName}$suffix",
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = FontWeight.Medium,
                                             )
@@ -463,6 +597,58 @@ internal fun CompetitionDetailScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             color = palette.mutedText,
                                         )
+                                    }
+                                }
+                                if (operators.isNotEmpty()) {
+                                    HorizontalDivider(color = palette.border)
+                                    Text("Operators", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                                    operators.forEach { op ->
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            PlayerAvatar(loadAvatar, op, size = 32.dp)
+                                            Text(
+                                                if (op.id == summary.organizer?.id) "${op.displayName} · Organizer · Operator"
+                                                else "${op.displayName} · Operator",
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            if (summary.isOpen && op.id == profile.id) {
+                                                TextButton(
+                                                    onClick = state::leaveOperator,
+                                                    enabled = !state.busy && !hasActiveAsScorer,
+                                                ) { Text("Leave") }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (summary.isOpen && isOrganizer) {
+                                    HorizontalDivider(color = palette.border)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OutlinedTextField(
+                                            value = guestNameInput,
+                                            onValueChange = { guestNameInput = it },
+                                            label = { Text("Add guest") },
+                                            singleLine = true,
+                                            enabled = !state.busy,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                val trimmed = guestNameInput.trim()
+                                                if (trimmed.isNotEmpty()) {
+                                                    guestNameInput = ""
+                                                    state.addGuest(trimmed)
+                                                }
+                                            },
+                                            enabled = !state.busy && guestNameInput.isNotBlank(),
+                                        ) { Text("Add") }
                                     }
                                 }
                             }
@@ -594,22 +780,41 @@ private fun CompetitionGameForm(
     addGame: (CompetitionGameSetup) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val viewerIsOperator = summary.roster.find { it.id == playerId }?.isOperator == true
+    val competitors = remember(summary.roster) { summary.roster.filter { it.isCompetitor } }
+    var firstId by rememberSaveable(summary.id) { mutableStateOf("") }
     var secondId by rememberSaveable(summary.id) { mutableStateOf("") }
     var target by rememberSaveable(summary.id) { mutableStateOf(11) }
-    val first = summary.roster.find { it.id == playerId }
-    val other = summary.roster.filterNot { it.id == playerId }.firstOrNull()
-    val fixedPair = summary.roster.size == 2 && first != null && other != null
-    val second = if (fixedPair) other else summary.roster.find { it.id == secondId }
+    val fixedPair = competitors.size == 2
+    val first = when {
+        fixedPair && viewerIsOperator -> competitors[0]
+        fixedPair -> competitors.find { it.id == playerId } ?: competitors[0]
+        viewerIsOperator -> competitors.find { it.id == firstId }
+        else -> competitors.find { it.id == playerId }
+    }
+    val second = if (fixedPair) {
+        competitors.firstOrNull { it.id != first?.id }
+    } else {
+        competitors.find { it.id == secondId }
+    }
+    val involvesGuest = first?.isGuest == true || second?.isGuest == true
+    val twoWatchAllowed = !viewerIsOperator && !involvesGuest
     var modeOverride by rememberSaveable(summary.id) { mutableStateOf<ScoringMode?>(null) }
-    var ready by remember(summary.id, first?.id, second?.id) { mutableStateOf(false) }
-    LaunchedEffect(summary.id, first?.id, second?.id, foreground) {
-        if (!foreground || first == null || second == null) return@LaunchedEffect
+    var ready by remember(summary.id, first?.id, second?.id, twoWatchAllowed) { mutableStateOf(false) }
+    LaunchedEffect(summary.id, first?.id, second?.id, foreground, twoWatchAllowed) {
+        if (!foreground || !twoWatchAllowed || first == null || second == null) return@LaunchedEffect
         while (true) {
             ready = watchReadiness(first.id, second.id)
             delay(30_000)
         }
     }
-    val mode = modeOverride ?: if (ready) ScoringMode.TwoWatch else ScoringMode.Single
+    val mode = if (twoWatchAllowed) {
+        modeOverride ?: if (ready) ScoringMode.TwoWatch else ScoringMode.Single
+    } else {
+        ScoringMode.Single
+    }
+    fun Player.pickerLabel() = if (isGuest) "$displayName (Guest)" else displayName
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -618,18 +823,40 @@ private fun CompetitionGameForm(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Start a game", style = MaterialTheme.typography.headlineSmall)
-        if (fixedPair) {
+        if (viewerIsOperator) {
             Text(
-                "${first?.displayName} vs ${other?.displayName}",
+                "Operating match · You will keep score",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (fixedPair && first != null && second != null) {
+            Text(
+                "${first.pickerLabel()} vs ${second.pickerLabel()}",
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.mutedText,
+            )
+        } else if (viewerIsOperator) {
+            CompetitionPicker(
+                label = "Player A",
+                selection = first?.pickerLabel().orEmpty(),
+                options = competitors.filterNot { it.id == second?.id },
+                enabled = !busy,
+                select = { firstId = it.id },
+            )
+            CompetitionPicker(
+                label = "Player B",
+                selection = second?.pickerLabel().orEmpty(),
+                options = competitors.filterNot { it.id == first?.id },
+                enabled = !busy,
+                select = { secondId = it.id },
             )
         } else {
             Text(first?.displayName.orEmpty(), style = MaterialTheme.typography.titleMedium)
             CompetitionPicker(
                 label = "Opponent",
-                selection = second?.displayName.orEmpty(),
-                options = summary.roster.filterNot { it.id == playerId },
+                selection = second?.pickerLabel().orEmpty(),
+                options = competitors.filterNot { it.id == playerId },
                 enabled = !busy,
                 select = { secondId = it.id },
             )
@@ -647,20 +874,29 @@ private fun CompetitionGameForm(
             }
         }
         Text("Scoring", style = MaterialTheme.typography.labelLarge)
-        ScoringMode.entries.forEach { option ->
-            OutlinedButton(
-                onClick = { modeOverride = option },
-                modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
-                enabled = !busy,
-                border = BorderStroke(
-                    1.dp,
-                    if (mode == option) MaterialTheme.colorScheme.primary else palette.border,
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (mode == option) palette.playerTints[0] else Color.Transparent,
-                    contentColor = if (mode == option) MaterialTheme.colorScheme.primary else palette.text,
-                ),
-            ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
+        if (twoWatchAllowed) {
+            ScoringMode.entries.forEach { option ->
+                OutlinedButton(
+                    onClick = { modeOverride = option },
+                    modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
+                    enabled = !busy,
+                    border = BorderStroke(
+                        1.dp,
+                        if (mode == option) MaterialTheme.colorScheme.primary else palette.border,
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (mode == option) palette.playerTints[0] else Color.Transparent,
+                        contentColor = if (mode == option) MaterialTheme.colorScheme.primary else palette.text,
+                    ),
+                ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
+            }
+        } else {
+            Text(
+                if (viewerIsOperator) "Operator (single scorer) — two-watch scoring is unavailable."
+                else "One scorer — guest players do not have devices.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.mutedText,
+            )
         }
         Button(
             onClick = {
@@ -704,7 +940,7 @@ private fun CompetitionPicker(
         ExposedDropdownMenu(expanded = enabled && expanded, onDismissRequest = { expanded = false }) {
             options.forEach { player ->
                 DropdownMenuItem(
-                    text = { Text(player.displayName) },
+                    text = { Text(if (player.isGuest) "${player.displayName} (Guest)" else player.displayName) },
                     onClick = {
                         expanded = false
                         select(player)

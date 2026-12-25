@@ -25,21 +25,24 @@ import org.json.JSONObject
 @Composable
 internal fun Modifier.scoringSurface(
     enabled: Boolean,
+    operatorMode: Boolean = false,
     gate: () -> ScoringGate,
     pagerMoved: () -> Boolean,
     onGesture: (GestureOutcome) -> Unit,
 ): Modifier {
+    val currentOperatorMode by rememberUpdatedState(operatorMode)
     val currentGate by rememberUpdatedState(gate)
     val currentPagerMoved by rememberUpdatedState(pagerMoved)
     val currentOnGesture by rememberUpdatedState(onGesture)
     if (!enabled) return this
     return systemGestureExclusion().pointerInput(Unit) {
         // Read the latest callbacks on each gesture without restarting the pointer handler.
-        detectScoring({ currentGate() }, { currentPagerMoved() }) { currentOnGesture(it) }
+        detectScoring({ currentOperatorMode }, { currentGate() }, { currentPagerMoved() }) { currentOnGesture(it) }
     }
 }
 
 private suspend fun PointerInputScope.detectScoring(
+    operatorMode: () -> Boolean,
     gate: () -> ScoringGate,
     pagerMoved: () -> Boolean,
     onGesture: (GestureOutcome) -> Unit,
@@ -48,6 +51,7 @@ private suspend fun PointerInputScope.detectScoring(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val started = gate()
+        val isOperator = operatorMode()
         val widthDp = size.width / density
         val samples = mutableListOf(TouchSample(down.uptimeMillis, down.position.x / density, down.position.y / density))
         var pointers = 1
@@ -62,7 +66,7 @@ private suspend fun PointerInputScope.detectScoring(
             samples += TouchSample(change.uptimeMillis, change.position.x / density, change.position.y / density)
             val dx = (change.position.x - down.position.x) / density
             val dy = (change.position.y - down.position.y) / density
-            if (!claimed && -dx > touchSlopDp && abs(dx) >= ScoringGestureThresholds.SWIPE_AXIS_RATIO * abs(dy)) {
+            if (!isOperator && !claimed && -dx > touchSlopDp && abs(dx) >= ScoringGestureThresholds.SWIPE_AXIS_RATIO * abs(dy)) {
                 claimed = true
             }
             if (claimed) change.consume()
@@ -73,7 +77,7 @@ private suspend fun PointerInputScope.detectScoring(
         }
         val ending = gate()
         val trace = GestureTrace(samples, pointers, touchMajor, released && !pagerMoved() && !ending.ambient && !ending.settling)
-        val result = ScoringGesture.classify(trace, widthDp, started, touchSlopDp)
+        val result = ScoringGesture.classify(trace, widthDp, started, touchSlopDp, operatorMode = isOperator)
         if (BuildConfig.DEBUG) logGesture(result, trace, widthDp)
         if (result.outcome != GestureOutcome.Ignored) onGesture(result.outcome)
     }
