@@ -63,85 +63,75 @@ if [[ "$SKIP_CHECK" == "0" ]]; then
   ./apps/apple/check.sh
 fi
 
-echo "==> Selecting available (preferably paired) iPhone and Apple Watch simulators..."
-SIMS="$(xcrun simctl list --json | python3 -c '
+echo "==> Selecting standard single-display iPhone Pro and Apple Watch simulators..."
+SIMS="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
-raw = json.load(sys.stdin)
-devices_by_rt = raw["devices"]
-pairs = raw.get("pairs", {})
+devices_by_rt = json.load(sys.stdin)["devices"]
 
-avail = {}
-for rt, devs in devices_by_rt.items():
-    for d in devs:
-        if d.get("isAvailable"):
-            avail[d["udid"]] = (rt, d["name"], d["udid"])
-
-# 1. Prefer an existing active/available iPhone + Apple Watch pair
-paired = []
-for pair in pairs.values():
-    if pair.get("state") == "(unavailable)":
-        continue
-    p_id = pair.get("phone", {}).get("udid")
-    w_id = pair.get("watch", {}).get("udid")
-    if p_id in avail and w_id in avail:
-        paired.append((avail[p_id], avail[w_id]))
-
-def rank_pair(item):
-    (p_rt, p_name, _), (w_rt, w_name, _) = item
-    is_fold = "Fold" in p_name
-    p_score = 0 if is_fold else (4 if ("16 Pro" in p_name or "17 Pro" in p_name) and "Max" not in p_name else (3 if "Pro" in p_name and "Max" not in p_name else (2 if "Pro" in p_name else 1)))
-    w_score = 3 if "46mm" in w_name else (2 if "45mm" in w_name or "44mm" in w_name else 1)
-    return (0 if is_fold else 1, p_score, w_score, p_rt, w_rt)
-
-if paired:
-    paired.sort(key=rank_pair, reverse=True)
-    p, w = paired[0]
-    print(f"{p[2]}|{p[1]}|{p[0]}|paired")
-    print(f"{w[2]}|{w[1]}|{w[0]}|paired")
-    sys.exit(0)
-
-# 2. Fall back to best individual iPhone + Apple Watch
-def pick(runtime_key, preferred_names, prefix):
+def pick_iphone():
     candidates = []
-    for runtime in sorted(devices_by_rt.keys(), reverse=True):
-        if runtime_key not in runtime:
+    for rt, devs in devices_by_rt.items():
+        if ".iOS-" not in rt:
             continue
-        for dev in devices_by_rt[runtime]:
-            if dev.get("isAvailable") and dev["name"].startswith(prefix):
-                candidates.append((runtime, dev["name"], dev["udid"]))
-    for pref in preferred_names:
-        for rt, name, udid in candidates:
-            if name == pref or pref in name:
-                return f"{udid}|{name}|{rt}|unpaired"
-    if candidates:
-        rt, name, udid = candidates[0]
-        return f"{udid}|{name}|{rt}|unpaired"
-    return ""
+        for d in devs:
+            if not d.get("isAvailable"):
+                continue
+            name = d["name"]
+            if not name.startswith("iPhone"):
+                continue
+            # Exclude multi-display / foldable / ultra / tablet-rail devices
+            if any(bad in name for bad in ("Fold", "Ultra", "Flip")):
+                continue
+            exact_pro = name in ("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 18 Pro", "iPhone 15 Pro")
+            any_pro = "Pro" in name and "Max" not in name
+            standard = "Max" not in name and "Plus" not in name and "Air" not in name and "SE" not in name
+            score = (3 if exact_pro else 2 if any_pro else 1 if standard else 0, rt, name)
+            candidates.append((score, d["udid"], name, rt))
+    if not candidates:
+        # Last resort: any available iPhone
+        for rt, devs in devices_by_rt.items():
+            if ".iOS-" in rt:
+                for d in devs:
+                    if d.get("isAvailable") and d["name"].startswith("iPhone"):
+                        candidates.append(((0, rt, d["name"]), d["udid"], d["name"], rt))
+    if not candidates:
+        sys.exit("No available iPhone simulator found. Run: xcodebuild -downloadPlatform iOS")
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    _, udid, name, rt = candidates[0]
+    return f"{udid}|{name}|{rt}"
 
-iphone = pick(".iOS-", ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 16", "iPhone 15 Pro", "Pro"], "iPhone")
-watch = pick(".watchOS-", ["Apple Watch Series 10 (46mm)", "Apple Watch Series 11 (46mm)", "46mm", "45mm", "Series 10", "Series 9"], "Apple Watch")
-if not iphone:
-    sys.exit("No available iPhone simulator found. Run: xcodebuild -downloadPlatform iOS")
-if not watch:
-    sys.exit("No available Apple Watch simulator found. Run: xcodebuild -downloadPlatform watchOS")
-print(iphone)
-print(watch)
+def pick_watch():
+    candidates = []
+    for rt, devs in devices_by_rt.items():
+        if ".watchOS-" not in rt:
+            continue
+        for d in devs:
+            if not d.get("isAvailable"):
+                continue
+            name = d["name"]
+            if not name.startswith("Apple Watch"):
+                continue
+            score = (3 if "46mm" in name else 2 if ("45mm" in name or "44mm" in name) else 1, rt, name)
+            candidates.append((score, d["udid"], name, rt))
+    if not candidates:
+        sys.exit("No available Apple Watch simulator found. Run: xcodebuild -downloadPlatform watchOS")
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    _, udid, name, rt = candidates[0]
+    return f"{udid}|{name}|{rt}"
+
+print(pick_iphone())
+print(pick_watch())
 ')"
 
 IPHONE_LINE="$(printf '%s\n' "$SIMS" | sed -n '1p')"
 WATCH_LINE="$(printf '%s\n' "$SIMS" | sed -n '2p')"
 IPHONE_ID="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f1)"
 IPHONE_NAME="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f2)"
-PAIR_STATE="$(printf '%s' "$IPHONE_LINE" | cut -d'|' -f4)"
 WATCH_ID="$(printf '%s' "$WATCH_LINE" | cut -d'|' -f1)"
 WATCH_NAME="$(printf '%s' "$WATCH_LINE" | cut -d'|' -f2)"
 
-echo "    iPhone: $IPHONE_NAME ($IPHONE_ID) [$PAIR_STATE]"
+echo "    iPhone: $IPHONE_NAME ($IPHONE_ID)"
 echo "    Watch:  $WATCH_NAME ($WATCH_ID)"
-if [[ "$PAIR_STATE" == "unpaired" ]]; then
-  echo "    Pairing watch simulator with iPhone simulator..."
-  xcrun simctl pair "$WATCH_ID" "$IPHONE_ID" || true
-fi
 
 echo "==> Injecting temporary screenshot preview hooks into apps/apple/..."
 PATCHED=1
@@ -454,14 +444,18 @@ capture_sim() {
   fi
 }
 
-# Capture iPhone (Light Mode, clean 14:00 status bar)
+# Capture iPhone (Light Mode, clean status bar)
 echo "==> Capturing iPhone screenshot..."
-xcrun simctl ui "$IPHONE_ID" appearance light || true
+xcrun simctl ui "$IPHONE_ID" appearance light 2>/dev/null || true
 xcrun simctl status_bar "$IPHONE_ID" override \
-  --time "2026-12-25T14:00:00+00:00" \
+  --time "14:00" \
   --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 \
-  --batteryState charged --batteryLevel 100 || true
+  --batteryState charged --batteryLevel 100 2>/dev/null || \
+xcrun simctl status_bar "$IPHONE_ID" override \
+  --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  --cellularMode active --cellularBars 4 \
+  --batteryState charged --batteryLevel 100 2>/dev/null || true
 xcrun simctl install "$IPHONE_ID" "$IPHONE_APP"
 xcrun simctl terminate "$IPHONE_ID" "$IPHONE_BUNDLE" 2>/dev/null || true
 SIMCTL_CHILD_UCHIVA_SCREENSHOT=scoreboard xcrun simctl launch "$IPHONE_ID" "$IPHONE_BUNDLE" >/dev/null
