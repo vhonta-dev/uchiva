@@ -11,6 +11,7 @@ final class CompetitionStore {
     }
 
     let client: CompetitionClient
+    private let session: SessionStore
     private let bridge: PhoneWatchBridge
     private(set) var summaries: [Competition]?
     private(set) var saved: [String: Competition] = [:]
@@ -25,6 +26,7 @@ final class CompetitionStore {
     @ObservationIgnored private var connectedStreams: Set<String> = []
 
     init(session: SessionStore, bridge: PhoneWatchBridge) {
+        self.session = session
         client = CompetitionClient(session: session)
         self.bridge = bridge
     }
@@ -48,6 +50,7 @@ final class CompetitionStore {
         let updated = try await reading.value
         if let current = saved[id], (current.revision ?? 0) > (updated.revision ?? 0) { return current }
         saved[id] = updated
+        syncLiveActivities(for: updated)
         return updated
     }
 
@@ -179,6 +182,7 @@ final class CompetitionStore {
         _ = await perform {
             let closed = try await client.end(competitionId)
             saved[competitionId] = closed
+            syncLiveActivities(for: closed)
         }
     }
 
@@ -216,7 +220,13 @@ final class CompetitionStore {
                 } else {
                     synthesizedHistory = nil
                 }
-                saved[competitionId] = current.applying(committed, fallbackHistory: synthesizedHistory)
+                let updated = current.applying(committed, fallbackHistory: synthesizedHistory)
+                saved[competitionId] = updated
+                if let savedGame = updated.games?.first(where: { $0.id == committed.id }) {
+                    if let viewerId = session.player?.id {
+                        LiveActivityManager.shared.sync(competition: updated, game: savedGame, viewerId: viewerId)
+                    }
+                }
                 switch command.action {
                 case .points, .undo, .redo, .dismiss:
                     break
@@ -264,6 +274,21 @@ final class CompetitionStore {
         do { invitations = try await client.invitations(); invitationProblem = nil }
         catch is CancellationError { }
         catch { invitationProblem = error.localizedDescription }
+    }
+
+    private func syncLiveActivities(for competition: Competition) {
+        guard let viewerId = session.player?.id, let games = competition.games else { return }
+        for game in games {
+            if game.status == .live || game.status == .finished || game.status == .abandoned {
+                if game.status == .live {
+                    if game.players.contains(where: { $0.id == viewerId }) {
+                        LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
+                    }
+                } else {
+                    LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
+                }
+            }
+        }
     }
 
     private func perform<Value>(_ operation: () async throws -> Value) async -> Value? {

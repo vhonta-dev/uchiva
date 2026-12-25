@@ -4,7 +4,17 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +24,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,14 +48,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +100,7 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.wear.R
 import dev.vhonta.uchiva.wear.ui.theme.WatchBarlowCondensed
 import dev.vhonta.uchiva.wear.ui.theme.WatchPlusJakartaSans
 import kotlinx.coroutines.delay
@@ -96,9 +113,11 @@ private val ServeRose = Color(UchivaTokens.rose)
 private val ServeCranberry = Color(UchivaTokens.Dark.servingRow)
 private val ServeCobalt = Color(UchivaTokens.Dark.servingOpponent)
 private val OpponentArcBlue = Color(UchivaTokens.Dark.chartSecond)
-private val IdleNavy = Color(UchivaTokens.Dark.watchIdle)
-private val WatchCanvas = Color(0xFF0A1120)
+private val IdleNavy = Color(0xFF111C32)
+private val WatchCanvas = Color(0xFF060A14)
 private val MatchPointGold = Color(UchivaTokens.Dark.liveText)
+private val LinkedGreen = Color(0xFF34D399)
+private val LinkedGreenInk = Color(0xFF6EE7B7)
 
 @Composable
 internal fun WatchScoreboard(state: WatchScoreboardState) {
@@ -127,37 +146,119 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
     val activeGames = state.activeGames
     val pending = state.pendingGame
     val invitation = state.invitation
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val primaryActive = activeGames?.firstOrNull().takeIf { connection == null }
+    val hasActiveItems = primaryActive != null ||
+        (connection == null && (created != null || pending != null)) ||
+        (activeGames == null && invitation != null && (connection == null || invitation.game == null))
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color(UchivaTokens.Dark.action).copy(alpha = if (hasActiveItems) 0.34f else 0.28f),
+                        Color(0xFF0C162B),
+                        WatchCanvas,
+                    ),
+                    center = Offset(0.5f, 0.25f),
+                ),
+            ),
+    ) {
         WatchList(
             listState,
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 28.dp,
-                bottom = if (primaryActive != null) 48.dp else 22.dp,
+                start = 18.dp,
+                end = 18.dp,
+                top = if (hasActiveItems) 28.dp else 22.dp,
+                bottom = if (primaryActive != null) 48.dp else 26.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ListHeader { Text("Uchiva", style = MaterialTheme.typography.titleMedium) } }
-            if (connection != null) item { StatusText(connection) }
-            if (connection == null && (activeGames?.isEmpty() ?: (created == null && invitation == null)) && pending == null) {
-                item { StatusText("Start a game on your phone or the web.") }
+            if (!hasActiveItems) {
+                item {
+                    CourtsideReadyHero(connection = connection)
+                }
+            } else {
+                item {
+                    ListHeader {
+                        Text(
+                            "Uchiva",
+                            fontFamily = WatchPlusJakartaSans,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
             }
-            if (connection == null && activeGames != null) {
+            if (connection != null && hasActiveItems) item { StatusText(connection) }
+            if (connection == null && activeGames != null && activeGames.isNotEmpty()) {
                 activeGames.forEachIndexed { index, active ->
                     item {
-                        StatusText(active.competitionName, color = MutedInk)
-                    }
-                    item {
-                        ScoreButton(
-                            label = "vs. ${active.opponentName}",
-                            enabled = !state.busy,
-                            prominent = index > 0,
-                            detail = "${active.ownScore} – ${active.opponentScore}",
-                        ) { state.select(active.game) }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF121E36).copy(alpha = 0.92f))
+                                .border(
+                                    1.dp,
+                                    if (index == 0) ServeRose.copy(alpha = 0.5f) else ScoreInk.copy(alpha = 0.14f),
+                                    RoundedCornerShape(18.dp),
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(Modifier.size(5.5.dp).background(MatchPointGold, CircleShape))
+                                    Text(
+                                        "LIVE MATCH",
+                                        color = MatchPointGold,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp,
+                                    )
+                                }
+                                Text(
+                                    "vs. ${active.opponentName}",
+                                    color = ScoreInk,
+                                    fontFamily = WatchPlusJakartaSans,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    active.competitionName,
+                                    color = MutedInk,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${active.ownScore} – ${active.opponentScore}",
+                                    color = ScoreInk,
+                                    fontFamily = WatchBarlowCondensed,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 44.sp,
+                                    lineHeight = 46.sp,
+                                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                                )
+                                if (index > 0) {
+                                    Spacer(Modifier.height(4.dp))
+                                    ScoreButton("Resume", enabled = !state.busy, prominent = true) {
+                                        state.select(active.game)
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (invitation?.game == active.game) {
                         item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
@@ -181,6 +282,9 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
             }
             state.feedback?.let { feedback -> item { StatusText(feedback) } }
             item {
+                if (!hasActiveItems) {
+                    Spacer(Modifier.height(10.dp))
+                }
                 ScoreButton(
                     "Victory haptics",
                     enabled = true,
@@ -203,6 +307,91 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
             ) {
                 Text("Resume", fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+@Composable
+private fun CourtsideReadyHero(connection: String?) {
+    val pulse = rememberInfiniteTransition(label = "readyRing")
+    val ringScale by pulse.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2_600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ringScale",
+    )
+    val ringAlpha by pulse.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2_600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ringAlpha",
+    )
+    val linked = connection == null
+    val statusDot = if (linked) LinkedGreen else MatchPointGold
+    val statusInk = if (linked) LinkedGreenInk else MatchPointGold
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = ringScale
+                        scaleY = ringScale
+                    }
+                    .background(Color(UchivaTokens.Dark.action).copy(alpha = 0.14f), CircleShape)
+                    .border(2.dp, ServeRose.copy(alpha = ringAlpha), CircleShape),
+            )
+            Image(
+                painter = painterResource(R.drawable.uchiva_launcher_foreground),
+                contentDescription = "Uchiva",
+                modifier = Modifier.size(46.dp),
+            )
+        }
+        Text(
+            "Ready to play",
+            color = ScoreInk,
+            fontFamily = WatchPlusJakartaSans,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "Start on phone or Web",
+            color = MutedInk,
+            fontSize = 11.5.sp,
+            textAlign = TextAlign.Center,
+        )
+        Row(
+            Modifier
+                .padding(top = 4.dp)
+                .background(statusDot.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                .border(1.dp, statusDot.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(Modifier.size(5.5.dp).background(statusDot, CircleShape))
+            Text(
+                connection ?: "Phone linked",
+                color = statusInk,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -286,7 +475,12 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
                     }
                 }
             }
-            if (!choosingAction && (pagerState.currentPage != 1 || !managementListState.isScrollInProgress)) {
+            // Only show page dots while actively scrolling or on page 1 so they never overlap the live bezel arc
+            val showPageIndicator = !choosingAction && (
+                pagerState.isScrollInProgress ||
+                    (pagerState.currentPage != 0 && !managementListState.isScrollInProgress)
+                )
+            if (showPageIndicator) {
                 VerticalPageIndicator(pagerState = pagerState, modifier = Modifier.align(Alignment.CenterEnd))
             }
         }
@@ -306,23 +500,42 @@ private fun LiveBackHandler(enabled: Boolean, onBack: () -> Unit) {
 private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
     val players = snapshot.playersInDisplayOrder()
     val scores = players.map { it.score.toString() }
+    val confirmedWin = snapshot.confirmedWearerWin && !state.ambient
+    var stamped by remember(snapshot.game, state.victoryVisible) { mutableStateOf(!state.victoryVisible) }
+    LaunchedEffect(snapshot.game, state.victoryVisible) {
+        if (state.victoryVisible && confirmedWin) {
+            stamped = false
+            delay(30)
+            stamped = true
+        }
+    }
+    val scoreScale by animateFloatAsState(
+        targetValue = if (stamped || !confirmedWin) 1f else 0.78f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "victoryScoreStamp",
+    )
+
     Box(
         Modifier
             .fillMaxSize()
             .clip(CircleShape)
-            .victoryCue(state.victoryVisible && snapshot.confirmedWearerWin && !state.ambient),
+            .background(WatchCanvas)
+            .victoryAura(confirmedWin = confirmedWin, animate = state.victoryVisible),
     ) {
         Column(
-            Modifier.align(Alignment.Center).fillMaxWidth(0.76f),
+            Modifier.align(Alignment.Center).fillMaxWidth(0.74f).padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 snapshot.result.orEmpty(),
-                color = if (snapshot.confirmedWearerWin) ServeRose else ScoreInk,
+                color = if (snapshot.confirmedWearerWin) Color(0xFFFFD1DA) else ScoreInk,
                 textAlign = TextAlign.Center,
                 fontFamily = WatchPlusJakartaSans,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 19.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 17.sp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -332,8 +545,12 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 maxLines = 1,
                 fontFamily = WatchBarlowCondensed,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scoreScale
+                    scaleY = scoreScale
+                },
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (scores.all { it.length <= 2 }) 48.sp else 36.sp,
+                    fontSize = if (scores.all { it.length <= 2 }) 50.sp else 38.sp,
                     lineHeight = 50.sp,
                     letterSpacing = 0.sp,
                     fontFeatureSettings = "tnum",
@@ -344,7 +561,9 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 color = MutedInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
+                fontFamily = WatchPlusJakartaSans,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
             )
             val otherGames = state.activeGames.orEmpty().filter { it.game != snapshot.game }
             if (otherGames.size == 1) {
@@ -389,7 +608,7 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
             .border(1.dp, ServeRose.copy(alpha = if (enabled) 0.55f else 0.22f), CircleShape),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = ServeCranberry,
+            containerColor = Color(UchivaTokens.Dark.action),
             contentColor = ScoreInk,
             disabledContainerColor = ServeCranberry.copy(alpha = 0.35f),
             disabledContentColor = ScoreInk.copy(alpha = 0.64f),
@@ -403,7 +622,7 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
             if (!pending) {
                 Canvas(Modifier.size(14.dp)) {
                     val stroke = 1.5.dp.toPx()
-                    val color = ServeRose.copy(alpha = if (enabled) 1f else 0.62f)
+                    val color = ScoreInk.copy(alpha = if (enabled) 1f else 0.62f)
                     drawArc(
                         color,
                         startAngle = 8f,
@@ -427,10 +646,10 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
 }
 
 /**
- * Dual-Arc Illuminated Dome (Finish 1 — Pure Flat Matte Material 3 Tonal):
- * - Left cranberry bezel arc = wearer progress toward target; right cobalt arc = opponent progress.
- * - Concentric inner circular dome split across the equator with flat matte cranberry/cobalt serving fill.
- * - Generous horizontal chord inset keeps player names and tabular scores clear of the circular edge.
+ * Option A — Left/Right Split Court with Dual-Arc Bezel Gauge:
+ * - Left half = wearer (flat matte cranberry when serving) directly paired with the left cranberry arc.
+ * - Right half = opponent (flat matte cobalt when serving) directly paired with the right cobalt arc.
+ * - Giant 64sp Barlow Condensed scores sit right across the widest equator of the circular screen.
  */
 @Composable
 private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
@@ -477,7 +696,6 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 .fillMaxSize()
                 .clip(CircleShape)
                 .background(if (ambient) Color.Black else WatchCanvas)
-                .scoreboardCues(state.switchHandsVisible && !ambient, state.switchHandsSequence)
                 .then(scoring)
                 .semantics {
                     if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
@@ -500,9 +718,8 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Inner Concentric Illuminated Dome (pure flat matte M3 tonal surfaces, zero gradients)
-            val domeInset = if (compact) 11.dp else 13.dp
-            val horizontalChordPadding = if (compact) 18.dp else 22.dp
+            // Inner Split-Court Circle: left = wearer, right = opponent
+            val domeInset = if (compact) 7.dp else 8.dp
             Box(
                 Modifier
                     .fillMaxSize()
@@ -510,104 +727,45 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                     .clip(CircleShape)
                     .background(if (ambient) Color.Black else WatchCanvas),
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    // Upper hemisphere: wearer
-                    Box(
+                Row(Modifier.fillMaxSize()) {
+                    SplitCourtHalf(
+                        player = wearer,
+                        serves = wearerServes,
+                        serveTurn = serveTurn,
+                        wideScore = wideScore,
+                        compact = compact,
+                        ambient = ambient,
+                        isWearer = true,
+                        background = when {
+                            ambient -> Color.Black
+                            wearerServes -> ServeCranberry
+                            else -> IdleNavy
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+
+                    Spacer(
                         Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(
-                                when {
-                                    ambient -> Color.Black
-                                    wearerServes -> ServeCranberry
-                                    else -> IdleNavy
-                                },
-                            )
-                            .padding(
-                                start = horizontalChordPadding,
-                                end = horizontalChordPadding,
-                                top = if (compact) 16.dp else 20.dp,
-                                bottom = if (compact) 8.dp else 11.dp,
-                            ),
-                        contentAlignment = Alignment.BottomCenter,
-                    ) {
-                        DomePlayerRow(
-                            player = wearer,
-                            serves = wearerServes,
-                            serveTurn = serveTurn,
-                            wideScore = wideScore,
-                            compact = compact,
-                            ambient = ambient,
-                            activeTone = true,
-                        )
-                    }
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .background(if (ambient) Color.Black else WatchCanvas),
+                    )
 
-                    Spacer(Modifier.height(2.5.dp).fillMaxWidth().background(if (ambient) Color.Black else WatchCanvas))
-
-                    // Lower hemisphere: opponent
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(
-                                when {
-                                    ambient -> Color.Black
-                                    opponentServes -> ServeCobalt
-                                    else -> IdleNavy
-                                },
-                            )
-                            .padding(
-                                start = horizontalChordPadding,
-                                end = horizontalChordPadding,
-                                top = if (compact) 8.dp else 11.dp,
-                                bottom = if (compact) 18.dp else 22.dp,
-                            ),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        DomePlayerRow(
-                            player = opponent,
-                            serves = opponentServes,
-                            serveTurn = serveTurn,
-                            wideScore = wideScore,
-                            compact = compact,
-                            ambient = ambient,
-                            activeTone = opponentServes,
-                        )
-                    }
-                }
-
-                // Equator floating serve / match-point pill
-                if (!ambient && (matchPoint || nextServerId != null)) {
-                    val pillText = when {
-                        matchPoint -> "MATCH POINT"
-                        wearerServes -> "${wearer.name.take(10).uppercase()} SERVES"
-                        opponentServes -> "${opponent.name.take(10).uppercase()} SERVES"
-                        else -> null
-                    }
-                    val pillAccent = when {
-                        matchPoint -> MatchPointGold
-                        wearerServes -> ServeRose
-                        else -> OpponentArcBlue
-                    }
-                    if (pillText != null) {
-                        Box(
-                            Modifier
-                                .align(Alignment.Center)
-                                .background(WatchCanvas, CircleShape)
-                                .border(1.dp, pillAccent.copy(alpha = 0.8f), CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                pillText,
-                                color = pillAccent,
-                                fontSize = 8.sp,
-                                lineHeight = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    SplitCourtHalf(
+                        player = opponent,
+                        serves = opponentServes,
+                        serveTurn = serveTurn,
+                        wideScore = wideScore,
+                        compact = compact,
+                        ambient = ambient,
+                        isWearer = false,
+                        background = when {
+                            ambient -> Color.Black
+                            opponentServes -> ServeCobalt
+                            else -> IdleNavy
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
             }
 
@@ -616,36 +774,146 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 TimeText(modifier = Modifier.align(Alignment.TopCenter))
             }
 
-            // Dedicated bottom status line inside safe circular margin
-            val status = when {
+            // Readable bottom serve / status / match-point pill inside safe circular margin
+            val pillText = when {
                 ambient -> null
                 state.feedback != null -> state.feedback
                 state.waitingForUndo -> "Checking last point…"
-                state.switchHandsVisible -> "Switch hands"
+                state.switchHandsVisible -> "⇄ Switch hands"
                 state.queueStatus != null -> state.queueStatus
                 state.connection != null -> state.connection
-                !snapshot.canScore -> "Opponent is scoring"
-                snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe left to score" else "Tap to score"
+                !snapshot.canScore -> "Opponent scoring"
+                matchPoint -> "Match point"
+                wearerServes -> "${wearer.name.take(10)} serves"
+                opponentServes -> "${opponent.name.take(10)} serves"
+                snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe to score" else "Tap to score"
                 else -> "Tap: you · Swipe: opp"
             }
-            if (status != null) {
+            if (pillText != null) {
+                val pillAccent = when {
+                    matchPoint -> MatchPointGold
+                    state.switchHandsVisible || wearerServes -> ServeRose
+                    opponentServes -> OpponentArcBlue
+                    else -> MutedInk.copy(alpha = 0.6f)
+                }
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = if (compact) 11.dp else 14.dp)
-                        .fillMaxWidth(0.56f),
+                        .background(WatchCanvas.copy(alpha = 0.90f), CircleShape)
+                        .border(1.dp, pillAccent.copy(alpha = 0.80f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        status,
-                        color = if (state.switchHandsVisible) ServeRose else MutedInk,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        pillText,
+                        color = if (matchPoint) MatchPointGold else ScoreInk,
+                        fontFamily = WatchPlusJakartaSans,
+                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+
+            // Floating center Switch-Hands banner (never collides with the bezel arcs)
+            if (!ambient) {
+                SwitchHandsBanner(
+                    visible = state.switchHandsVisible,
+                    sequence = state.switchHandsSequence,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitCourtHalf(
+    player: WatchPlayer,
+    serves: Boolean,
+    serveTurn: ServeTurn?,
+    wideScore: Boolean,
+    compact: Boolean,
+    ambient: Boolean,
+    isWearer: Boolean,
+    background: Color,
+    modifier: Modifier = Modifier,
+) {
+    val nameColor = if (serves || isWearer) ScoreInk else MutedInk
+    val scoreColor = if (serves || isWearer) ScoreInk else ScoreInk.copy(alpha = 0.80f)
+    val startPad = if (isWearer) (if (compact) 8.dp else 10.dp) else 4.dp
+    val endPad = if (isWearer) 4.dp else (if (compact) 8.dp else 10.dp)
+
+    Column(
+        modifier
+            .background(background)
+            .padding(start = startPad, end = endPad, top = 4.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append("${player.name}, ${player.score}")
+                    if (serves) append(", serves next")
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            player.name,
+            color = nameColor,
+            fontFamily = WatchPlusJakartaSans,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (compact) 13.sp else 14.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            player.score.toString(),
+            color = scoreColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            fontFamily = WatchBarlowCondensed,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = when {
+                    wideScore -> if (compact) 36.sp else 42.sp
+                    compact -> 54.sp
+                    else -> 64.sp
+                },
+                lineHeight = when {
+                    wideScore -> if (compact) 36.sp else 42.sp
+                    compact -> 52.sp
+                    else -> 60.sp
+                },
+                letterSpacing = 0.sp,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+        Row(
+            Modifier.height(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (serves && serveTurn != null) {
+                val pips = serveTurn.total.coerceAtMost(5)
+                repeat(pips) { index ->
+                    val active = index < serveTurn.remaining
+                    Box(
+                        Modifier
+                            .size(5.5.dp)
+                            .background(
+                                color = when {
+                                    active && ambient -> if (isWearer) ServeRose else OpponentArcBlue
+                                    active -> ScoreInk
+                                    else -> ScoreInk.copy(alpha = 0.28f)
+                                },
+                                shape = CircleShape,
+                            ),
                     )
                 }
             }
@@ -664,15 +932,15 @@ private fun DualArcBezelGauge(
 ) {
     Canvas(modifier) {
         val strokeWidth = if (ambient) 2.dp.toPx() else 5.dp.toPx()
-        val inset = strokeWidth / 2f + 2.5.dp.toPx()
+        val inset = strokeWidth / 2f + 1.5.dp.toPx()
         val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
         val topLeft = Offset(inset, inset)
-        val span = 104f // sweeps cleanly along left and right sides, leaving top/bottom open for clock & hint
+        val span = 104f // sweeps cleanly along left and right sides, leaving top/bottom open for clock & pill
 
         // Left track (wearer: bottom-left 128° sweeping clockwise up to 232°)
         if (!ambient) {
             drawArc(
-                color = ServeRose.copy(alpha = 0.16f),
+                color = ServeRose.copy(alpha = 0.18f),
                 startAngle = 128f,
                 sweepAngle = span,
                 useCenter = false,
@@ -696,7 +964,7 @@ private fun DualArcBezelGauge(
         // Right track (opponent: bottom-right 52° sweeping counter-clockwise up to -52°)
         if (!ambient) {
             drawArc(
-                color = OpponentArcBlue.copy(alpha = 0.16f),
+                color = OpponentArcBlue.copy(alpha = 0.18f),
                 startAngle = 52f,
                 sweepAngle = -span,
                 useCenter = false,
@@ -717,15 +985,15 @@ private fun DualArcBezelGauge(
             )
         }
 
-        // Ambient mode: low-luminance hemisphere outline marking the server on true black
+        // Ambient mode: low-luminance left or right semicircle outline marking the active server on true black
         if (ambient && (wearerServes || opponentServes)) {
-            val domeInset = 13.dp.toPx()
+            val domeInset = 8.dp.toPx()
             val domeSize = Size(size.width - domeInset * 2, size.height - domeInset * 2)
             val domeTopLeft = Offset(domeInset, domeInset)
             val strokeColor = if (wearerServes) ServeRose.copy(alpha = 0.65f) else OpponentArcBlue.copy(alpha = 0.65f)
             drawArc(
                 color = strokeColor,
-                startAngle = if (wearerServes) 180f else 0f,
+                startAngle = if (wearerServes) 90f else -90f,
                 sweepAngle = 180f,
                 useCenter = false,
                 topLeft = domeTopLeft,
@@ -734,82 +1002,11 @@ private fun DualArcBezelGauge(
             )
             drawLine(
                 color = strokeColor,
-                start = Offset(domeInset, center.y),
-                end = Offset(size.width - domeInset, center.y),
+                start = Offset(center.x, domeInset),
+                end = Offset(center.x, size.height - domeInset),
                 strokeWidth = 1.3.dp.toPx(),
             )
         }
-    }
-}
-
-@Composable
-private fun DomePlayerRow(
-    player: WatchPlayer,
-    serves: Boolean,
-    serveTurn: ServeTurn?,
-    wideScore: Boolean,
-    compact: Boolean,
-    ambient: Boolean,
-    activeTone: Boolean,
-) {
-    val nameColor = if (serves || activeTone) ScoreInk else MutedInk
-    val scoreColor = if (serves || activeTone) ScoreInk else ScoreInk.copy(alpha = 0.78f)
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = buildString {
-                append("${player.name}, ${player.score}")
-                if (serves) append(", serves next")
-            }
-        },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                player.name,
-                color = nameColor,
-                fontFamily = WatchPlusJakartaSans,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (compact) 13.sp else 14.sp,
-                lineHeight = if (compact) 15.sp else 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (serves && serveTurn != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.5.dp)) {
-                    val pips = serveTurn.total.coerceAtMost(5)
-                    repeat(pips) { index ->
-                        val active = index < serveTurn.remaining
-                        Box(
-                            Modifier
-                                .size(4.5.dp)
-                                .background(
-                                    color = when {
-                                        active && ambient -> ServeRose
-                                        active -> ScoreInk
-                                        else -> ScoreInk.copy(alpha = 0.28f)
-                                    },
-                                    shape = CircleShape,
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-        Text(
-            player.score.toString(),
-            color = scoreColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            fontFamily = WatchBarlowCondensed,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = if (wideScore) 30.sp else if (compact) 36.sp else 42.sp,
-                lineHeight = if (compact) 36.sp else 42.sp,
-                letterSpacing = 0.sp,
-                fontFeatureSettings = "tnum",
-            ),
-        )
     }
 }
 
@@ -818,7 +1015,7 @@ private fun WatchSnapshot.playersInDisplayOrder(): List<WatchPlayer> =
 
 @Composable
 private fun GestureSelection(state: WatchScoreboardState, back: () -> Unit) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
         WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
             item { ListHeader { Text("Scoring gesture") } }
@@ -850,7 +1047,7 @@ private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Uni
 
 @Composable
 private fun AbandonConfirmation(state: WatchScoreboardState, snapshot: WatchSnapshot?, back: () -> Unit) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
         WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
             item { StatusText("Abandon game? The score will be saved.") }

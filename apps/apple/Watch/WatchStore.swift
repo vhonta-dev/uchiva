@@ -626,10 +626,10 @@ final class WatchStore {
             if delayed { try? await Task.sleep(for: .milliseconds(260)) }
             guard !Task.isCancelled else { return }
             haptic(.notification)
-            try? await Task.sleep(for: .milliseconds(delayed ? 560 : 820))
+            try? await Task.sleep(for: .milliseconds(delayed ? 1_240 : 1_500))
             guard !Task.isCancelled else { return }
             switchWaveAt = nil
-            try? await Task.sleep(for: .milliseconds(2_180))
+            try? await Task.sleep(for: .milliseconds(1_500))
             if !Task.isCancelled { switchCue = false }
         }
     }
@@ -652,7 +652,7 @@ final class WatchStore {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             if victoryHaptics { haptic(.success) }
-            try? await Task.sleep(for: .milliseconds(1_080))
+            try? await Task.sleep(for: .milliseconds(1_580))
             if !Task.isCancelled { victoryAt = nil }
         }
     }

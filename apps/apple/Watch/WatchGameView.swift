@@ -12,6 +12,7 @@ struct WatchGameView: View {
     @State private var choosingGesture = false
     @State private var confirmingAbandon = false
     @State private var touchedActionPage = UUID()
+    @State private var victoryStamped = false
     @State private var contacts = Set<SpatialEventCollection.Event.ID>()
     @State private var samples: [WatchTouch] = []
     @State private var start: ContinuousClock.Instant?
@@ -24,7 +25,8 @@ struct WatchGameView: View {
     private let wearerCranberry = Color(uchiva: UchivaTokens.Dark.action)
     private let opponentCobalt = Color(uchiva: UchivaTokens.Dark.chartSecond)
     private let matchPointGold = Color(uchiva: UchivaTokens.Dark.liveText)
-    private let canvasDark = Color(uchiva: 0x05080F)
+    private let canvasDark = Color(uchiva: 0x060A14)
+    private let idleCardSurface = Color(uchiva: 0x142038)
 
     private var ordered: [WatchSnapshot.Score] {
         let players = store.score
@@ -87,8 +89,7 @@ struct WatchGameView: View {
         .foregroundStyle(ink)
         .overlay {
             if page == 0 && store.switchCue && interactive {
-                SwitchHandsWave(startedAt: reduceMotion ? nil : store.switchWaveAt)
-                    .ignoresSafeArea()
+                SwitchHandsOverlay(startedAt: reduceMotion ? nil : store.switchWaveAt)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -116,41 +117,39 @@ struct WatchGameView: View {
         }
     }
 
-    /// Activity Dual Rings: Apple-native side-by-side circular progress gauges with illuminated
-    /// server fill, server-tinted full-bleed background wash, and watchOS 26 Liquid Glass status pill.
+    /// Option A — Stacked Full-Width Score Cards:
+    /// Embraces the tall rectangular Apple Watch display for massive mid-rally scores (54–60pt),
+    /// unmistakable full-card server highlight, clean top clock clearance, and zero scroll-dot crowding.
     private var live: some View {
         GeometryReader { geometry in
-            let ringDiameter = min(max(58, (geometry.size.width - 34) / 2), 78)
+            let compact = geometry.size.height < 200
+            let scoreFontSize: CGFloat = compact ? 50 : 58
             ZStack {
                 liveBackground.ignoresSafeArea()
 
-                VStack(spacing: 8) {
-                    Spacer(minLength: 4)
-                    HStack(alignment: .top, spacing: 10) {
-                        if let wearer = ordered.first {
-                            playerRing(
-                                wearer,
-                                isWearer: true,
-                                serves: wearerServes,
-                                accent: wearerRose,
-                                fillTint: Color(uchiva: 0xB52D4F),
-                                diameter: ringDiameter
-                            )
-                        }
-                        if ordered.count > 1 {
-                            playerRing(
-                                ordered[1],
-                                isWearer: false,
-                                serves: opponentServes,
-                                accent: opponentCobalt,
-                                fillTint: Color(uchiva: 0x2D5AA3),
-                                diameter: ringDiameter
-                            )
-                        }
+                VStack(spacing: compact ? 6 : 7) {
+                    if let wearer = ordered.first {
+                        playerCard(
+                            wearer,
+                            isWearer: true,
+                            serves: wearerServes,
+                            accent: wearerRose,
+                            servingGradient: [Color(uchiva: 0x8F2140), Color(uchiva: 0x5E162C)],
+                            scoreFontSize: scoreFontSize,
+                            compact: compact
+                        )
                     }
-                    .padding(.horizontal, 8)
-
-                    Spacer(minLength: 2)
+                    if ordered.count > 1 {
+                        playerCard(
+                            ordered[1],
+                            isWearer: false,
+                            serves: opponentServes,
+                            accent: opponentCobalt,
+                            servingGradient: [Color(uchiva: 0x204B8E), Color(uchiva: 0x153161)],
+                            scoreFontSize: scoreFontSize,
+                            compact: compact
+                        )
+                    }
 
                     if interactive, let pill = statusPillText {
                         let pillTint: Color = {
@@ -160,26 +159,32 @@ struct WatchGameView: View {
                             return Color(uchiva: UchivaTokens.Dark.watchContainerHigh)
                         }()
                         HStack(spacing: 5) {
-                            if isMatchPoint || wearerServes || opponentServes {
+                            if store.switchCue {
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(wearerRose)
+                            } else if isMatchPoint || wearerServes || opponentServes {
                                 Circle()
                                     .fill(pillTint)
-                                    .frame(width: 5, height: 5)
+                                    .frame(width: 6, height: 6)
                             }
                             Text(pill)
-                                .font(.caption2.weight(.semibold))
+                                .font(UchivaFont.subheading(12, relativeTo: .caption))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(ink)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 5)
                         .watchGlassPill(tint: pillTint)
-                        .padding(.bottom, 6)
                     } else {
-                        Color.clear.frame(height: 24)
+                        Color.clear.frame(height: compact ? 18 : 22)
                     }
                 }
-                .padding(.top, 2)
+                .padding(.top, compact ? 2 : 4)
+                .padding(.leading, 8)
+                .padding(.trailing, 11) // Clear of verticalPage scroll dots on the trailing edge
+                .padding(.bottom, compact ? 4 : 6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .contentShape(Rectangle())
@@ -203,79 +208,123 @@ struct WatchGameView: View {
         if dimmed {
             Color.black
         } else {
-            let washCenter: UnitPoint = wearerServes ? UnitPoint(x: 0.28, y: 0.08)
-                : opponentServes ? UnitPoint(x: 0.72, y: 0.08)
-                : .top
-            let washColor: Color = wearerServes ? Color(uchiva: 0xC42C50).opacity(0.42)
-                : opponentServes ? Color(uchiva: 0x4078D6).opacity(0.42)
-                : Color(uchiva: UchivaTokens.Dark.surface).opacity(0.5)
+            let washColor: Color = wearerServes ? Color(uchiva: 0xC42C50).opacity(0.30)
+                : opponentServes ? Color(uchiva: 0x3B72CF).opacity(0.30)
+                : Color(uchiva: UchivaTokens.Dark.surface).opacity(0.35)
             RadialGradient(
-                colors: [washColor, Color(uchiva: 0x0B1324), canvasDark],
-                center: washCenter,
-                startRadius: 4,
-                endRadius: 155
+                colors: [washColor, Color(uchiva: 0x0A1222), canvasDark],
+                center: .top,
+                startRadius: 6,
+                endRadius: 165
             )
         }
     }
 
-    private func playerRing(
+    private func playerCard(
         _ player: WatchSnapshot.Score,
         isWearer: Bool,
         serves: Bool,
         accent: Color,
-        fillTint: Color,
-        diameter: CGFloat
+        servingGradient: [Color],
+        scoreFontSize: CGFloat,
+        compact: Bool
     ) -> some View {
         let target = max(1, snapshot.target)
         let progress = min(1.0, max(0.0, Double(player.score) / Double(target)))
-        let ringWidth: CGFloat = dimmed ? 2.5 : 5.5
-        return VStack(spacing: 4) {
-            ZStack {
-                if !dimmed {
-                    Circle()
-                        .fill(serves ? fillTint.opacity(0.44) : Color.white.opacity(0.03))
-                    Circle()
-                        .stroke(accent.opacity(serves ? 0.24 : 0.16), lineWidth: ringWidth)
-                }
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(
-                        accent.opacity(dimmed ? 0.55 : 1.0),
-                        style: StrokeStyle(lineWidth: ringWidth, lineCap: .round)
+        let shape = RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous)
+        let resolvedScoreSize: CGFloat = player.score >= 100 ? scoreFontSize * 0.72 : scoreFontSize
+
+        return ZStack(alignment: .bottomLeading) {
+            if dimmed {
+                shape
+                    .fill(Color.black)
+                    .overlay(
+                        shape.stroke(
+                            serves ? accent.opacity(0.75) : ink.opacity(0.18),
+                            lineWidth: serves ? 1.75 : 1
+                        )
                     )
-                    .rotationEffect(.degrees(-90))
-                    .animation(.snappy(duration: 0.25), value: progress)
+            } else {
+                Group {
+                    if serves {
+                        LinearGradient(
+                            colors: servingGradient,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    } else {
+                        idleCardSurface.opacity(0.92)
+                    }
+                }
+                .clipShape(shape)
+                .overlay(
+                    shape.stroke(
+                        serves ? accent.opacity(0.65) : ink.opacity(0.10),
+                        lineWidth: serves ? 1.5 : 1
+                    )
+                )
+            }
+
+            HStack(alignment: .center, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(player.name)
+                        .font(UchivaFont.heading(compact ? 15 : 16, relativeTo: .headline))
+                        .foregroundStyle(serves || isWearer ? ink : mutedInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    if serves, let turn = serveTurn {
+                        HStack(spacing: 4) {
+                            let count = min(turn.total, 5)
+                            ForEach(0..<count, id: \.self) { index in
+                                Circle()
+                                    .fill(index < turn.remaining ? ink : ink.opacity(0.30))
+                                    .frame(width: 6, height: 6)
+                            }
+                            Text("SERVES")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .tracking(0.4)
+                                .foregroundStyle(ink.opacity(0.88))
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("to \(target)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(mutedInk.opacity(0.72))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(player.score, format: .number)
-                    .font(UchivaFont.score(player.score >= 100 ? 28 : 38, relativeTo: .largeTitle))
+                    .font(UchivaFont.score(resolvedScoreSize, relativeTo: .largeTitle))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(serves || isWearer ? ink : mutedInk)
+                    .foregroundStyle(serves || isWearer ? ink : ink.opacity(0.80))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .accessibilityLabel("Score \(player.score)")
             }
-            .frame(width: diameter, height: diameter)
+            .padding(.horizontal, compact ? 11 : 13)
+            .padding(.vertical, compact ? 6 : 8)
 
-            Text(player.name)
-                .font(UchivaFont.subheading(12, relativeTo: .caption))
-                .foregroundStyle(serves ? ink : mutedInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-
-            HStack(spacing: 3) {
-                if serves, let turn = serveTurn {
-                    let count = min(turn.total, 5)
-                    ForEach(0..<count, id: \.self) { index in
-                        Circle()
-                            .fill(index < turn.remaining ? accent : ink.opacity(0.28))
-                            .frame(width: 4.5, height: 4.5)
+            // Subtle progress bar cleanly inset inside the card's rounded bottom edge
+            if !dimmed {
+                GeometryReader { bar in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.10))
+                        Capsule()
+                            .fill(accent)
+                            .frame(width: max(progress > 0 ? 6 : 0, bar.size.width * progress))
+                            .animation(.snappy(duration: 0.25), value: progress)
                     }
                 }
+                .frame(height: 3.5)
+                .padding(.horizontal, compact ? 11 : 13)
+                .padding(.bottom, 5)
             }
-            .frame(height: 5)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(shape)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(player.name), \(player.score)\(serves ? ", serves next" : "")")
     }
@@ -288,56 +337,76 @@ struct WatchGameView: View {
         if let status = store.status { return status }
         if !snapshot.canScore { return "Opponent scoring" }
         if isMatchPoint { return "Match point" }
-        if wearerServes, let name = ordered.first?.name { return "\(name) serves" }
-        if opponentServes, ordered.count > 1 { return "\(ordered[1].name) serves" }
         if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
         return "Tap: you · Swipe: opp"
     }
 
     private func final(_ result: String) -> some View {
         ZStack {
-            Color(uchiva: UchivaTokens.Dark.panel).ignoresSafeArea()
-            VStack(spacing: 5) {
+            canvasDark.ignoresSafeArea()
+            if snapshot.confirmedWearerWin, interactive {
+                VictoryAuraOverlay(
+                    startedAt: reduceMotion ? nil : store.victoryAt,
+                    reduceMotion: reduceMotion
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+
+            VStack(spacing: 6) {
                 Text(result)
-                    .font(UchivaFont.subheading(15, relativeTo: .headline))
+                    .font(UchivaFont.heading(15, relativeTo: .headline))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(snapshot.confirmedWearerWin ? wearerRose : ink)
+                    .foregroundStyle(snapshot.confirmedWearerWin ? Color(uchiva: 0xFFD1DA) : ink)
+                    .lineLimit(2)
+
                 Text(ordered.map { String($0.score) }.joined(separator: " – "))
-                    .font(UchivaFont.score(46, relativeTo: .largeTitle)).monospacedDigit()
+                    .font(UchivaFont.score(58, relativeTo: .largeTitle))
+                    .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
+                    .scaleEffect(victoryStamped ? 1.0 : (snapshot.confirmedWearerWin && !reduceMotion ? 0.8 : 1.0))
+                    .animation(.spring(response: 0.45, dampingFraction: 0.58), value: victoryStamped)
+
                 Text(ordered.map(\.name).joined(separator: " · "))
-                    .font(.caption2)
+                    .font(UchivaFont.subheading(12, relativeTo: .caption))
                     .foregroundStyle(mutedInk)
                     .lineLimit(1)
+
                 let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
-                if otherGames.count == 1, let activeGame = otherGames.first {
-                    Button("Resume game") { store.select(activeGame.game) }
-                        .watchGlassButton(prominent: true)
-                        .tint(wearerCranberry)
-                } else if !otherGames.isEmpty {
-                    Button("Games", action: store.leave)
-                        .watchGlassButton(prominent: true)
-                        .tint(wearerCranberry)
-                } else if snapshot.canRematch || store.pendingAction == .rematch {
-                    Button(store.pendingAction == .rematch ? "Checking rematch…" : "Rematch") { store.manage(.rematch) }
-                        .watchGlassButton(prominent: true)
-                        .tint(wearerCranberry)
-                        .disabled(store.pendingAction != nil || !interactive)
-                } else {
-                    Button("Games", action: store.leave)
-                        .watchGlassButton(prominent: false)
+                Group {
+                    if otherGames.count == 1, let activeGame = otherGames.first {
+                        Button("Resume game") { store.select(activeGame.game) }
+                            .watchGlassButton(prominent: true)
+                            .tint(wearerCranberry)
+                    } else if !otherGames.isEmpty {
+                        Button("Games", action: store.leave)
+                            .watchGlassButton(prominent: true)
+                            .tint(wearerCranberry)
+                    } else if snapshot.canRematch || store.pendingAction == .rematch {
+                        Button(store.pendingAction == .rematch ? "Checking rematch…" : "Rematch") { store.manage(.rematch) }
+                            .watchGlassButton(prominent: true)
+                            .tint(wearerCranberry)
+                            .disabled(store.pendingAction != nil || !interactive)
+                    } else {
+                        Button("Games", action: store.leave)
+                            .watchGlassButton(prominent: false)
+                    }
                 }
+                .padding(.top, 4)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .overlay {
-            if snapshot.confirmedWearerWin, interactive {
-                VictorySweep(startedAt: reduceMotion ? nil : store.victoryAt)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        .onAppear {
+            if snapshot.confirmedWearerWin {
+                victoryStamped = true
+            }
+        }
+        .onChange(of: store.victoryAt) { _, next in
+            if next != nil {
+                victoryStamped = false
+                DispatchQueue.main.async { victoryStamped = true }
             }
         }
     }

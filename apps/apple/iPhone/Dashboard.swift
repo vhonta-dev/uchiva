@@ -12,6 +12,7 @@ struct Dashboard: View {
     let session: SessionStore
     let player: Player
     let bridge: PhoneWatchBridge
+    @Binding var deepLinkGame: GameReference?
     @State private var competitions: CompetitionStore
     @State private var directory: Directory
     @State private var competitionsPath: [Route] = []
@@ -22,10 +23,11 @@ struct Dashboard: View {
     @State private var actingOnInvitation = false
     @Environment(\.scenePhase) private var scenePhase
 
-    init(session: SessionStore, player: Player, bridge: PhoneWatchBridge) {
+    init(session: SessionStore, player: Player, bridge: PhoneWatchBridge, deepLinkGame: Binding<GameReference?> = .constant(nil)) {
         self.session = session
         self.player = player
         self.bridge = bridge
+        _deepLinkGame = deepLinkGame
         _competitions = State(initialValue: CompetitionStore(session: session, bridge: bridge))
         _directory = State(initialValue: Directory(session: session))
     }
@@ -86,6 +88,18 @@ struct Dashboard: View {
         }
         .task(id: scenePhase) {
             if scenePhase == .active { await competitions.pollInvitations() }
+        }
+        .onAppear { openPendingDeepLink() }
+        .onChange(of: deepLinkGame) { _, _ in openPendingDeepLink() }
+    }
+
+    private func openPendingDeepLink() {
+        guard let target = deepLinkGame else { return }
+        deepLinkGame = nil
+        page = .competitions
+        let route = Route.game(target, history: false)
+        if competitionsPath.last != route {
+            competitionsPath = [.competition(target.competitionId), route]
         }
     }
 

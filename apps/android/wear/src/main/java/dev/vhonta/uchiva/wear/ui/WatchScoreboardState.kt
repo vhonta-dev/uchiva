@@ -244,7 +244,7 @@ internal class WatchScoreboardState(
         victoryTimer = scope.launch {
             delay(120)
             if (victoryHaptics && !ambient) cues.victory()
-            delay(1_080)
+            delay(1_580)
             victoryVisible = false
         }
     }
