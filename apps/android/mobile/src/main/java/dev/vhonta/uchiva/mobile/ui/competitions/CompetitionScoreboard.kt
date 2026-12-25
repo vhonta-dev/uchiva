@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -130,7 +131,8 @@ internal fun CompetitionScoreboard(
                         Icon(painterResource(R.drawable.ic_back), contentDescription = if (fromStats) "Back to stats" else "Back to competition")
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = palette.canvas),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.canvas),
+                windowInsets = WindowInsets(0),
             )
             Text("This game could not be found in the competition.", Modifier.padding(16.dp), color = palette.mutedText)
         }
@@ -230,11 +232,12 @@ internal fun CompetitionScoreboard(
                     }
                 }
             },
-            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+            colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = palette.canvas,
                 navigationIconContentColor = palette.text,
                 actionIconContentColor = palette.text,
             ),
+            windowInsets = WindowInsets(0),
         )
 
         PullToRefreshBox(
