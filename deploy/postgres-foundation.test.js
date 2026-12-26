@@ -61,6 +61,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       ["0006-roster-roles", "Success"],
       ["0007-playing-operators-and-courtside-mode", "Success"],
       ["0008-native-uuid-keys", "Success"],
+      ["0009-entitlements", "Success"],
     ],
   );
   assert.deepEqual(await migrateToLatest(migration), []);
@@ -77,9 +78,12 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       "application_session_recoveries",
       "application_sessions",
       "avatar_cleanup",
+      "capabilities",
       "competition_games",
       "competition_roster",
       "competitions",
+      "entitlement_audit",
+      "entitlement_tiers",
       "firebase_deletion_tombstones",
       "game_commands",
       "game_events",
@@ -89,8 +93,10 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       "player_approval_decisions",
       "player_friendships",
       "player_identity_recoveries",
+      "player_tier_assignments",
       "players",
       "push_subscriptions",
+      "tier_capabilities",
       "watch_readiness",
     ],
   );
@@ -128,6 +134,10 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
   await assert.rejects(addPlayer("invalid", "invalid@example.test"), {
     code: "22P02",
   });
+  await assert.rejects(
+    addPlayer("00000000-0000-1000-8000-000000000001", "uuid-v1@example.test"),
+    { code: "23514" },
+  );
   await sql`INSERT INTO competitions(id,organizer_id,created_at,name) VALUES(${competition},${first},'2026-01-01T00:00:00.000Z','Game')`.execute(
     runtime,
   );

@@ -375,12 +375,20 @@ test("NestJS player and competition API persists and authorizes requests through
     "../apps/backend/dist/players/avatars.service.js"
   );
   assert.equal((await bucket.list()).objects.length, 2);
-  await app.get(AvatarsService).cleanRetiredAvatars();
+  const cleanWithDatabaseClock = async () => {
+    const now = await database
+      .prepare(
+        `SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS now`,
+      )
+      .first("now");
+    return app.get(AvatarsService).cleanRetiredAvatars(now);
+  };
+  await cleanWithDatabaseClock();
   assert.equal((await bucket.list()).objects.length, 1);
   await request("me/avatar/remove", { email: alex, data: {}, status: 201 });
   assert.equal((await readPhoto(secondUrl, sam)).status, 404);
   assert.equal((await bucket.list()).objects.length, 1);
-  await app.get(AvatarsService).cleanRetiredAvatars();
+  await cleanWithDatabaseClock();
   assert.equal((await bucket.list()).objects.length, 0);
 
   const countSessions = () =>
@@ -728,7 +736,8 @@ test("NestJS player and competition API persists and authorizes requests through
 
       const readsBefore = databaseReads;
       const data = await read(stats(alex), maya.email);
-      assert.equal(databaseReads - readsBefore, 2); // Single-query session+player lookup, then page commands (summary uses batch).
+      // Session and player lookup, entitlement check, and page commands.
+      assert.equal(databaseReads - readsBefore, 3);
       assert.equal(data.timeZone, "America/Los_Angeles");
       assert.equal(data.excludedGames, 2);
       assert.deepEqual(data.record.wins, { v: 1, o: 1 });
@@ -828,7 +837,7 @@ test("NestJS player and competition API persists and authorizes requests through
         older(alex, firstPage.nextGameCursor),
         maya.email,
       );
-      assert.equal(databaseReads - beforeOlder, 2);
+      assert.equal(databaseReads - beforeOlder, 3);
       assert.deepEqual(
         secondPage.games.map(({ id }) => id),
         orderedIds.slice(10, 20),
@@ -2131,6 +2140,27 @@ test("account deletion completes durable, verified erasure while unrelated scori
       .bind(player.id, player.email, player.name, createdAt)
       .run();
   }
+  await database
+    .prepare(
+      "INSERT INTO entitlement_tiers(key, name) VALUES ('early', 'Early access')",
+    )
+    .run();
+  await database
+    .prepare(
+      `INSERT INTO player_tier_assignments(player_id,tier_id)
+       SELECT subject.id, tier.id
+       FROM (VALUES (?::uuid), (?::uuid)) AS subject(id) CROSS JOIN entitlement_tiers AS tier
+       WHERE tier.key = 'early'`,
+    )
+    .bind(departed.id, maya.id)
+    .run();
+  await database
+    .prepare(`INSERT INTO entitlement_audit(actor_id,subject_player_id,tier_id,action)
+      SELECT actors.actor, actors.subject, tier.id, 'assign_tier'
+      FROM (VALUES (?::uuid,?::uuid), (?::uuid,?::uuid)) AS actors(actor,subject) CROSS JOIN entitlement_tiers AS tier
+      WHERE tier.key = 'early'`)
+    .bind(maya.id, departed.id, departed.id, maya.id)
+    .run();
   const oldCompetition = randomUUID();
   await database
     .prepare(
@@ -2636,6 +2666,37 @@ test("account deletion completes durable, verified erasure while unrelated scori
       null,
       statement,
     );
+
+  assert.deepEqual(
+    (
+      await database
+        .prepare(`SELECT assignment.player_id, tier.key AS tier_key
+          FROM player_tier_assignments AS assignment JOIN entitlement_tiers AS tier ON tier.id = assignment.tier_id`)
+        .all()
+    ).results,
+    [{ player_id: maya.id, tier_key: "early" }],
+  );
+  assert.deepEqual(
+    (
+      await database
+        .prepare(
+          `SELECT audit.actor_id, audit.subject_player_id, tier.key AS tier_key
+           FROM entitlement_audit AS audit JOIN entitlement_tiers AS tier ON tier.id = audit.tier_id
+           ORDER BY audit.actor_id NULLS LAST`,
+        )
+        .all()
+    ).results,
+    [
+      { actor_id: maya.id, subject_player_id: null, tier_key: "early" },
+      { actor_id: null, subject_player_id: maya.id, tier_key: "early" },
+    ],
+  );
+  assert.equal(
+    await database
+      .prepare("SELECT name FROM entitlement_tiers WHERE key = 'early'")
+      .first("name"),
+    "Early access",
+  );
 
   const surviving = await send(`competitions/${transferred.id}`, maya);
   assert.equal(surviving.status, "open");

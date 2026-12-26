@@ -16,6 +16,8 @@ adaptive
 
 Uchiva is an open-source platform for sports scoring, match tracking, and competition management. Table tennis is the first supported sport. A player can keep score at the table, both players can follow the same game, and the group can revisit the result and how the rallies unfolded.
 
+The [product roadmap](docs/roadmap.md) tracks community development, additional sports, and future paid features.
+
 ## Operating Context
 
 - Uchiva spans the responsive web dashboard, native Android and iPhone apps, and paired Wear OS and Apple Watch apps.
