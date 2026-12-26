@@ -8,6 +8,12 @@ Clients sign in with Google or Apple through the dedicated `vhonta-uchiva-auth` 
 
 [`ApplicationSessionGuard`](apps/backend/src/sessions/http/application-session.guard.ts) enforces default-deny authorization across `/api`, validates same-origin headers on cookie mutations, strips forged legacy proxy headers, and attaches the full active player principal from a single `JOIN active_players` lookup so controllers reuse it without redundant database round-trips.
 
+## Feature entitlements
+
+The [entitlement module](apps/backend/src/entitlements/entitlements.module.ts) stores capabilities, tier composition, explicit player-to-tier assignments, and owner mutation audit records in PostgreSQL. Migration `0009-entitlements` seeds Free and its required head-to-head Stats capability. It references the native player key created by `0008-native-uuid-keys`. Apply both migrations before deploying the entitlement backend. Every approved account receives Free automatically.
+
+The owning feature service checks the database using the verified Uchiva player ID. Effective access combines the implicit Free tier with the account's unexpired, unrevoked tier assignments. Authentication, approval, and feature-specific permissions continue to apply independently. The [owner API guide](docs/entitlements.md) describes how to manage tiers and assignments through the existing owner identity.
+
 ## Persistence and private storage
 
 NestJS owns the database schema types, Kysely query compilation, and versioned migrations in [`apps/backend/src/infrastructure/database/migrations`](apps/backend/src/infrastructure/database/migrations). It connects directly to Cloud SQL PostgreSQL over verified TLS (`PGSSLMODE` + `PGSSLROOTCERT`) with TCP keep-alive enabled and separate runtime, migration, and housekeeping connection limits:

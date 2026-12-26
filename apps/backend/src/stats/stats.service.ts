@@ -1,4 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
+import {
+  EntitlementsService,
+  HEAD_TO_HEAD,
+} from "../entitlements/entitlements.service.ts";
 import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import { PlayersService } from "../players/players.service.ts";
 import {
@@ -33,11 +37,13 @@ export class StatsService {
   constructor(
     @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(StatsDao) private readonly dao: StatsDao,
+    @Inject(EntitlementsService)
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async opponents(identity: string | PlayerRow | undefined) {
-    const viewer = await this.players.resolvePlayer(identity);
-    const rows = await this.dao.opponents(viewer.id);
+    const viewerId = await this.requireViewer(identity);
+    const rows = await this.dao.opponents(viewerId);
     return {
       opponents: rows.map(({ id, display_name }) => ({
         id,
@@ -51,7 +57,7 @@ export class StatsService {
     opponentId: string,
     timeZone?: string,
   ) {
-    const { id: viewerId } = await this.players.resolvePlayer(identity);
+    const viewerId = await this.requireViewer(identity);
     const opponent = opponentId.toLowerCase();
     const { excludedGames, games: rows } = await this.dao.pairSummary(
       viewerId,
@@ -112,7 +118,7 @@ export class StatsService {
     opponentId: string,
     before: string,
   ) {
-    const { id: viewerId } = await this.players.resolvePlayer(identity);
+    const viewerId = await this.requireViewer(identity);
     const opponent = opponentId.toLowerCase();
     const rows = await this.dao.olderFinishedGames(
       viewerId,
@@ -122,6 +128,12 @@ export class StatsService {
     );
     const { games } = this.replayPair(rows, viewerId, opponent);
     return gamePage(gameMetricsFor(games, 0, GAME_PAGE_SIZE));
+  }
+
+  private async requireViewer(identity: string | PlayerRow | undefined) {
+    const player = await this.players.resolvePlayer(identity);
+    await this.entitlements.requireCapability(player.id, HEAD_TO_HEAD);
+    return player.id;
   }
 
   private replayPair(

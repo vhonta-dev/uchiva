@@ -1,13 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { FirebaseIdentityService } from "../infrastructure/firebase/firebase-identity.ts";
-import type { ApplicationSessionsService } from "../sessions/application-sessions.service.ts";
 import {
   type ApprovalAccount,
   PlayerIdentityDao,
 } from "./persistence/player-identity.dao.ts";
 
-type Principal = Awaited<ReturnType<ApplicationSessionsService["authorize"]>>;
+import {
+  type ApplicationPrincipal,
+  requireUchivaOwner,
+} from "./uchiva-owner.ts";
 
 function approvalView(player: ApprovalAccount) {
   return {
@@ -27,27 +29,19 @@ export class PlayerApprovalService {
     private readonly firebase: FirebaseIdentityService,
   ) {}
 
-  private owner(principal: Principal | undefined) {
-    const uid = process.env.UCHIVA_OWNER_FIREBASE_UID;
-    if (!uid || principal?.firebaseUid !== uid) {
-      throw apiError(403, "ADMIN_REQUIRED", "Owner approval is required.");
-    }
-    return { playerId: principal.playerId, firebaseUid: uid };
-  }
-
-  async list(principal: Principal | undefined) {
-    this.owner(principal);
+  async list(principal: ApplicationPrincipal | undefined) {
+    requireUchivaOwner(principal);
     return {
       players: (await this.identities.listApprovals()).map(approvalView),
     };
   }
 
   async decide(
-    principal: Principal | undefined,
+    principal: ApplicationPrincipal | undefined,
     playerId: string,
     status: unknown,
   ) {
-    const owner = this.owner(principal);
+    const owner = requireUchivaOwner(principal);
     if (
       status !== "approved" &&
       status !== "rejected" &&
@@ -63,12 +57,12 @@ export class PlayerApprovalService {
   }
 
   async recover(
-    principal: Principal | undefined,
+    principal: ApplicationPrincipal | undefined,
     playerId: string,
     uid: unknown,
     verifiedOwnership: unknown,
   ) {
-    const owner = this.owner(principal);
+    const owner = requireUchivaOwner(principal);
     if (
       typeof uid !== "string" ||
       !uid ||

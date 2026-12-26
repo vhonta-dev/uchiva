@@ -73,10 +73,12 @@ test("the UUID migration rejects noncanonical IDs and preserves populated relati
   );
   await sql`DELETE FROM competitions WHERE id='legacy-key'`.execute(runtime);
 
+  const migrated = await migrationRunner(migration).migrateTo(
+    "0008-native-uuid-keys",
+  );
+  assert.ifError(migrated.error);
   assert.deepEqual(
-    (await migrateToLatest(migration)).map(
-      ({ migrationName }) => migrationName,
-    ),
+    migrated.results?.map(({ migrationName }) => migrationName),
     ["0008-native-uuid-keys"],
   );
   assert.deepEqual(
@@ -106,5 +108,9 @@ test("the UUID migration rejects noncanonical IDs and preserves populated relati
     (await sql`SELECT session_id FROM watch_readiness`.execute(runtime)).rows,
     [],
   );
-  assert.deepEqual(await migrateToLatest(migration), []);
+  const repeated = await migrationRunner(migration).migrateTo(
+    "0008-native-uuid-keys",
+  );
+  assert.ifError(repeated.error);
+  assert.deepEqual(repeated.results, []);
 });
