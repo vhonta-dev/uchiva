@@ -203,18 +203,17 @@ test("operator and guest roster roles work end-to-end across games, notification
   );
   assert.ok(riley);
 
-  // 4. Leo joins as operator, existing operators rejected, existing player can promote & step back.
+  // 4. Existing operators are rejected, and Leo cannot join an undiscoverable competition.
   await api(`competitions/${competition.id}/operators/join`, {
     token: tokens.maya,
     data: {},
     status: 409,
   });
-  const withLeo = await api(`competitions/${competition.id}/operators/join`, {
+  await api(`competitions/${competition.id}/operators/join`, {
     token: tokens.leo,
     data: {},
-    status: 200,
+    status: 404,
   });
-  assert.equal(withLeo.roster.find((m) => m.id === leo.id)?.role, "operator");
 
   // 5. Operator cannot use two-watch when operating for two others; player cannot create for two others or two-watch vs guest.
   await api(`competitions/${competition.id}/games`, {
@@ -249,6 +248,26 @@ test("operator and guest roster roles work end-to-end across games, notification
     data: { firstPlayerId: alex.id, secondPlayerId: sam.id, target: 11 },
     status: 201,
   });
+  for (const [spectator, token] of [
+    [leo, tokens.leo],
+    [maya, tokens.maya],
+  ]) {
+    for (const [competitor, competitorToken] of [
+      [alex, tokens.alex],
+      [sam, tokens.sam],
+    ]) {
+      await api(`me/friendships/${competitor.id}/request`, { token, data: {} });
+      await api(`me/friendships/${spectator.id}/accept`, {
+        token: competitorToken,
+        data: {},
+      });
+    }
+  }
+  const withLeo = await api(`competitions/${competition.id}/operators/join`, {
+    token: tokens.leo,
+    data: {},
+  });
+  assert.equal(withLeo.roster.find((m) => m.id === leo.id)?.role, "operator");
   assert.equal(
     (await api("game-invitations", { token: tokens.alex })).invitations.length,
     1,
@@ -458,11 +477,11 @@ test("operator and guest roster roles work end-to-end across games, notification
   assert.equal(mayaOwnGame.scoringMode, "two-watch");
   assert.equal(mayaOwnGame.modeVersion, 1);
 
-  // While playing her own game, Maya starts a concurrent Courtside game for Jordan vs Riley!
+  // While playing her own game, Maya starts a concurrent Courtside game for Alex vs Riley.
   const courtsideGame = await api(`competitions/${competition.id}/games`, {
     token: tokens.maya,
     data: {
-      firstPlayerId: jordan.id,
+      firstPlayerId: alex.id,
       secondPlayerId: riley.id,
       target: 11,
       scoringMode: "courtside",
@@ -496,7 +515,7 @@ test("operator and guest roster roles work end-to-end across games, notification
     {
       token: tokens.maya,
       data: {
-        playerId: jordan.id,
+        playerId: alex.id,
         actionId: randomUUID(),
         modeVersion: courtsideGame.modeVersion,
       },
@@ -504,7 +523,7 @@ test("operator and guest roster roles work end-to-end across games, notification
   );
   assert.equal(courtsidePoint.players[0].score, 1);
 
-  // Another operator (Alex) can take over the courtside game while preserving courtside mode.
+  // Alex can take over their own courtside game while preserving courtside mode.
   const takenOverCourtside = await api(
     `competitions/${competition.id}/games/${courtsideGame.id}/scorer`,
     {

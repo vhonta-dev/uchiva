@@ -44,6 +44,17 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         return handoff
     }
 
+    func forget(_ game: GameReference) {
+        if created?.game == game { try? FileManager.default.removeItem(at: createdFile) }
+        if handoff?.game == game { handoff = nil }
+        lastPublishedRevision.removeValue(forKey: game)
+        if observedGame == game {
+            observing?.cancel()
+            observing = nil
+            observedGame = nil
+        }
+    }
+
     func accountChanged() {
         observing?.cancel()
         observing = nil
@@ -208,6 +219,12 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             if self.account != account {
                 publish(nil, revision: nil)
                 return WatchReply(status: self.account == nil ? .signedOut : .differentAccount, account: self.account)
+            }
+            if let game = request.game,
+               error.status == 404 || (request.operation == .snapshot && error.code == "NOT_GAME_PARTICIPANT") {
+                forget(game)
+                LiveActivityManager.shared.endGame(game)
+                return WatchReply(status: .missing, account: account, message: "This game is unavailable on the watch.", code: error.code)
             }
             let status: WatchReply.Status
             switch error.status {

@@ -20,6 +20,6 @@ import { SessionBootstrapService } from "./session-bootstrap.service.ts";
     RefreshSessionsService,
     { provide: APP_GUARD, useClass: ApplicationSessionGuard },
   ],
-  exports: [SessionBootstrapService],
+  exports: [ApplicationSessionsService, SessionBootstrapService],
 })
 export class SessionsModule {}

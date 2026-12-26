@@ -310,7 +310,7 @@ test("owner administration changes backend grants atomically and preserves appro
     method: "POST",
     data: { playerId: owner.id, actionId: randomUUID() },
     token: playerToken,
-    status: 403,
+    status: 404,
   });
   await request(`admin/players/${player.id}/approval`, {
     method: "POST",

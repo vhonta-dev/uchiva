@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import {
+  HttpException,
   Injectable,
   Logger,
   type OnModuleDestroy,
@@ -18,8 +19,22 @@ const maxReconnectDelayMs = 30_000;
 const maxPerCompetition = 24;
 const maxSubscribers = 96;
 
-type Subscriber = { send(frame: string): void; close(): void };
+type Projection = { revision: number; fingerprint: string };
+type ProjectionPolicy = {
+  sessionId: string;
+  projection: Projection;
+  read(): Promise<Projection>;
+};
+type Subscriber = {
+  policy: ProjectionPolicy;
+  send(frame: string): void;
+  close(): void;
+};
 const ready = "event: ready\ndata: {}\n\n";
+
+function changed(revision: number) {
+  return `event: competition-changed\ndata: ${JSON.stringify({ revision })}\n\n`;
+}
 
 @Injectable()
 export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
@@ -30,6 +45,10 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
   private stopped = false;
   private listening = false;
   private readonly subscribers = new Map<string, Set<Subscriber>>();
+  private readonly refreshing = new Map<
+    string,
+    { pending: boolean; reconnect: boolean }
+  >();
   private count = 0;
 
   async onModuleInit() {
@@ -95,9 +114,7 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
           revision < 0
         )
           return;
-        const frame = `event: competition-changed\ndata: ${JSON.stringify({ revision })}\n\n`;
-        for (const subscriber of this.subscribers.get(id) ?? [])
-          subscriber.send(frame);
+        this.refresh(id);
       } catch {
         // Hints are advisory; invalid payloads cannot alter saved state.
       }
@@ -108,19 +125,69 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
       if (this.client !== client || this.stopped) return;
       this.listening = true;
       this.reconnectDelayMs = initialReconnectDelayMs;
-      for (const subscribers of this.subscribers.values()) {
-        for (const subscriber of subscribers) subscriber.send(ready);
-      }
+      for (const id of this.subscribers.keys()) this.refresh(id, true);
     } catch {
       disconnect();
     }
+  }
+
+  private refresh(id: string, reconnect = false) {
+    const current = this.refreshing.get(id);
+    if (current) {
+      current.pending = true;
+      current.reconnect ||= reconnect;
+      return;
+    }
+    const state = { pending: false, reconnect: false };
+    this.refreshing.set(id, state);
+    void this.refreshSubscribers(id, reconnect).finally(() => {
+      this.refreshing.delete(id);
+      if (state.pending && !this.stopped && this.subscribers.has(id))
+        this.refresh(id, state.reconnect);
+    });
+  }
+
+  private async refreshSubscribers(id: string, reconnect: boolean) {
+    const group = this.subscribers.get(id);
+    if (!group) return;
+    const reads = new Map<string, Promise<Projection>>();
+    await Promise.all(
+      [...group].map(async (subscriber) => {
+        const { policy } = subscriber;
+        try {
+          const read = reads.get(policy.sessionId) ?? policy.read();
+          reads.set(policy.sessionId, read);
+          const projection = await read;
+          if (!group.has(subscriber)) return;
+          const previous = policy.projection;
+          policy.projection = projection;
+          if (reconnect) subscriber.send(ready);
+          else if (projection.fingerprint !== previous.fingerprint) {
+            subscriber.send(
+              projection.revision > previous.revision
+                ? changed(projection.revision)
+                : ready,
+            );
+          }
+        } catch (error) {
+          if (
+            error instanceof HttpException &&
+            [401, 403, 404].includes(error.getStatus())
+          ) {
+            subscriber.close();
+          } else {
+            this.logger.warn("Could not recheck competition live updates.");
+          }
+        }
+      }),
+    );
   }
 
   subscribe(
     id: string,
     response: ServerResponse,
     expiresAt: number,
-    initialRevision?: number,
+    policy: ProjectionPolicy,
   ) {
     const remaining = Math.min(leaseMs, expiresAt * 1000 - Date.now());
     if (remaining <= 0 || !Number.isFinite(remaining)) {
@@ -178,6 +245,7 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
     };
 
     const subscriber: Subscriber = {
+      policy,
       send(frame) {
         if (response.destroyed) {
           subscriber.close();
@@ -204,10 +272,10 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
         if (!response.destroyed) response.end();
       },
     };
-    const heartbeat = setInterval(
-      () => subscriber.send("event: heartbeat\ndata: {}\n\n"),
-      heartbeatMs,
-    );
+    const heartbeat = setInterval(() => {
+      subscriber.send("event: heartbeat\ndata: {}\n\n");
+      this.refresh(id);
+    }, heartbeatMs);
     const expiry = setTimeout(() => subscriber.close(), remaining);
     subscribers.add(subscriber);
     this.subscribers.set(id, subscribers);
@@ -215,9 +283,8 @@ export class CompetitionEventsService implements OnModuleInit, OnModuleDestroy {
     response.once("close", remove);
     response.once("error", remove);
     subscriber.send(
-      initialRevision === undefined
-        ? ready
-        : `event: ready\ndata: ${JSON.stringify({ revision: initialRevision })}\n\n`,
+      `event: ready\ndata: ${JSON.stringify({ revision: policy.projection.revision })}\n\n`,
     );
+    this.refresh(id);
   }
 }

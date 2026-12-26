@@ -177,17 +177,24 @@ test("CompetitionEventsService handles TCP backpressure via drain instead of dro
 
   const stream = new BackpressureStream();
   stream.blockNext = true;
-  events.subscribe("comp-bp", stream, Math.floor(Date.now() / 1000) + 3600);
+  let projection = { revision: 0, fingerprint: "initial" };
+  events.subscribe("comp-bp", stream, Math.floor(Date.now() / 1000) + 3600, {
+    sessionId: "fixture",
+    projection,
+    read: async () => projection,
+  });
   // First write ("ready") returned false -> stream must stay open waiting for drain!
   assert.equal(stream.ended, false);
   assert.equal(stream.frames.length, 1);
 
   // Two notifications arrive while backpressured -> coalesced to latest revision.
+  projection = { revision: 10, fingerprint: "first change" };
   await database
     .prepare(
       `SELECT pg_notify('uchiva_competition_revision', '{"id":"comp-bp","revision":10}')`,
     )
     .run();
+  projection = { revision: 11, fingerprint: "second change" };
   await database
     .prepare(
       `SELECT pg_notify('uchiva_competition_revision', '{"id":"comp-bp","revision":11}')`,

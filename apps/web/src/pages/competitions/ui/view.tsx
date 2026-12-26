@@ -37,7 +37,8 @@ export function CompetitionView({
   const client = useQueryClient();
   const query = useQuery(competitionQuery(id, viewerId));
   const accessDenied =
-    query.error instanceof ApiError && [401, 403].includes(query.error.status);
+    query.error instanceof ApiError &&
+    [401, 403, 404].includes(query.error.status);
   const open = !accessDenied && query.data?.status === "open";
   const connected = useCompetitionLive(
     id,
@@ -70,7 +71,7 @@ export function CompetitionView({
             </>
           )}
         </Link>
-        {showHeaderRefresh && query.data && (
+        {showHeaderRefresh && query.data && !accessDenied && (
           <button
             type="button"
             className="min-h-11 rounded-md px-3 font-medium hover:bg-secondary disabled:opacity-50"

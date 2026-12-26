@@ -463,7 +463,10 @@ internal fun CompetitionDetailScreen(
     onShowStartSheet: (Boolean) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
-    val competition = state.competition ?: return
+    val competition = state.competition ?: run {
+        TextButton(onClick = back) { Text("Back to competitions") }
+        return
+    }
     val summary = competition.summary
     val onRoster = summary.roster.any { it.id == profile.id }
     val viewerMember = summary.roster.find { it.id == profile.id }

@@ -26,9 +26,14 @@ test("dedicated PostgreSQL listener reconnects and bounds event stream lifetime 
   database.onCleanup(() => events.onModuleDestroy());
   await events.onModuleInit();
   const expiry = Math.floor(Date.now() / 1000) + 3600;
+  let projection = { revision: 0, fingerprint: "initial" };
   const subscribe = (id = "competition", expiresAt = expiry) => {
     const response = new Stream();
-    events.subscribe(id, response, expiresAt);
+    events.subscribe(id, response, expiresAt, {
+      sessionId: "fixture",
+      projection,
+      read: async () => projection,
+    });
     return response;
   };
   const streams = Array.from({ length: 24 }, () => subscribe());
@@ -45,7 +50,8 @@ test("dedicated PostgreSQL listener reconnects and bounds event stream lifetime 
   );
   for (const stream of streams.slice(1)) stream.end();
   const [stream] = streams;
-  assert.deepEqual(stream.frames, ["event: ready\ndata: {}\n\n"]);
+  assert.deepEqual(stream.frames, ['event: ready\ndata: {"revision":0}\n\n']);
+  projection = { revision: 4, fingerprint: "first change" };
   await database
     .prepare(
       `SELECT pg_notify('uchiva_competition_revision', '{"id":"competition","revision":4}')`,
@@ -63,6 +69,7 @@ test("dedicated PostgreSQL listener reconnects and bounds event stream lifetime 
     await delay(50);
   assert.equal(stream.frames.at(-1), "event: ready\ndata: {}\n\n");
   assert.equal(stream.frames.length, 3);
+  projection = { revision: 5, fingerprint: "second change" };
   await database
     .prepare(
       `SELECT pg_notify('uchiva_competition_revision', '{"id":"competition","revision":5}')`,

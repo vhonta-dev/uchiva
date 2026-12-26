@@ -397,22 +397,25 @@ final class WatchStore {
             return true
         case .missing, .rejected:
             guard reply.account == account, outbox.account == account else { return false }
-            if selected == self.selected {
-                var state = outbox
-                state.selected = nil
-                state.discardPoints(in: selected)
-                if state.management?.game == selected { state.management = nil }
-                if state.deferredUndo?.game == selected { state.deferredUndo = nil }
-                persist(state)
-                resetDisplay()
-            }
-            feedback = reply.message ?? "This game is unavailable."
+            discardUnavailable(selected, message: reply.message)
             return true
         default:
             handleAccount(reply)
             status = reply.message ?? "Waiting for iPhone"
             return false
         }
+    }
+
+    private func discardUnavailable(_ game: GameReference, message: String?) {
+        let isSelected = selected == game
+        var state = outbox
+        if isSelected { state.selected = nil }
+        state.discardPoints(in: game)
+        if state.management?.game == game { state.management = nil }
+        if state.deferredUndo?.game == game { state.deferredUndo = nil }
+        persist(state)
+        if isSelected { resetDisplay() }
+        feedback = message ?? "This game is unavailable."
     }
 
     private func deliverPoint(_ head: QueuedWatchAction, account: WatchAccount) async throws -> Bool {
@@ -434,7 +437,10 @@ final class WatchStore {
             persist(state)
             apply(saved, account: account)
             return true
-        case .missing, .rejected:
+        case .missing:
+            discardUnavailable(head.game, message: reply.message)
+            return true
+        case .rejected:
             let message = reply.code == "SCORING_MODE_CHANGED"
                 ? "Point not saved. Check the rally with the organizer." : reply.message
             let read = try await link.request(WatchRequest(operation: .snapshot, account: account, game: head.game))
@@ -447,8 +453,7 @@ final class WatchStore {
                 rollback(head.game, message: message)
                 apply(saved, account: account)
             } else if read.status == .missing || read.status == .rejected {
-                rollback(head.game, message: message)
-                if selected == head.game { leave() }
+                discardUnavailable(head.game, message: read.message ?? message)
             } else {
                 handleAccount(read)
                 return false
@@ -465,7 +470,7 @@ final class WatchStore {
         if pending.attempted, pending.command.action == .takeover {
             let read = try await link.request(WatchRequest(operation: .snapshot, account: account, game: pending.game))
             if read.account == account, outbox.account == account, read.status == .missing || read.status == .rejected {
-                completeManagement(pending, message: read.message ?? "This game is unavailable.")
+                discardUnavailable(pending.game, message: read.message)
                 return
             }
             guard let snapshot = read.snapshot, read.account == account, snapshot.matches(pending.game, account: account),
@@ -505,7 +510,9 @@ final class WatchStore {
             } else if pending.game == selected, pending.command.action == .finish {
                 leave()
             }
-        case .rejected, .missing:
+        case .missing:
+            discardUnavailable(pending.game, message: reply.message)
+        case .rejected:
             completeManagement(pending, message: reply.message ?? "The action could not be saved.")
         default:
             handleAccount(reply)

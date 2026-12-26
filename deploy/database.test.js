@@ -302,6 +302,18 @@ test("NestJS player and competition API persists and authorizes requests through
     data: { creatorScore: 11, opponentScore: 0 },
     status: 404,
   });
+  await checkFriendshipApi(request, { alex, sam, pat, alexId, samId, patId });
+  const pendingFriendship = (
+    await request("me/friendships", { email: pat })
+  ).relationships.find(({ playerId }) => playerId === alexId);
+  const [recipient, sender] =
+    pendingFriendship.status === "incoming" ? [pat, alexId] : [alex, patId];
+  await request(`me/friendships/${sender}/accept`, {
+    email: recipient,
+    data: {},
+  });
+  await request(`me/friendships/${patId}/request`, { email: sam, data: {} });
+  await request(`me/friendships/${samId}/accept`, { email: pat, data: {} });
   await checkCompetitionApi(database, request, {
     alex,
     sam,
@@ -318,7 +330,6 @@ test("NestJS player and competition API persists and authorizes requests through
     samId,
     patId,
   });
-  await checkFriendshipApi(request, { alex, sam, pat, alexId, samId, patId });
   await checkScoringTakeoverAndAlerts(request, pushes, {
     alex,
     sam,
@@ -1086,7 +1097,7 @@ test("NestJS player and competition API persists and authorizes requests through
           status,
         });
       assert.deepEqual(await readiness(), { bothReady: false });
-      await readiness(pat, pair, 400);
+      await readiness(pat, pair, 404);
       await readiness(alex, { ...pair, secondPlayerId: patId }, 400);
       await request("competitions/watch-readiness", {
         data: { ready: true },
@@ -2467,7 +2478,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
       const readyFrame = await stream.read();
       assert.equal(readyFrame.event, "ready");
       assert.equal(Number.isSafeInteger(readyFrame.data.revision), true);
-      return { competition, stream };
+      return { competition, stream, initialRevision: readyFrame.data.revision };
     }),
   );
   const revisionHints = [];
@@ -2602,9 +2613,16 @@ test("account deletion completes durable, verified erasure while unrelated scori
     body: image,
   });
   assert.equal(rejectedUpload.status, 401);
-  for (const { competition, stream } of deletionStreams) {
-    await stream.revision(
-      (await send(`competitions/${competition.id}`, maya)).revision,
+  for (const { competition, stream, initialRevision } of deletionStreams) {
+    const change = await stream.read();
+    assert.equal(change?.event, "competition-changed");
+    assert.ok(change.data.revision > initialRevision);
+    const current = await send(`competitions/${competition.id}`, maya);
+    assert.ok(current.revision >= change.data.revision);
+    assert.ok(
+      current.games.every(({ players }) =>
+        players.every(({ id }) => id !== departed.id),
+      ),
     );
     await stream.close();
   }
@@ -2710,7 +2728,8 @@ test("account deletion completes durable, verified erasure while unrelated scori
     (await send(`${gamePath(kept)}/history`, maya)).rallies.length,
     1,
   );
-  const closedView = await send(`competitions/${closed.id}`, alex);
+  assert.deepEqual((await send(`competitions/${closed.id}`, alex)).games, []);
+  const closedView = await send(`competitions/${closed.id}`, lee);
   assert.equal(closedView.organizer, null);
   assert.equal(closedView.status, "ended");
   assert.equal(

@@ -10,10 +10,16 @@ export function ownerRequired() {
   return apiError(403, "ADMIN_REQUIRED", "Owner approval is required.");
 }
 
+export function isUchivaOwner(
+  principal: ApplicationPrincipal | undefined,
+): principal is ApplicationPrincipal & { firebaseUid: string } {
+  const uid = process.env.UCHIVA_OWNER_FIREBASE_UID;
+  return Boolean(uid && principal?.firebaseUid === uid);
+}
+
 export function requireUchivaOwner(
   principal: ApplicationPrincipal | undefined,
 ): UchivaOwner {
-  const uid = process.env.UCHIVA_OWNER_FIREBASE_UID;
-  if (!uid || principal?.firebaseUid !== uid) throw ownerRequired();
-  return { playerId: principal.playerId, firebaseUid: uid };
+  if (!principal || !isUchivaOwner(principal)) throw ownerRequired();
+  return { playerId: principal.playerId, firebaseUid: principal.firebaseUid };
 }

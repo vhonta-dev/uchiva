@@ -254,6 +254,7 @@ internal class CompetitionScreenState(
         foreground = active
         if (active) {
             startCompetitionWatch()
+            requestCompetitionRefresh()
         } else {
             stopCompetitionWatch()
             cancelCompetitionRefresh()
@@ -307,8 +308,12 @@ internal class CompetitionScreenState(
 
     fun refreshCompetition() = requestCompetitionRefresh(reportError = true)
 
-    suspend fun gameHistory(competitionId: String, gameId: String) =
+    suspend fun gameHistory(competitionId: String, gameId: String) = try {
         session.authenticated { repository.gameHistory(it, competitionId, gameId) }
+    } catch (error: ApiFailure) {
+        if (error.status == 404 && competition?.summary?.id == competitionId) requestCompetitionRefresh()
+        throw error
+    }
 
     private fun requestCompetitionRefresh(revision: Long? = null, reportError: Boolean = false) {
         val id = competition?.summary?.id ?: return
@@ -337,6 +342,11 @@ internal class CompetitionScreenState(
                         val wasOpen = competition?.summary?.isOpen == true
                         val selected = competitionGameId
                         savedCompetition.applySnapshot(snapshot, session.account?.player?.id)
+                        if (selected != null && snapshot.games.none { it.id == selected }) {
+                            courtsideLocked = false
+                            confirmedPoint = null
+                            requests.showMessage("This game is unavailable.")
+                        }
                         if (selected != null && competitionGameId == null) {
                             navigate(CompetitionDestination.Detail)
                         }
@@ -357,6 +367,13 @@ internal class CompetitionScreenState(
                     competition?.summary?.id == id && viewingDetail) {
                     if (error is ApiFailure && (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED")) {
                         requests.handleError(error, "Could not refresh the competition.")
+                    } else if (error is ApiFailure && error.status == 404) {
+                        courtsideLocked = false
+                        confirmedPoint = null
+                        competitions = competitions?.filterNot { it.id == id }
+                        savedCompetition.clear()
+                        stopCompetitionWatch()
+                        requests.showMessage("This competition is unavailable.")
                     } else if (reportError) {
                         competitionRefreshProblem = error.message ?: "Could not refresh the competition."
                     }
@@ -408,6 +425,10 @@ internal class CompetitionScreenState(
                 } catch (error: ApiFailure) {
                     if (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED") {
                         requests.handleError(error, "Live updates are unavailable.")
+                        break
+                    }
+                    if (error.status == 404) {
+                        requestCompetitionRefresh()
                         break
                     }
                 } catch (_: Exception) {

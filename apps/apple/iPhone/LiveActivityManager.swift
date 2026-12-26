@@ -185,6 +185,28 @@ final class LiveActivityManager {
         #endif
     }
 
+    func endUnavailable(competitionId: String, visibleGameIDs: Set<String>) {
+        #if canImport(ActivityKit) && os(iOS)
+        guard !isRunningTests else { return }
+        for activity in Activity<UchivaLiveActivityAttributes>.activities
+        where activity.attributes.competitionId == competitionId && !visibleGameIDs.contains(activity.attributes.gameId) {
+            lastSyncedState.removeValue(forKey: "\(competitionId):\(activity.attributes.gameId)")
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        #endif
+    }
+
+    func endGame(_ game: GameReference) {
+        #if canImport(ActivityKit) && os(iOS)
+        guard !isRunningTests else { return }
+        lastSyncedState.removeValue(forKey: "\(game.competitionId):\(game.gameId)")
+        for activity in Activity<UchivaLiveActivityAttributes>.activities
+        where activity.attributes.competitionId == game.competitionId && activity.attributes.gameId == game.gameId {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        #endif
+    }
+
     func endAll() {
         #if canImport(ActivityKit) && os(iOS)
         guard !isRunningTests else { return }

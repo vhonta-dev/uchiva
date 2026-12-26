@@ -14,18 +14,22 @@ import {
   Res,
 } from "@nestjs/common";
 import { apiError } from "../../api-errors.ts";
-import type { PlayerRow } from "../../infrastructure/database/schema.ts";
-import { PlayersService } from "../../players/players.service.ts";
+import { isUchivaOwner } from "../../players/uchiva-owner.ts";
 import { appSessionRequired } from "../../sessions/access-token.ts";
+import { ApplicationSessionsService } from "../../sessions/application-sessions.service.ts";
 import {
   type ApplicationSessionRequest,
   applicationPrincipal,
   applicationSessionId,
-  VerifiedPlayer,
+  bearerToken,
 } from "../../sessions/http/application-session.guard.ts";
-import { appOrigin } from "../../sessions/http/session-cookies.ts";
+import {
+  accessCredential,
+  appOrigin,
+} from "../../sessions/http/session-cookies.ts";
 import { CompetitionEventsService } from "../competition-events.service.ts";
 import { CompetitionsService } from "../competitions.service.ts";
+import type { CompetitionViewer } from "../persistence/competition-visibility.queries.ts";
 
 // biome-ignore lint/style/useImportType: Nest needs the DTOs at runtime for validation metadata.
 import {
@@ -58,48 +62,61 @@ const gameIdParam = new ParseUUIDPipe({
     ),
 });
 
+function competitionViewer(
+  request: ApplicationSessionRequest,
+): CompetitionViewer {
+  const principal = request[applicationPrincipal];
+  if (!principal) throw appSessionRequired();
+  return { playerId: principal.playerId, isOwner: isUchivaOwner(principal) };
+}
+
 @Controller("competitions")
 export class CompetitionsController {
   constructor(
-    @Inject(PlayersService) private readonly players: PlayersService,
     @Inject(CompetitionsService)
     private readonly competitions: CompetitionsService,
     @Inject(CompetitionEventsService)
     private readonly events: CompetitionEventsService,
+    @Inject(ApplicationSessionsService)
+    private readonly sessions: ApplicationSessionsService,
   ) {}
 
-  private async mutationResponse<Value>(
-    actorId: string,
+  private async mutationResponse<Value extends { rematchOfId?: string | null }>(
+    viewer: CompetitionViewer,
     competitionId: string,
     gameId: string,
     body: Value,
     view?: "scoreboard",
   ) {
     if (view === "scoreboard") {
-      return this.competitions.scoreboard(actorId, competitionId, gameId);
+      return this.competitions.scoreboard(viewer, competitionId, gameId);
     }
-    return body;
+    return this.competitions.visibleMutationResult(
+      competitionId,
+      gameId,
+      viewer,
+      body,
+    );
   }
 
   @Get()
-  async list(@VerifiedPlayer() player: PlayerRow | undefined) {
-    await this.players.resolvePlayer(player);
-    return this.competitions.list();
+  async list(@Req() request: ApplicationSessionRequest) {
+    return this.competitions.list(competitionViewer(request));
   }
 
   @Get("active-games")
-  async activeGames(@VerifiedPlayer() player: PlayerRow | undefined) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.activeGames(actor.id);
+  async activeGames(@Req() request: ApplicationSessionRequest) {
+    const viewer = competitionViewer(request);
+    return this.competitions.activeGames(viewer.playerId);
   }
 
   @Get(":id")
   async detail(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.detail(id, actor.id);
+    const viewer = competitionViewer(request);
+    return this.competitions.detail(id, viewer);
   }
 
   @Get(":id/events")
@@ -120,67 +137,85 @@ export class CompetitionsController {
         "Open live updates from the app origin.",
       );
     }
-    const revision = await this.competitions.requireRevision(id);
-    this.events.subscribe(id, response, principal.expiresAt, revision);
+    const viewer = competitionViewer(request);
+    const projection = await this.competitions.liveProjection(id, viewer);
+    const token =
+      request.headers.authorization !== undefined
+        ? bearerToken(request.headers.authorization)
+        : accessCredential(request);
+    this.events.subscribe(id, response, principal.expiresAt, {
+      sessionId: principal.id,
+      projection,
+      read: async () => {
+        const session = await this.sessions.authorize(token);
+        return this.competitions.liveProjection(id, {
+          playerId: session.playerId,
+          isOwner: isUchivaOwner(session),
+        });
+      },
+    });
   }
 
   @Post()
   async create(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Body() input: NewCompetition,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.create(actor.id, input);
+    const viewer = competitionViewer(request);
+    return this.competitions.create(viewer, input);
   }
 
   @Post(":id/operators/join")
   @HttpCode(200)
   async joinAsOperator(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.joinAsOperator(actor.id, id);
+    const viewer = competitionViewer(request);
+    return this.competitions.joinAsOperator(viewer, id);
   }
 
   @Delete(":id/operators/me")
   @HttpCode(200)
   async leaveOperator(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.leaveOperator(actor.id, id);
+    const viewer = competitionViewer(request);
+    return this.competitions.leaveOperator(viewer, id);
   }
 
   @Post(":id/guests")
   async addGuest(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Body() input: AddCompetitionGuest,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.addGuest(actor.id, id, input.name);
+    const viewer = competitionViewer(request);
+    return this.competitions.addGuest(viewer, id, input.name);
   }
 
   @Get(":id/games/:gameId/history")
   async gameHistory(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
   ) {
-    await this.players.resolvePlayer(player);
-    return this.competitions.gameHistory(id, gameId);
+    return this.competitions.gameHistory(
+      id,
+      gameId,
+      competitionViewer(request),
+    );
   }
 
   @Get(":id/games/:gameId/scoreboard")
   async scoreboard(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.scoreboard(actor.id, id, gameId);
+    const viewer = competitionViewer(request);
+    return this.competitions.scoreboard(viewer, id, gameId);
   }
 
   @Post("watch-readiness")
@@ -196,172 +231,178 @@ export class CompetitionsController {
 
   @Get(":id/watch-readiness")
   async watchReadiness(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Query() input: GamePair,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return this.competitions.watchReadiness(actor.id, id, input);
+    const viewer = competitionViewer(request);
+    return this.competitions.watchReadiness(viewer, id, input);
   }
 
   @Post(":id/games")
   async createGame(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Body() input: NewCompetitionGame,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return (await this.competitions.createGame(actor.id, id, input)).body;
+    const viewer = competitionViewer(request);
+    return (await this.competitions.createGame(viewer, id, input)).body;
   }
 
   @Post(":id/games/:gameId/rematch")
   async rematch(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: StartRematch,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return (await this.competitions.rematch(actor.id, id, gameId, input)).body;
+    const viewer = competitionViewer(request);
+    const { body } = await this.competitions.rematch(viewer, id, gameId, input);
+    return this.competitions.visibleMutationResult(id, body.id, viewer, body);
   }
 
   @Post(":id/games/:gameId/points")
   @HttpCode(200)
   async awardPoint(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: AwardPoint,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
+    await this.competitions.requireVisibleGame(id, gameId, viewer);
     const { body } = await this.competitions.awardPoint(
-      actor.id,
+      viewer.playerId,
       id,
       gameId,
       input,
     );
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/scorer")
   @HttpCode(200)
   async takeOverScoring(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: ScoringVersion,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
     const { body } = await this.competitions.takeOverScoring(
-      actor.id,
+      viewer,
       id,
       gameId,
       input?.modeVersion,
     );
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/scoring-mode")
   @HttpCode(200)
   async changeScoringMode(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: UpdateScoringMode,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
+    await this.competitions.requireVisibleGame(id, gameId, viewer);
     const { body } = await this.competitions.changeScoringMode({
       ...input,
       competitionId: id,
       gameId,
-      actorId: actor.id,
+      actorId: viewer.playerId,
       actionId: input.actionId.toLowerCase(),
     });
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/dismiss")
   @HttpCode(200)
   async dismissGame(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: DismissGame,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
+    await this.competitions.requireVisibleGame(id, gameId, viewer);
     const { body } = await this.competitions.dismissGame(
-      actor.id,
+      viewer.playerId,
       id,
       gameId,
       input.expectedHistoryVersion,
     );
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/undo")
   @HttpCode(200)
   async undo(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: CorrectGame,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
+    await this.competitions.requireVisibleGame(id, gameId, viewer);
     const { body } = await this.competitions.correct(
-      actor.id,
+      viewer.playerId,
       id,
       gameId,
       "undo",
       input,
     );
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/redo")
   @HttpCode(200)
   async redo(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Body() input: CorrectGame,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
+    const viewer = competitionViewer(request);
+    await this.competitions.requireVisibleGame(id, gameId, viewer);
     const { body } = await this.competitions.correct(
-      actor.id,
+      viewer.playerId,
       id,
       gameId,
       "redo",
       input,
     );
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/games/:gameId/abandon")
   @HttpCode(200)
   async abandon(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Param("gameId", gameIdParam) gameId: string,
     @Query() query: GameMutationView,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    const { body } = await this.competitions.abandon(actor.id, id, gameId);
-    return this.mutationResponse(actor.id, id, gameId, body, query.view);
+    const viewer = competitionViewer(request);
+    const { body } = await this.competitions.abandon(viewer, id, gameId);
+    return this.mutationResponse(viewer, id, gameId, body, query.view);
   }
 
   @Post(":id/end")
   @HttpCode(200)
   async end(
-    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
   ) {
-    const actor = await this.players.resolvePlayer(player);
-    return (await this.competitions.end(actor.id, id)).body;
+    const viewer = competitionViewer(request);
+    return (await this.competitions.end(viewer, id)).body;
   }
 }
