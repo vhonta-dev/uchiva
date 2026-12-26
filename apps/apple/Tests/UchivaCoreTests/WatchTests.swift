@@ -234,3 +234,16 @@ private func snapshot(
     #expect(decoded.scoringMode == .courtside)
     #expect(!decoded.canScore)
 }
+
+@Test func watchHintSupportsEmbeddedSnapshotAndLegacyPayload() throws {
+    let snap = try snapshot(6, 5, mode: .twoWatch, modeVersion: 1)
+    let hint = WatchHint(account: account, game: game, revision: 7, snapshot: snap)
+    let decodedHint = try JSONDecoder().decode(WatchHint.self, from: JSONEncoder().encode(hint))
+    #expect(decodedHint.snapshot?.revision == 7)
+    #expect(decodedHint.snapshot?.players.map(\.score) == [6, 5])
+
+    let legacyData = Data(#"{"version":1,"revision":3}"#.utf8)
+    let legacyHint = try JSONDecoder().decode(WatchHint.self, from: legacyData)
+    #expect(legacyHint.snapshot == nil)
+    #expect(legacyHint.revision == 3)
+}

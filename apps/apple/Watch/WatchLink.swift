@@ -67,6 +67,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
         Task { @MainActor in received(data) }
     }
 
+    nonisolated func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        Task { @MainActor in received(messageData) }
+    }
+
     private func received(_ data: Data?) {
         guard let data, let hint = try? JSONDecoder().decode(WatchHint.self, from: data),
               hint.version == WatchRequest.currentVersion else { return }

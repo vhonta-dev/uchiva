@@ -1,8 +1,10 @@
 package dev.vhonta.uchiva.mobile.data.watch
 
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import dev.vhonta.uchiva.mobile.data.competitions.Competition
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionEvent
@@ -54,6 +56,7 @@ internal class WatchScoreboardBridge(
 ) {
     private val references = context.getSharedPreferences("watch-scoreboard", Context.MODE_PRIVATE)
     private val messages = Wearable.getMessageClient(context)
+    private val dataClient = Wearable.getDataClient(context)
     private val capabilities = Wearable.getCapabilityClient(context)
     private val readinessLock = Mutex()
     private data class ReadinessReport(val version: Int, val ready: Boolean, val reportedAt: Long)
@@ -72,6 +75,27 @@ internal class WatchScoreboardBridge(
     fun clearSubscriptions() {
         subscriptions.values.forEach { it.job.cancel() }
         subscriptions.clear()
+        clearLiveSnapshotDataItem()
+    }
+
+    private fun pushSnapshot(nodeId: String, snapshot: WatchSnapshot) {
+        val json = snapshot.json().toString()
+        val bytes = json.encodeToByteArray()
+        messages.sendMessage(nodeId, WatchScoreboardProtocol.snapshotPush, bytes)
+        runCatching {
+            val request = PutDataMapRequest.create(WatchScoreboardProtocol.liveSnapshotDataPath).apply {
+                dataMap.putString("snapshot", json)
+                dataMap.putLong("revision", snapshot.revision)
+                dataMap.putLong("updatedAt", System.currentTimeMillis())
+            }.asPutDataRequest().setUrgent()
+            dataClient.putDataItem(request)
+        }
+    }
+
+    private fun clearLiveSnapshotDataItem() {
+        runCatching {
+            dataClient.deleteDataItems(Uri.parse("wear://*${WatchScoreboardProtocol.liveSnapshotDataPath}"))
+        }
     }
 
     suspend fun request(nodeId: String, path: String, payload: ByteArray): JSONObject {
@@ -340,6 +364,7 @@ internal class WatchScoreboardBridge(
             if (read.competitionOpen) {
                 subscribe(nodeId, reference, read.snapshot.revision)
             }
+            pushSnapshot(nodeId, read.snapshot)
             reply("saved")
                 .put("actionId", command.actionId)
                 .put("snapshot", read.snapshot.json())
@@ -381,7 +406,7 @@ internal class WatchScoreboardBridge(
                                     val eventRev = event.revision
                                     if (eventRev != null && eventRev <= streamState.lastRevision) return@collect
                                     if (eventRev != null) streamState.lastRevision = eventRev
-                                    messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
+                                    fetchAndPushSnapshot(nodeId, game, streamState)
                                 }
                                 CompetitionEvent.Heartbeat -> {
                                     retryMs = 1_000L
@@ -392,7 +417,7 @@ internal class WatchScoreboardBridge(
                                 is CompetitionEvent.Changed -> {
                                     if (event.revision <= streamState.lastRevision) return@collect
                                     streamState.lastRevision = event.revision
-                                    messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
+                                    fetchAndPushSnapshot(nodeId, game, streamState)
                                 }
                             }
                         }
@@ -422,6 +447,20 @@ internal class WatchScoreboardBridge(
             scope.launch {
                 if (subscriptions[nodeId]?.job == job) subscriptions.remove(nodeId)
             }
+        }
+    }
+
+    private suspend fun fetchAndPushSnapshot(nodeId: String, game: WatchGame, streamState: StreamState) {
+        try {
+            val read = session.authenticated { token -> WatchScoreboardApiClient(token).load(game) }
+            if (read.snapshot.revision > streamState.lastRevision) {
+                streamState.lastRevision = read.snapshot.revision
+            }
+            pushSnapshot(nodeId, read.snapshot)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
         }
     }
 
