@@ -15,5 +15,7 @@
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>$(UCHIVA_BUNDLE_ID)</string>
+	<key>WKSupportsAlwaysOnDisplay</key>
+	<true/>
 </dict>
 </plist>

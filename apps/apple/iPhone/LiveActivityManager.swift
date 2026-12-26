@@ -1,24 +1,114 @@
 import Foundation
+import Observation
 import UchivaCore
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
 
+enum LiveActivityMode: String, CaseIterable, Identifiable {
+    case auto
+    case always
+    case off
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: "Off on Apple Watch"
+        case .always: "Always on"
+        case .off: "Off"
+        }
+    }
+}
+
 @MainActor
+@Observable
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
+    static let suppressionTTL: TimeInterval = 20 * 60
+    private static let modeKey = "uchiva.liveActivityMode"
 
+    private let defaults: UserDefaults
+    private(set) var mode: LiveActivityMode
+    private var suppressedGames: [GameReference: Date] = [:]
     private var lastSyncedState: [String: Data] = [:]
     private var isRunningTests: Bool {
         NSClassFromString("XCTestCase") != nil
     }
 
-    private init() {}
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let stored = defaults.string(forKey: Self.modeKey).flatMap(LiveActivityMode.init(rawValue:))
+        self.mode = stored ?? .auto
+    }
+
+    func setMode(_ next: LiveActivityMode) {
+        guard mode != next else { return }
+        mode = next
+        defaults.set(next.rawValue, forKey: Self.modeKey)
+        switch next {
+        case .off:
+            endAll()
+        case .auto:
+            let now = Date()
+            for (game, seenAt) in suppressedGames where now.timeIntervalSince(seenAt) < Self.suppressionTTL {
+                endGame(game)
+            }
+        case .always:
+            break
+        }
+    }
+
+    func markWatchActive(for game: GameReference, at now: Date = .now) {
+        suppressedGames[game] = now
+        if mode == .auto {
+            endGame(game)
+        }
+    }
+
+    func clearWatchActive(for game: GameReference? = nil) {
+        if let game {
+            suppressedGames.removeValue(forKey: game)
+        } else {
+            suppressedGames.removeAll()
+        }
+    }
+
+    func isSuppressed(_ game: GameReference, now: Date = .now) -> Bool {
+        switch mode {
+        case .off:
+            return true
+        case .always:
+            return false
+        case .auto:
+            guard let seenAt = suppressedGames[game] else { return false }
+            if now.timeIntervalSince(seenAt) >= Self.suppressionTTL {
+                suppressedGames.removeValue(forKey: game)
+                return false
+            }
+            return true
+        }
+    }
 
     func sync(competition: Competition, game: CompetitionGame, viewerId: String) {
         #if canImport(ActivityKit) && os(iOS)
         guard !isRunningTests else { return }
         guard game.players.count >= 2 else { return }
+
+        let ref = GameReference(competitionId: competition.id, gameId: game.id)
+        let key = "\(competition.id):\(game.id)"
+        let matching = Activity<UchivaLiveActivityAttributes>.activities.first {
+            $0.attributes.competitionId == competition.id && $0.attributes.gameId == game.id
+        }
+
+        // Courtside games and watch-suppressed games never start or keep an iPhone Live Activity.
+        if game.isCourtside || isSuppressed(ref) {
+            if let matching {
+                lastSyncedState.removeValue(forKey: key)
+                Task { await matching.end(nil, dismissalPolicy: .immediate) }
+            }
+            return
+        }
 
         // Place viewer first (cranberry leading side) when participating; otherwise keep API order.
         let ordered: [CompetitionGame.Score]
@@ -49,20 +139,6 @@ final class LiveActivityManager {
             isMatchPoint: isMatchPoint,
             resultText: resultText
         )
-
-        let key = "\(competition.id):\(game.id)"
-        let matching = Activity<UchivaLiveActivityAttributes>.activities.first {
-            $0.attributes.competitionId == competition.id && $0.attributes.gameId == game.id
-        }
-
-        // Courtside games never start or replace another match's Live Activity.
-        if game.isCourtside {
-            if let matching {
-                lastSyncedState.removeValue(forKey: key)
-                Task { await matching.end(nil, dismissalPolicy: .immediate) }
-            }
-            return
-        }
 
         if !isLive {
             guard let matching else { return }
@@ -121,9 +197,16 @@ final class LiveActivityManager {
         #if canImport(ActivityKit) && os(iOS)
         guard !isRunningTests else { return }
         let ref = snapshot.game.reference
+        let key = "\(ref.competitionId):\(ref.gameId)"
         guard let matching = Activity<UchivaLiveActivityAttributes>.activities.first(where: {
             $0.attributes.competitionId == ref.competitionId && $0.attributes.gameId == ref.gameId
         }) else { return }
+
+        if snapshot.isCourtside || isSuppressed(ref) {
+            lastSyncedState.removeValue(forKey: key)
+            Task { await matching.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
         guard snapshot.players.count >= 2 else { return }
 
         let ordered: [WatchSnapshot.Score]
@@ -161,12 +244,6 @@ final class LiveActivityManager {
             resultText: isLive ? nil : (snapshot.result ?? "Game finished")
         )
 
-        let key = "\(ref.competitionId):\(ref.gameId)"
-        if snapshot.isCourtside {
-            lastSyncedState.removeValue(forKey: key)
-            Task { await matching.end(nil, dismissalPolicy: .immediate) }
-            return
-        }
         if !isLive {
             let policy: ActivityUIDismissalPolicy = snapshot.dismissalRevision != nil || !snapshot.competitionOpen
                 ? .immediate : .after(.now.addingTimeInterval(20))

@@ -48,6 +48,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         if created?.game == game { try? FileManager.default.removeItem(at: createdFile) }
         if handoff?.game == game { handoff = nil }
         lastPublishedRevision.removeValue(forKey: game)
+        LiveActivityManager.shared.clearWatchActive(for: game)
         if observedGame == game {
             observing?.cancel()
             observing = nil
@@ -62,6 +63,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         lastPublishedRevision.removeAll()
         handoff = nil
         lastReadinessReport = nil
+        LiveActivityManager.shared.clearWatchActive(for: nil)
         if let created, created.account != account, session.hasRestored {
             try? FileManager.default.removeItem(at: createdFile)
         }
@@ -163,6 +165,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         }
         do {
             if request.operation == .offers {
+                LiveActivityManager.shared.clearWatchActive(for: nil)
                 async let activeGamesTask = fetchOptionalActiveGames()
                 async let invitationsTask = client.invitations()
                 let (activeGames, invitations) = try await (activeGamesTask, invitationsTask)
@@ -196,6 +199,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                     return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to score this game.")
                 }
                 lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, saved.revision)
+                if saved.competitionOpen && saved.result == nil {
+                    LiveActivityManager.shared.markWatchActive(for: game)
+                }
                 if saved.competitionOpen { observe(game, for: account) }
                 LiveActivityManager.shared.sync(snapshot: saved)
                 var response = WatchReply(status: .ok, account: account)
@@ -205,6 +211,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 guard let command = request.command, command.valid else {
                     return WatchReply(status: .rejected, account: account, message: "The watch action is invalid.")
                 }
+                LiveActivityManager.shared.markWatchActive(for: game)
                 return try await submit(command, game: game, account: account)
             case .openOnPhone:
                 guard let invitation = try await client.invitations().first(where: {
@@ -287,7 +294,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
             guard saved.rematchOfId == game.gameId, let revision = saved.createdRevision else { throw URLError(.badServerResponse) }
             response.successor = .init(gameId: saved.id, createdRevision: revision)
-            rememberCreated(GameReference(competitionId: game.competitionId, gameId: saved.id))
+            let nextGame = GameReference(competitionId: game.competitionId, gameId: saved.id)
+            LiveActivityManager.shared.markWatchActive(for: nextGame)
+            rememberCreated(nextGame)
         } else {
             let saved = try await client.submitScoreboard(gameCommand)
             guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
