@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   abandonGame,
@@ -523,8 +523,12 @@ function Scoreboard({
           </p>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 landscape:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 landscape:grid-cols-2 sm:gap-5">
           {displayedPlayers.map((player, index) => {
+            const originalIndex = game.players.findIndex(
+              ({ id }) => id === player.id,
+            );
+            const tintIndex = originalIndex >= 0 ? originalIndex : index;
             const name = displayName(competition, player.id);
             const member = competition.roster.find(
               ({ id }) => id === player.id,
@@ -532,6 +536,18 @@ function Scoreboard({
             const guest = member?.role === "guest";
             const winner = game.winnerId === player.id;
             const serving = nextServerId === player.id;
+            const totalPoints = game.players.reduce(
+              (sum, entry) => sum + entry.score,
+              0,
+            );
+            const isDeuce =
+              game.players.length === 2 &&
+              game.players.every((entry) => entry.score >= game.target - 1);
+            const servesLeft = isDeuce ? 1 : 2 - (totalPoints % 2);
+            const accentVar =
+              tintIndex === 0
+                ? "var(--uchiva-chart-first)"
+                : "var(--uchiva-chart-second)";
             return (
               <button
                 key={player.id}
@@ -549,7 +565,7 @@ function Scoreboard({
                 }
                 onClick={() => awardTo(player.id)}
                 className="uchiva-score-panel flex h-full min-h-[12rem] flex-col items-center justify-center gap-2 p-4 text-center transition active:scale-[0.99] disabled:cursor-default"
-                data-tint={index}
+                data-tint={tintIndex}
                 data-serving={serving || undefined}
                 data-winner={winner || undefined}
                 data-animate={(winner && observedLive) || undefined}
@@ -566,8 +582,35 @@ function Scoreboard({
                     </span>
                   )}
                 </div>
-                <span className="min-h-6 text-sm font-semibold text-primary">
-                  {serving ? "● Serves next" : winner ? "★ Winner" : ""}
+                <span
+                  className="inline-flex min-h-6 items-center gap-1.5 text-sm font-semibold"
+                  style={{ color: accentVar }}
+                >
+                  {serving ? (
+                    <>
+                      <span
+                        className="inline-flex items-center gap-1"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="size-2 rounded-full"
+                          style={{ backgroundColor: accentVar }}
+                        />
+                        <span
+                          className="size-2 rounded-full"
+                          style={{
+                            backgroundColor: accentVar,
+                            opacity: servesLeft >= 2 ? 1 : 0.25,
+                          }}
+                        />
+                      </span>
+                      Serves next
+                    </>
+                  ) : winner ? (
+                    "★ Winner"
+                  ) : (
+                    ""
+                  )}
                 </span>
                 <span
                   className="font-bold leading-none tabular-nums"
@@ -579,7 +622,10 @@ function Scoreboard({
                   {player.score}
                 </span>
                 {canScore && (
-                  <span className="mt-2 rounded-full bg-primary px-6 py-2 text-base font-semibold text-primary-foreground">
+                  <span
+                    className="mt-2 rounded-full px-6 py-2 text-base font-semibold text-white"
+                    style={{ backgroundColor: accentVar }}
+                  >
                     {pendingPoint?.playerId === player.id
                       ? "Saving…"
                       : "+1 point"}
@@ -607,62 +653,80 @@ function Scoreboard({
           </div>
         )}
 
-        <footer className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            className="min-h-12 rounded-full border px-4 text-sm font-medium hover:bg-secondary"
-            onClick={() => setSwappedSides((current) => !current)}
-          >
-            ⇄ Swap sides
-          </button>
-          {(["undo", "redo"] as const).map((direction) => {
-            const target = canCorrect ? correction.target(direction) : null;
-            const label = direction === "undo" ? "Undo" : "Redo";
-            return (
+        <footer className="flex flex-wrap items-center justify-center gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border bg-card/90 p-1 shadow-sm backdrop-blur">
+            <button
+              type="button"
+              className="min-h-10 rounded-full px-4 text-sm font-semibold hover:bg-secondary"
+              onClick={() => setSwappedSides((current) => !current)}
+            >
+              ⇄ Swap
+            </button>
+            {(["undo", "redo"] as const).map((direction) => {
+              const target = canCorrect ? correction.target(direction) : null;
+              const label = direction === "undo" ? "↶ Undo" : "↷ Redo";
+              return (
+                <Fragment key={direction}>
+                  <span
+                    className="h-5 w-px bg-[var(--uchiva-border)]"
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    className="min-h-10 rounded-full px-4 text-sm font-semibold hover:bg-secondary disabled:opacity-40"
+                    disabled={
+                      !target ||
+                      gameWritePending ||
+                      correctionBusy ||
+                      Boolean(retryAction)
+                    }
+                    onClick={() => correction.correct(direction)}
+                  >
+                    {label}
+                  </button>
+                </Fragment>
+              );
+            })}
+            {game.status === "finished" && canRematch && (
+              <>
+                <span
+                  className="h-5 w-px bg-[var(--uchiva-border)]"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  className="action min-h-10 rounded-full px-5"
+                  disabled={gameWritePending || correctionBusy}
+                  onClick={() => startRematch(courtsideLocked)}
+                >
+                  {rematch.isPending ? "Starting rematch…" : "Rematch"}
+                </button>
+              </>
+            )}
+            {game.status === "finished" && finishVersion !== undefined && (
               <button
-                key={direction}
                 type="button"
-                className="min-h-12 rounded-full border px-4 text-sm font-medium hover:bg-secondary disabled:opacity-40"
-                disabled={
-                  !target ||
-                  gameWritePending ||
-                  correctionBusy ||
-                  Boolean(retryAction)
+                className="min-h-10 rounded-full px-4 text-sm font-semibold hover:bg-secondary"
+                disabled={gameWritePending || correctionBusy}
+                onClick={() =>
+                  finish.mutate(finishVersion, {
+                    onSuccess: () => {
+                      setCourtsideLocked(false);
+                      navigate(competitionHref(competition.id), {
+                        replace: true,
+                      });
+                    },
+                  })
                 }
-                onClick={() => correction.correct(direction)}
               >
-                {target ? `${label}: ${target.label}` : label}
+                {finish.isPending ? "Finishing…" : "Finish"}
               </button>
-            );
-          })}
-          {game.status === "finished" && canRematch && (
-            <button
-              type="button"
-              className="action min-h-12 rounded-full px-6"
-              disabled={gameWritePending || correctionBusy}
-              onClick={() => startRematch(courtsideLocked)}
-            >
-              {rematch.isPending ? "Starting rematch…" : "Rematch"}
-            </button>
-          )}
-          {game.status === "finished" && finishVersion !== undefined && (
-            <button
-              type="button"
-              className="min-h-12 rounded-full border px-5 text-sm font-semibold hover:bg-secondary"
-              disabled={gameWritePending || correctionBusy}
-              onClick={() =>
-                finish.mutate(finishVersion, {
-                  onSuccess: () => {
-                    setCourtsideLocked(false);
-                    navigate(competitionHref(competition.id), {
-                      replace: true,
-                    });
-                  },
-                })
-              }
-            >
-              {finish.isPending ? "Finishing…" : "Finish"}
-            </button>
+            )}
+          </div>
+          {live && canCorrect && correction.target("undo") && (
+            <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+              Last: {correction.target("undo")?.label}
+            </span>
           )}
           {game.status === "abandoned" && <StatusBadge status="abandoned" />}
         </footer>

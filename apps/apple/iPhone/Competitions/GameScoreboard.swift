@@ -15,6 +15,7 @@ struct GameScoreboard: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var enteredAtRevision: Int?
     @State private var history: RallyHistory?
     @State private var historyError: String?
@@ -44,9 +45,9 @@ struct GameScoreboard: View {
                 standardBody
             }
         }
-        .navigationBarBackButtonHidden(store.courtsideLocked)
-        .toolbar(store.courtsideLocked ? .hidden : .automatic, for: .navigationBar)
-        .toolbar(store.courtsideLocked ? .hidden : .automatic, for: .tabBar)
+        .navigationBarBackButtonHidden(isCourtsideOverlay)
+        .toolbar(isCourtsideOverlay ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(isCourtsideOverlay ? .hidden : .automatic, for: .tabBar)
         .sensoryFeedback(.impact(weight: .medium), trigger: scoreTapCount)
         .task(id: scenePhase) {
             updateIdleTimer()
@@ -562,20 +563,36 @@ struct GameScoreboard: View {
         let successor = competition.successor(of: game)
         let participates = game.players.contains { $0.id == viewer.id }
         let isOperator = competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true
+        let totalPoints = game.players.reduce(0) { $0 + $1.score }
+        let isDeuce = game.players.count == 2 && game.players.allSatisfy { $0.score >= game.target - 1 }
+        let servesLeft = isDeuce ? 1 : (2 - (totalPoints % 2))
+        let undoTarget = (competition.isOpen && scorer && successor == nil) ? game.history?.undo : nil
+        let redoTarget = (competition.isOpen && scorer && successor == nil) ? game.history?.redo : nil
+        let canEditHistory = competition.isOpen && scorer && successor == nil && game.history != nil
 
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack(spacing: 8) {
                 if !store.courtsideLocked {
-                    Button("Standard") {
+                    Button {
                         courtsideFullscreen = false
+                    } label: {
+                        Label("Standard", systemImage: "chevron.left")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(UchivaColor.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .uchivaGlassCapsule(interactive: true)
                     }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .uchivaGlassCapsule(interactive: true)
                     .buttonStyle(.plain)
                 }
                 navStatusPill(game, competition: competition)
+                if horizontalSizeClass == .regular {
+                    Text("\(competition.name) · To \(game.target)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(UchivaColor.mutedText)
+                        .lineLimit(1)
+                        .padding(.leading, 4)
+                }
                 Spacer(minLength: 6)
                 if store.courtsideLocked {
                     if endedRemotely {
@@ -596,7 +613,7 @@ struct GameScoreboard: View {
                         store.courtsideLocked = true
                     } label: {
                         Label("Lock screen", systemImage: "lock.fill")
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.semibold))
                     }
                     .uchivaGlassButton(prominent: true)
                     .tint(UchivaColor.action)
@@ -614,40 +631,66 @@ struct GameScoreboard: View {
             }
 
             GeometryReader { geo in
-                let sideBySide = geo.size.width >= 560 || geo.size.width > geo.size.height
+                let sideBySide = geo.size.width > geo.size.height
                 let compactHeight = geo.size.height < 300
-                let fontSize: CGFloat = compactHeight ? 68 : (geo.size.width >= 760 ? 132 : (sideBySide ? 92 : 84))
+                let isTablet = min(geo.size.width, geo.size.height) >= 560
+                let fontSize: CGFloat = compactHeight
+                    ? 68
+                    : (isTablet && sideBySide ? 184 : (isTablet ? 144 : (sideBySide ? 96 : 88)))
+                let nameSize: CGFloat = compactHeight ? 18 : (isTablet ? 26 : 22)
+                let avatarSize: CGFloat = compactHeight ? 28 : (isTablet ? 38 : 34)
                 let layout = sideBySide
                     ? AnyLayout(HStackLayout(spacing: 12))
                     : AnyLayout(VStackLayout(spacing: 12))
                 layout {
                     ForEach(Array(displayed.enumerated()), id: \.element.id) { index, score in
+                        let originalIndex = game.players.firstIndex(where: { $0.id == score.id }) ?? index
                         let isServing = live && game.nextServer == score.id
                         let isWinner = game.status == .finished && game.winnerId == score.id
-                        let accent = index == 0 ? UchivaColor.chartFirst : UchivaColor.chartSecond
+                        let accent = originalIndex == 0 ? UchivaColor.chartFirst : UchivaColor.chartSecond
                         let player = competition.roster.first(where: { $0.id == score.id })
-                        let tile = VStack(spacing: 8) {
+                        let tile = VStack(spacing: compactHeight ? 4 : 10) {
+                            Spacer(minLength: 4)
                             HStack(spacing: 8) {
                                 if let player {
-                                    PlayerAvatar(player: player, directory: directory, size: 34, tintIndex: index)
+                                    PlayerAvatar(player: player, directory: directory, size: avatarSize, tintIndex: originalIndex)
                                 }
                                 Text(competition.playerName(score.id))
-                                    .font(UchivaFont.heading(22, relativeTo: .title2))
+                                    .font(UchivaFont.heading(nameSize, relativeTo: .title2))
                                     .foregroundStyle(UchivaColor.text)
                                     .lineLimit(1)
                                 if player?.isGuest == true {
                                     Text("Guest")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(UchivaColor.mutedText)
-                                        .padding(.horizontal, 6)
+                                        .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
                                         .overlay(Capsule().stroke(UchivaColor.border, style: StrokeStyle(lineWidth: 1, dash: [3])))
                                 }
                             }
-                            Text(isServing ? "● Serves next" : (isWinner ? "★ Winner" : " "))
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(accent)
-                            Spacer(minLength: 4)
+                            HStack(spacing: 6) {
+                                if isServing {
+                                    HStack(spacing: 4) {
+                                        Circle()
+                                            .fill(accent)
+                                            .frame(width: 7, height: 7)
+                                        Circle()
+                                            .fill(accent.opacity(servesLeft >= 2 ? 1.0 : 0.24))
+                                            .frame(width: 7, height: 7)
+                                    }
+                                    Text("Serves next")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(accent)
+                                } else if isWinner {
+                                    Text("★ Winner")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(accent)
+                                } else {
+                                    Text(" ")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                            }
+                            .frame(minHeight: 20)
                             Text(score.score, format: .number)
                                 .font(UchivaFont.score(fontSize, relativeTo: .largeTitle))
                                 .monospacedDigit()
@@ -655,19 +698,21 @@ struct GameScoreboard: View {
                                 .contentTransition(.numericText())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.45)
-                            Spacer(minLength: 4)
                             if canScore {
                                 Text("+1 point")
                                     .font(.callout.weight(.bold))
                                     .foregroundStyle(.white)
-                                    .padding(.horizontal, 20)
-                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, compactHeight ? 6 : 9)
                                     .background(accent, in: Capsule())
+                                    .padding(.top, compactHeight ? 2 : 6)
                             }
+                            Spacer(minLength: 4)
                         }
-                        .padding(16)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, compactHeight ? 8 : 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(UchivaColor.playerTint(index), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .background(UchivaColor.playerTint(originalIndex), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke((isServing || isWinner) ? accent : UchivaColor.border, lineWidth: (isServing || isWinner) ? 3 : 1)
@@ -690,39 +735,97 @@ struct GameScoreboard: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Button {
-                    swappedSides.toggle()
-                } label: {
-                    Label("Swap", systemImage: "arrow.left.arrow.right")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .uchivaGlassCapsule(interactive: true)
-                }
-                .buttonStyle(.plain)
-
-                if competition.isOpen, scorer, successor == nil, let history = game.history {
-                    correction(.undo, history.undo, version: history.version, modeVersion: game.modeVersion)
-                    correction(.redo, history.redo, version: history.version, modeVersion: game.modeVersion)
-                }
-
-                if scorer, successor == nil, game.status == .finished, game.winnerId != nil,
-                   let version = game.historyVersion {
-                    if competition.isOpen && (participates || isOperator) {
-                        Button("Rematch") {
-                            submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
-                        }
-                        .uchivaGlassButton(prominent: true)
-                        .tint(UchivaColor.action)
+            HStack(spacing: 12) {
+                HStack(spacing: 2) {
+                    Button {
+                        swappedSides.toggle()
+                    } label: {
+                        Label("Swap", systemImage: "arrow.left.arrow.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(UchivaColor.text)
+                            .frame(minHeight: 40)
+                            .padding(.horizontal, 16)
                     }
-                    if game.dismissalRevision == nil {
-                        Button("Finish") {
-                            store.courtsideLocked = false
-                            submit(.dismiss, body: .init(expectedHistoryVersion: version))
+                    .buttonStyle(.plain)
+
+                    if canEditHistory, let history = game.history {
+                        Rectangle()
+                            .fill(UchivaColor.border)
+                            .frame(width: 1, height: 20)
+
+                        Button {
+                            guard let undoTarget else { return }
+                            submit(.undo, body: .init(actionId: GameCommand.id(), targetId: undoTarget.targetId, expectedSequence: history.version, modeVersion: game.modeVersion))
+                        } label: {
+                            Label("Undo", systemImage: "arrow.uturn.backward")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(undoTarget == nil ? UchivaColor.mutedText.opacity(0.45) : UchivaColor.text)
+                                .frame(minHeight: 40)
+                                .padding(.horizontal, 16)
                         }
-                        .uchivaGlassButton(prominent: false)
+                        .buttonStyle(.plain)
+                        .disabled(undoTarget == nil)
+
+                        Rectangle()
+                            .fill(UchivaColor.border)
+                            .frame(width: 1, height: 20)
+
+                        Button {
+                            guard let redoTarget else { return }
+                            submit(.redo, body: .init(actionId: GameCommand.id(), targetId: redoTarget.targetId, expectedSequence: history.version, modeVersion: game.modeVersion))
+                        } label: {
+                            Label("Redo", systemImage: "arrow.uturn.forward")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(redoTarget == nil ? UchivaColor.mutedText.opacity(0.45) : UchivaColor.text)
+                                .frame(minHeight: 40)
+                                .padding(.horizontal, 16)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(redoTarget == nil)
                     }
+
+                    if scorer, successor == nil, game.status == .finished, game.winnerId != nil,
+                       let version = game.historyVersion {
+                        if competition.isOpen && (participates || isOperator) {
+                            Rectangle()
+                                .fill(UchivaColor.border)
+                                .frame(width: 1, height: 20)
+                            Button {
+                                submit(.rematch, body: .init(actionId: GameCommand.id(), expectedHistoryVersion: version))
+                            } label: {
+                                Text("Rematch")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(minHeight: 36)
+                                    .padding(.horizontal, 16)
+                                    .background(UchivaColor.action, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 4)
+                        }
+                        if game.dismissalRevision == nil {
+                            Button {
+                                store.courtsideLocked = false
+                                submit(.dismiss, body: .init(expectedHistoryVersion: version))
+                            } label: {
+                                Text("Finish")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(UchivaColor.text)
+                                    .frame(minHeight: 40)
+                                    .padding(.horizontal, 14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(4)
+                .uchivaGlassCapsule(interactive: true)
+
+                if horizontalSizeClass == .regular, let undoTarget, live {
+                    Text("Last: \(undoTarget.label)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(UchivaColor.mutedText)
+                        .lineLimit(1)
                 }
             }
             .disabled(store.working || awaiting != nil)

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1013,212 +1014,329 @@ private fun CourtsideScoreboardView(
     val haptic = LocalHapticFeedback.current
     val endedRemotely = !live && (game.status == CompetitionGameStatus.Abandoned || !summary.isOpen)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.canvas)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+        val totalPoints = game.scores.sumOf { it.points }
+        val isDeuce = game.scores.size == 2 && game.scores.all { it.points >= game.target - 1 }
+        val servesLeft = if (isDeuce) 1 else (2 - (totalPoints % 2))
+        val undoTarget = state.correctionTarget(game, CorrectionDirection.Undo)
+        val redoTarget = state.correctionTarget(game, CorrectionDirection.Redo)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.canvas)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (!locked) {
-                    OutlinedButton(
-                        onClick = onExitCourtsideView,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) { Text("Standard", style = MaterialTheme.typography.labelMedium) }
-                }
-                ScoreboardStatusPill(game, summary, live)
-            }
-            if (locked) {
-                if (endedRemotely) {
-                    Button(
-                        onClick = {
-                            onLockChange(false)
-                            onBack()
-                        },
-                        shape = CircleShape,
-                    ) { Text("Unlock") }
-                } else {
-                    HoldToUnlockPill(onUnlock = { onLockChange(false) })
-                }
-            } else {
-                Button(
-                    onClick = { onLockChange(true) },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text("Lock screen", style = MaterialTheme.typography.labelLarge) }
-            }
-        }
-
-        if (game.switchHands) {
-            Surface(
-                color = palette.liveBg,
-                contentColor = palette.liveFg,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Text(
-                    "⇄ Switch hands",
-                    Modifier.padding(10.dp),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val sideBySide = maxWidth >= 560.dp || maxWidth > maxHeight
-            val compactHeight = maxHeight < 280.dp
-            val scoreFontSize = when {
-                compactHeight -> 68.sp
-                maxWidth >= 720.dp -> 128.sp
-                sideBySide -> 92.sp
-                else -> 84.sp
-            }
-            val tileContent: @Composable (CompetitionScore, Int, Modifier) -> Unit = { score, index, tileModifier ->
-                val player = summary.scoringPlayer(score.playerId)
-                val serving = live && game.nextServerId == score.playerId
-                val winner = game.winnerId == score.playerId
-                val accent = if (index == 0) palette.chartFirst else palette.chartSecond
-                val canTap = canScore && !state.busy && !state.canRetryPoint && pendingCorrection == null
-                Card(
-                    modifier = tileModifier
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable(enabled = canTap, role = Role.Button) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            state.awardCompetitionPoint(score.playerId)
-                        },
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (serving) palette.playerTints[index % palette.playerTints.size] else palette.card,
-                    ),
-                    border = BorderStroke(
-                        if (serving || winner) 3.dp else 1.dp,
-                        if (serving || winner) accent else palette.border,
-                    ),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = if (compactHeight) 8.dp else 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
+                    if (!locked) {
+                        OutlinedButton(
+                            onClick = onExitCourtsideView,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        ) { Text("‹ Standard", style = MaterialTheme.typography.labelLarge) }
+                    }
+                    ScoreboardStatusPill(game, summary, live)
+                    if (isWide) {
+                        Text(
+                            "${summary.name} · To ${game.target}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (locked) {
+                    if (endedRemotely) {
+                        Button(
+                            onClick = {
+                                onLockChange(false)
+                                onBack()
+                            },
+                            shape = CircleShape,
+                        ) { Text("Unlock") }
+                    } else {
+                        HoldToUnlockPill(onUnlock = { onLockChange(false) })
+                    }
+                } else {
+                    Button(
+                        onClick = { onLockChange(true) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text("Lock screen", style = MaterialTheme.typography.labelLarge) }
+                }
+            }
+
+            if (game.switchHands) {
+                Surface(
+                    color = palette.liveBg,
+                    contentColor = palette.liveFg,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        "⇄ Switch hands",
+                        Modifier.padding(10.dp),
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val sideBySide = maxWidth > maxHeight
+                val compactHeight = maxHeight < 280.dp
+                val isTablet = minOf(maxWidth, maxHeight) >= 500.dp
+                val scoreFontSize = when {
+                    compactHeight -> 68.sp
+                    isTablet && sideBySide -> 176.sp
+                    isTablet -> 136.sp
+                    sideBySide -> 92.sp
+                    else -> 88.sp
+                }
+                val tileContent: @Composable (CompetitionScore, Int, Modifier) -> Unit = { score, index, tileModifier ->
+                    val originalIndex = game.scores.indexOfFirst { it.playerId == score.playerId }.takeIf { it >= 0 } ?: index
+                    val player = summary.scoringPlayer(score.playerId)
+                    val serving = live && game.nextServerId == score.playerId
+                    val winner = game.winnerId == score.playerId
+                    val accent = if (originalIndex == 0) palette.chartFirst else palette.chartSecond
+                    val canTap = canScore && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                    Card(
+                        modifier = tileModifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(enabled = canTap, role = Role.Button) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                state.awardCompetitionPoint(score.playerId)
+                            },
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = palette.playerTints[originalIndex % palette.playerTints.size],
+                        ),
+                        border = BorderStroke(
+                            if (serving || winner) 3.dp else 1.dp,
+                            if (serving || winner) accent else palette.border,
+                        ),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp, vertical = if (compactHeight) 8.dp else 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 10.dp, Alignment.CenterVertically),
                         ) {
-                            PlayerAvatar(loadAvatar, player, size = if (compactHeight) 28.dp else 34.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PlayerAvatar(
+                                    loadAvatar,
+                                    player,
+                                    size = if (compactHeight) 28.dp else if (isTablet) 38.dp else 34.dp,
+                                    containerColor = palette.card,
+                                    contentColor = accent,
+                                )
+                                Text(
+                                    player.displayName,
+                                    style = if (compactHeight) MaterialTheme.typography.titleMedium else if (isTablet) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (player.isGuest) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.card.copy(alpha = 0.7f),
+                                        border = BorderStroke(1.dp, palette.border),
+                                    ) {
+                                        Text(
+                                            "Guest",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.mutedText,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.height(22.dp),
+                            ) {
+                                if (serving) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accent),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = if (servesLeft >= 2) 1f else 0.24f)),
+                                    )
+                                    Text(
+                                        "Serves next",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                    )
+                                } else if (winner) {
+                                    Text(
+                                        "★ Winner",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                    )
+                                }
+                            }
                             Text(
-                                if (player.isGuest) "${player.displayName} · Guest" else player.displayName,
-                                style = if (compactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                score.points.toString(),
+                                fontFamily = BarlowCondensedFamily,
+                                fontSize = scoreFontSize,
                                 fontWeight = FontWeight.Bold,
+                                color = palette.text,
+                                style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                            )
+                            if (canScore) {
+                                Surface(
+                                    color = accent,
+                                    contentColor = Color.White,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(
+                                        "+1 point",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(
+                                            horizontal = 20.dp,
+                                            vertical = if (compactHeight) 5.dp else 8.dp,
+                                        ),
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                    }
+                }
+
+                if (sideBySide) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        displayedScores.forEachIndexed { index, score ->
+                            tileContent(score, index, Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        displayedScores.forEachIndexed { index, score ->
+                            tileContent(score, index, Modifier.fillMaxWidth().weight(1f))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.card,
+                    border = BorderStroke(1.dp, palette.border),
+                    tonalElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        TextButton(
+                            onClick = onSwapSides,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) { Text("⇄ Swap", maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
+
+                        Box(Modifier.width(1.dp).height(20.dp).background(palette.border))
+
+                        val undoEnabled = undoTarget != null && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                        TextButton(
+                            onClick = { state.correctCompetitionGame(game, CorrectionDirection.Undo) },
+                            enabled = undoEnabled,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                "↶ Undo",
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (undoEnabled) palette.text else palette.mutedText.copy(alpha = 0.45f),
                             )
                         }
-                        Text(
-                            when {
-                                serving -> "● Serves next"
-                                winner -> "★ Winner"
-                                else -> ""
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                        )
-                        Text(
-                            score.points.toString(),
-                            fontFamily = BarlowCondensedFamily,
-                            fontSize = scoreFontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.text,
-                            style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                        )
-                        if (canScore) {
-                            Surface(
-                                color = accent,
-                                contentColor = Color.White,
-                                shape = CircleShape,
-                            ) {
-                                Text(
-                                    "+1 point",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(
-                                        horizontal = 18.dp,
-                                        vertical = if (compactHeight) 5.dp else 8.dp,
-                                    ),
-                                )
+
+                        Box(Modifier.width(1.dp).height(20.dp).background(palette.border))
+
+                        val redoEnabled = redoTarget != null && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                        TextButton(
+                            onClick = { state.correctCompetitionGame(game, CorrectionDirection.Redo) },
+                            enabled = redoEnabled,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                "↷ Redo",
+                                maxLines = 1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (redoEnabled) palette.text else palette.mutedText.copy(alpha = 0.45f),
+                            )
+                        }
+
+                        if (game.status == CompetitionGameStatus.Finished) {
+                            if (state.canRematch(game)) {
+                                Box(Modifier.width(1.dp).height(20.dp).background(palette.border))
+                                Button(
+                                    onClick = state::rematchCompetitionGame,
+                                    enabled = !state.busy && pendingCorrection == null,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                ) { Text("Rematch", maxLines = 1) }
                             }
-                        } else {
-                            Spacer(Modifier.height(8.dp))
+                            if (state.canFinish(game)) {
+                                TextButton(
+                                    onClick = {
+                                        onLockChange(false)
+                                        state.finishGame(game)
+                                    },
+                                    enabled = !state.busy && pendingCorrection == null,
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                ) { Text("Finish", maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
+                            }
                         }
                     }
                 }
-            }
-
-            if (sideBySide) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    displayedScores.forEachIndexed { index, score ->
-                        tileContent(score, index, Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    displayedScores.forEachIndexed { index, score ->
-                        tileContent(score, index, Modifier.fillMaxWidth().weight(1f))
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).align(Alignment.CenterHorizontally),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = onSwapSides,
-                shape = CircleShape,
-                modifier = Modifier.weight(1f),
-            ) { Text("⇄ Swap", maxLines = 1) }
-            for (direction in CorrectionDirection.entries) {
-                val target = state.correctionTarget(game, direction)
-                val enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null
-                OutlinedButton(
-                    onClick = { state.correctCompetitionGame(game, direction) },
-                    enabled = enabled,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) { Text(direction.label, maxLines = 1) }
-            }
-            if (game.status == CompetitionGameStatus.Finished) {
-                if (state.canRematch(game)) {
-                    Button(
-                        onClick = state::rematchCompetitionGame,
-                        enabled = !state.busy && pendingCorrection == null,
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1.2f),
-                    ) { Text("Rematch", maxLines = 1) }
-                }
-                if (state.canFinish(game)) {
-                    OutlinedButton(
-                        onClick = { state.finishGame(game) },
-                        enabled = !state.busy && pendingCorrection == null,
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Finish", maxLines = 1) }
+                if (isWide && live && undoTarget != null) {
+                    Text(
+                        "Last: ${undoTarget.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
