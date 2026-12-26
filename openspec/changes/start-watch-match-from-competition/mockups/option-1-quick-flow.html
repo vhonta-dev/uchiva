@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Uchiva Watch Mockup — Option 1: Fast-Lane Party Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --page-bg: #070c17;
+    --panel: #0e1729;
+    --card: #15243e;
+    --card-elev: #1b2d4c;
+    --border: #263b5e;
+    --ink: #f4f7ff;
+    --muted: #9eb0cc;
+    --action: #e54865;
+    --rose: #ff5e77;
+    --serve-cranberry: #742039;
+    --serve-cobalt: #1d3b6e;
+    --cobalt: #6b9bf2;
+    --gold: #ffca63;
+    --green: #34d399;
+    --green-ink: #6ee7b7;
+    --watch-canvas: #060a14;
+    --watch-idle: #111c32;
+    --watch-card: #142038;
+    --watch-pill: #203457;
+    --watch-pill-hi: #2a426b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Plus Jakarta Sans", sans-serif;
+    line-height: 1.45;
+    min-height: 100vh;
+    padding: 28px 20px 56px;
+  }
+
+  .shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  header.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #15243e;
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+  }
+  h1 {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .subtitle {
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 62ch;
+    margin-top: 4px;
+  }
+  .option-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: rgba(229, 72, 101, 0.14);
+    border: 1px solid rgba(255, 94, 119, 0.35);
+    color: #ffd1da;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  /* Interactive Control Bar */
+  .controls-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .seg-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .seg-btn {
+    background: var(--card);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .seg-btn:hover { color: var(--ink); border-color: #4a648f; }
+  .seg-btn.active {
+    background: var(--action);
+    border-color: var(--rose);
+    color: #fff;
+  }
+  .sim-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .sim-btn {
+    background: var(--card-elev);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .sim-btn:hover { background: #22385e; border-color: #4a648f; }
+  .sim-btn.on {
+    background: rgba(52, 211, 153, 0.16);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: var(--green-ink);
+  }
+  .sim-btn.warn {
+    background: rgba(255, 202, 99, 0.14);
+    border-color: rgba(255, 202, 99, 0.42);
+    color: var(--gold);
+  }
+
+  /* Stage */
+  .stage {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+  .device-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 20px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  .device-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .device-title {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .device-meta {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .screen-caption {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    max-width: 42ch;
+    min-height: 38px;
+  }
+
+  /* Hardware Frames */
+  .wear-bezel {
+    width: 288px;
+    height: 288px;
+    border-radius: 50%;
+    padding: 13px;
+    background: #171c26;
+    border: 2px solid #2b3446;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    position: relative;
+  }
+  .wear-crown {
+    position: absolute;
+    right: -7px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 7px;
+    height: 34px;
+    border-radius: 0 4px 4px 0;
+    background: #303a4f;
+  }
+  .wear-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--watch-canvas);
+    overflow: hidden;
+    position: relative;
+    user-select: none;
+  }
+
+  .apple-bezel {
+    width: 256px;
+    height: 308px;
+    border-radius: 54px;
+    padding: 12px;
+    background: #181c26;
+    border: 2px solid #2e374a;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    position: relative;
+  }
+  .apple-crown {
+    position: absolute;
+    right: -8px;
+    top: 76px;
+    width: 8px;
+    height: 44px;
+    border-radius: 0 5px 5px 0;
+    background: #333e55;
+  }
+  .apple-sidebtn {
+    position: absolute;
+    right: -5px;
+    top: 142px;
+    width: 5px;
+    height: 54px;
+    border-radius: 0 3px 3px 0;
+    background: #2b3549;
+  }
+  .apple-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 42px;
+    background: var(--watch-canvas);
+    overflow: hidden;
+    position: relative;
+    user-select: none;
+  }
+
+  /* Shared Watch Typography */
+  .score-num {
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 0.94;
+  }
+  .w-heading {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-weight: 700;
+  }
+  .clock-top-center {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(244, 247, 255, 0.85);
+    font-variant-numeric: tabular-nums;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .clock-top-right {
+    position: absolute;
+    top: 9px;
+    right: 18px;
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(244, 247, 255, 0.88);
+    font-variant-numeric: tabular-nums;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .clock-top-left-dot {
+    position: absolute;
+    top: 13px;
+    left: 18px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  /* Wear OS Live Split Court */
+  .wear-live {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    cursor: pointer;
+  }
+  .wear-arc-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .wear-dome {
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    background: var(--watch-canvas);
+  }
+  .wear-half {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding-top: 8px;
+    transition: background 0.2s;
+  }
+  .wear-half.left { padding-left: 10px; padding-right: 4px; }
+  .wear-half.right { padding-left: 4px; padding-right: 10px; }
+  .wear-divider { width: 2.5px; background: var(--watch-canvas); }
+  .wear-half .p-name {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    max-width: 88px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wear-half .p-score {
+    font-size: 62px;
+  }
+  .pips {
+    display: flex;
+    gap: 4px;
+    height: 10px;
+    align-items: center;
+    justify-content: center;
+  }
+  .pip {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(244, 247, 255, 0.28);
+  }
+  .pip.on { background: var(--ink); }
+  .wear-pill {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(6, 10, 20, 0.92);
+    border: 1px solid rgba(255, 94, 119, 0.8);
+    border-radius: 999px;
+    padding: 3px 11px;
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* Apple Watch Live Stacked Cards */
+  .apple-live {
+    width: 100%;
+    height: 100%;
+    padding: 28px 11px 10px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: radial-gradient(circle at 50% 0%, rgba(196, 44, 80, 0.28), #0a1222 52%, var(--watch-canvas) 100%);
+    cursor: pointer;
+  }
+  .apple-live.dimmed { background: #000; }
+  .aw-card {
+    flex: 1;
+    border-radius: 20px;
+    padding: 8px 13px 10px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid rgba(244, 247, 255, 0.1);
+    background: rgba(20, 32, 56, 0.92);
+    overflow: hidden;
+  }
+  .aw-card.serving-me {
+    background: linear-gradient(135deg, #8f2140, #5e162c);
+    border-color: rgba(255, 94, 119, 0.65);
+  }
+  .aw-card.serving-opp {
+    background: linear-gradient(135deg, #204b8e, #153161);
+    border-color: rgba(107, 155, 242, 0.65);
+  }
+  .aw-card.dimmed,
+  .aw-card.serving-me.dimmed,
+  .aw-card.serving-opp.dimmed {
+    background: #000;
+    border-color: rgba(244, 247, 255, 0.18);
+  }
+  .aw-card.dimmed.serving-me { border-color: rgba(255, 94, 119, 0.72); border-width: 1.5px; }
+  .aw-card.dimmed.serving-opp { border-color: rgba(107, 155, 242, 0.72); border-width: 1.5px; }
+  .aw-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .aw-card-name {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .aw-serve-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: rgba(244, 247, 255, 0.88);
+  }
+  .aw-sub {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(158, 176, 204, 0.78);
+  }
+  .aw-score { font-size: 54px; }
+  .aw-prog-track {
+    position: absolute;
+    left: 13px;
+    right: 13px;
+    bottom: 5px;
+    height: 3.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .aw-prog-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .aw-glass-pill {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(34, 56, 94, 0.72);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Scrollable Watch Views (Final, Picker, Confirm, Idle) */
+  .watch-scroll {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .watch-scroll::-webkit-scrollbar { display: none; }
+  .wear-pad { padding: 26px 20px 26px; align-items: center; gap: 7px; }
+  .apple-pad { padding: 28px 12px 14px; gap: 8px; }
+
+  .w-btn {
+    width: 100%;
+    border: none;
+    border-radius: 999px;
+    padding: 9px 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--watch-pill);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 0.1s, background 0.15s;
+  }
+  .w-btn:hover { background: var(--watch-pill-hi); }
+  .w-btn:active { transform: scale(0.97); }
+  .w-btn.primary {
+    background: var(--action);
+    color: #fff;
+    border: 1px solid rgba(255, 94, 119, 0.55);
+  }
+  .w-btn.primary:hover { background: #f0546e; }
+  .w-btn.glass {
+    background: rgba(34, 56, 94, 0.78);
+    border: 1px solid rgba(244, 247, 255, 0.16);
+    border-radius: 16px;
+  }
+  .w-btn.glass-primary {
+    background: linear-gradient(180deg, #ee506d, #cc2d4b);
+    border: 1px solid rgba(255, 130, 150, 0.5);
+    border-radius: 16px;
+  }
+  .w-btn.small-pair {
+    padding: 8px 8px;
+    font-size: 11.5px;
+  }
+  .btn-row {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+  }
+
+  /* Opponent Row */
+  .opp-row {
+    width: 100%;
+    border: 1px solid rgba(244, 247, 255, 0.1);
+    background: #14223c;
+    border-radius: 16px;
+    padding: 8px 11px;
+    color: var(--ink);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .opp-row:hover { background: #1d3156; border-color: rgba(255, 94, 119, 0.45); }
+  .opp-row.busy {
+    opacity: 0.48;
+    cursor: not-allowed;
+    background: #0f192d;
+  }
+  .opp-name {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .opp-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .mini-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(158, 176, 204, 0.16);
+    color: var(--muted);
+  }
+  .mini-tag.ready {
+    background: rgba(52, 211, 153, 0.16);
+    color: var(--green-ink);
+  }
+  .mini-tag.busy {
+    background: rgba(255, 202, 99, 0.14);
+    color: var(--gold);
+  }
+  .win-chip {
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: rgba(244, 247, 255, 0.08);
+    padding: 2px 7px;
+    border-radius: 8px;
+  }
+
+  /* Quick Confirm Controls */
+  .chip-row {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+  }
+  .toggle-chip {
+    flex: 1;
+    border-radius: 12px;
+    padding: 7px 6px;
+    background: #14223c;
+    border: 1px solid rgba(244, 247, 255, 0.14);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .toggle-chip span.k {
+    font-size: 9.5px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .toggle-chip.active {
+    border-color: var(--rose);
+    background: rgba(229, 72, 101, 0.18);
+  }
+
+  /* Wear EdgeButton */
+  .wear-edge-btn {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 146px;
+    height: 40px;
+    border: none;
+    border-radius: 26px 26px 64px 64px;
+    background: var(--action);
+    color: #fff;
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    z-index: 6;
+  }
+  .wear-edge-btn:hover { background: #f0546e; }
+
+  /* Ambient sync flash */
+  @keyframes syncPulse {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+    70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  }
+  .sync-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--green);
+    display: inline-block;
+  }
+  .sync-dot.flash { animation: syncPulse 0.9s ease-out 2; }
+  .sync-dot.amber { background: var(--gold); }
+
+  /* Rationale footer */
+  .rationale {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .rat-block h3 {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: var(--ink);
+  }
+  .rat-block p {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .toast-bar {
+    font-size: 12.5px;
+    color: var(--green-ink);
+    background: rgba(52, 211, 153, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: none;
+  }
+  .toast-bar.show { display: block; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="page-head">
+    <div class="brand-row">
+      <div class="brand-badge" aria-hidden="true">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="11" cy="11" r="7" fill="#f4f7ff"/>
+          <path d="M6.5 15.5L15.5 6.5" stroke="#15243e" stroke-width="2.4"/>
+          <circle cx="18.5" cy="18.5" r="3" fill="#ff5e77"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Option 1 — Fast-Lane Party Flow</h1>
+        <p class="subtitle">Two-tap opponent rotation optimized for speed between games: twin Final Score actions, compact opponent list, single-glance Quick Confirm strip, and silent wrist-down live sync.</p>
+      </div>
+    </div>
+    <div class="option-pill">2–3 taps to switch opponent</div>
+  </header>
+
+  <section class="controls-bar" aria-label="Interactive simulation controls">
+    <div class="seg-group" id="sceneTabs">
+      <button type="button" class="seg-btn active" data-scene="final">Final Score</button>
+      <button type="button" class="seg-btn" data-scene="picker">Opponent List</button>
+      <button type="button" class="seg-btn" data-scene="confirm">Quick Confirm</button>
+      <button type="button" class="seg-btn" data-scene="idle">Idle Home</button>
+      <button type="button" class="seg-btn" data-scene="live">Live &amp; Wrist-Down Sync</button>
+    </div>
+    <div class="sim-actions">
+      <button type="button" class="sim-btn" id="btnWrist">Wrist Down (AOD)</button>
+      <button type="button" class="sim-btn" id="btnOppPoint">+1 Opponent (Background Push)</button>
+      <button type="button" class="sim-btn" id="btnWakeSync">Simulate Pocket-Wake Sync</button>
+    </div>
+  </section>
+
+  <div class="toast-bar" id="simLog"></div>
+
+  <main class="stage">
+    <section class="device-card">
+      <div class="device-head">
+        <span class="device-title">Wear OS — Round 45mm</span>
+        <span class="device-meta" id="wearMeta">Final Score</span>
+      </div>
+      <div class="wear-bezel">
+        <div class="wear-crown"></div>
+        <div class="wear-screen" id="wearScreen"></div>
+      </div>
+      <p class="screen-caption" id="wearCaption"></p>
+    </section>
+
+    <section class="device-card">
+      <div class="device-head">
+        <span class="device-title">Apple Watch — Rectangular 45mm</span>
+        <span class="device-meta" id="appleMeta">Final Score · Live Activity suppressed</span>
+      </div>
+      <div class="apple-bezel">
+        <div class="apple-crown"></div>
+        <div class="apple-sidebtn"></div>
+        <div class="apple-screen" id="appleScreen"></div>
+      </div>
+      <p class="screen-caption" id="appleCaption"></p>
+    </section>
+  </main>
+
+  <section class="rationale">
+    <div class="rat-block">
+      <h3>Strengths</h3>
+      <p>Zero learning curve—stays 100% faithful to Uchiva's existing Wear OS and watchOS vertical patterns. Quick Confirm guarantees you never accidentally start a 21-point or wrong-mode game with sweaty hands.</p>
+    </div>
+    <div class="rat-block">
+      <h3>Trade-offs</h3>
+      <p>Takes one extra tap (Pick opponent → Confirm Start) compared to 1-tap direct launch in Option 2, though defaults (`To 11` + auto-detected `Two watches`) mean zero editing on 90% of matches.</p>
+    </div>
+    <div class="rat-block">
+      <h3>Sync &amp; Live Activity</h3>
+      <p>Background snapshot pushes update the dimmed AOD face silently (green pulse dot) with zero haptics. On iPhone, opening any match on Apple Watch suppresses the iOS Live Activity automatically so Smart Stack never hides the scoreboard.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+  const state = {
+    scene: 'final', // final | picker | confirm | idle | live
+    wristDown: false,
+    wakeSyncing: false,
+    ambientSyncFlash: false,
+    competition: 'Saturday Ping-Pong',
+    selectedOpponentId: 'liam',
+    target: 11,
+    twoWatch: true,
+    meName: 'Nazar',
+    liveOpponent: 'Liam',
+    myScore: 7,
+    oppScore: 6,
+    opponents: [
+      { id: 'liam', name: 'Liam', role: 'player', wins: 2, busy: false, watchReady: true },
+      { id: 'chloe', name: 'Chloe', role: 'guest', wins: 1, busy: false, watchReady: false },
+      { id: 'maya', name: 'Maya', role: 'player', wins: 4, busy: false, watchReady: true, lastPlayed: true },
+      { id: 'alex', name: 'Alex', role: 'player', wins: 3, busy: true, watchReady: true, busyNote: 'Playing Sam' },
+      { id: 'sam', name: 'Sam', role: 'operator', wins: 2, busy: true, watchReady: false, busyNote: 'Playing Alex' }
+    ]
+  };
+
+  const icons = {
+    rematch: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M13 8a5 5 0 1 1-1.3-3.36" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 2.5v2.8H9.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    switchOpp: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 5h9m0 0-2.5-2.5M12 5 9.5 7.5M13 11H4m0 0 2.5-2.5M4 11l2.5 2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    play: `<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.8 13 8l-8.5 5.2V2.8Z"/></svg>`,
+    back: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M10 3.5 5.5 8 10 12.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    sync: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.6M2.5 8a5.5 5.5 0 0 1 9.6-3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+  };
+
+  function getSelectedOpp() {
+    return state.opponents.find(o => o.id === state.selectedOpponentId) || state.opponents[0];
+  }
+
+  function showLog(msg) {
+    const el = document.getElementById('simLog');
+    el.textContent = msg;
+    el.classList.add('show');
+  }
+
+  function nextServerMe() {
+    const total = state.myScore + state.oppScore;
+    if (state.myScore >= state.target - 1 && state.oppScore >= state.target - 1) return total % 2 === 0;
+    return Math.floor(total / 2) % 2 === 0;
+  }
+
+  function servesRemaining() {
+    const total = state.myScore + state.oppScore;
+    if (state.myScore >= state.target - 1 && state.oppScore >= state.target - 1) return { rem: 1, tot: 1 };
+    return { rem: 2 - (total % 2), tot: 2 };
+  }
+
+  function openPicker() {
+    state.scene = 'picker';
+    state.wristDown = false;
+    render();
+  }
+
+  function pickOpponent(id) {
+    const opp = state.opponents.find(o => o.id === id);
+    if (!opp || opp.busy) return;
+    state.selectedOpponentId = id;
+    state.twoWatch = opp.watchReady;
+    state.scene = 'confirm';
+    render();
+  }
+
+  function startMatch() {
+    const opp = getSelectedOpp();
+    state.liveOpponent = opp.name;
+    state.myScore = 0;
+    state.oppScore = 0;
+    state.scene = 'live';
+    state.wristDown = false;
+    state.wakeSyncing = false;
+    showLog(`Started 0–0 vs ${opp.name} (To ${state.target} · ${state.twoWatch && opp.watchReady ? 'Two watches' : 'One scorer'}) in 1 HTTP round trip.`);
+    render();
+  }
+
+  function tapScore() {
+    if (state.scene !== 'live') return;
+    if (state.wristDown) {
+      state.wristDown = false;
+      showLog('Tap in Always-On mode only woke the display—no accidental point recorded.');
+      render();
+      return;
+    }
+    if (state.wakeSyncing) {
+      showLog('Two-watch wake guard held the tap for 220ms until wake snapshot confirmed, preventing a stale 409 rejection.');
+      return;
+    }
+    state.myScore += 1;
+    showLog(`Point saved for ${state.meName} (${state.myScore}–${state.oppScore}).`);
+    render();
+  }
+
+  function renderWearLive() {
+    const meServes = nextServerMe();
+    const turn = servesRemaining();
+    const p1 = Math.min(1, state.myScore / state.target);
+    const p2 = Math.min(1, state.oppScore / state.target);
+    const amb = state.wristDown;
+
+    // SVG arc helper for r=125 around (131,131)
+    const r = 125, cx = 131, cy = 131;
+    function arcPath(startDeg, sweepDeg) {
+      if (Math.abs(sweepDeg) < 0.5) return '';
+      const rad = d => d * Math.PI / 180;
+      const x1 = cx + r * Math.cos(rad(startDeg));
+      const y1 = cy + r * Math.sin(rad(startDeg));
+      const endDeg = startDeg + sweepDeg;
+      const x2 = cx + r * Math.cos(rad(endDeg));
+      const y2 = cy + r * Math.sin(rad(endDeg));
+      const large = Math.abs(sweepDeg) > 180 ? 1 : 0;
+      const sweep = sweepDeg >= 0 ? 1 : 0;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} ${sweep} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+    const pipsHtml = (active) => active ? Array.from({length: turn.tot}, (_, i) => `<span class="pip ${i < turn.rem ? 'on' : ''}"></span>`).join('') : '';
+    const pill = state.wakeSyncing
+      ? `<span class="sync-dot amber"></span> Syncing score…`
+      : `${meServes ? state.meName : state.liveOpponent} serves`;
+
+    return `
+      <div class="wear-live" onclick="tapScore()">
+        <svg class="wear-arc-svg" viewBox="0 0 262 262">
+          ${!amb ? `<path d="${arcPath(128, 104)}" fill="none" stroke="rgba(255,94,119,0.2)" stroke-width="5" stroke-linecap="round"/>` : ''}
+          <path d="${arcPath(128, 104 * p1)}" fill="none" stroke="${amb ? 'rgba(255,94,119,0.55)' : '#ff5e77'}" stroke-width="${amb ? 2.5 : 5}" stroke-linecap="round"/>
+          ${!amb ? `<path d="${arcPath(52, -104)}" fill="none" stroke="rgba(107,155,242,0.2)" stroke-width="5" stroke-linecap="round"/>` : ''}
+          <path d="${arcPath(52, -104 * p2)}" fill="none" stroke="${amb ? 'rgba(107,155,242,0.45)' : '#6b9bf2'}" stroke-width="${amb ? 2.5 : 5}" stroke-linecap="round"/>
+          ${amb ? `<path d="${meServes ? 'M 131 10 A 121 121 0 0 0 131 252 Z' : 'M 131 10 A 121 121 0 0 1 131 252 Z'}" fill="none" stroke="${meServes ? 'rgba(255,94,119,0.65)' : 'rgba(107,155,242,0.65)'}" stroke-width="1.5"/>` : ''}
+        </svg>
+        <div class="wear-dome">
+          <div class="wear-half left" style="background:${amb ? '#000' : (meServes ? 'var(--serve-cranberry)' : 'var(--watch-idle)')}">
+            <div class="p-name">${state.meName}</div>
+            <div class="score-num p-score">${state.myScore}</div>
+            <div class="pips">${pipsHtml(meServes)}</div>
+          </div>
+          <div class="wear-divider"></div>
+          <div class="wear-half right" style="background:${amb ? '#000' : (!meServes ? 'var(--serve-cobalt)' : 'var(--watch-idle)')}">
+            <div class="p-name" style="color:${!meServes ? 'var(--ink)' : 'var(--muted)'}">${state.liveOpponent}</div>
+            <div class="score-num p-score" style="opacity:${!meServes ? 1 : 0.8}">${state.oppScore}</div>
+            <div class="pips">${pipsHtml(!meServes)}</div>
+          </div>
+        </div>
+        ${!amb ? `<div class="clock-top-center">19:42</div>` : `<div class="clock-top-center" style="display:flex;align-items:center;gap:5px;color:#9eb0cc"><span class="sync-dot ${state.ambientSyncFlash ? 'flash' : ''}"></span>${state.ambientSyncFlash ? 'Synced' : 'AOD live'}</div>`}
+        ${!amb ? `<div class="wear-pill" style="border-color:${state.wakeSyncing ? 'var(--gold)' : (meServes ? 'var(--rose)' : 'var(--cobalt)')}">${pill}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function renderAppleLive() {
+    const meServes = nextServerMe();
+    const turn = servesRemaining();
+    const p1 = Math.min(100, (state.myScore / state.target) * 100);
+    const p2 = Math.min(100, (state.oppScore / state.target) * 100);
+    const amb = state.wristDown;
+    const pips = Array.from({length: turn.tot}, (_, i) => `<span class="pip ${i < turn.rem ? 'on' : ''}"></span>`).join('');
+    const pillText = state.wakeSyncing ? 'Syncing score…' : (state.twoWatch ? 'Tap to score' : 'Tap: you · Swipe: opp');
+
+    return `
+      <div class="apple-live ${amb ? 'dimmed' : ''}" onclick="tapScore()">
+        <div class="clock-top-left-dot" style="color:${amb ? '#6ee7b7' : '#9eb0cc'}">
+          ${amb ? `<span class="sync-dot ${state.ambientSyncFlash ? 'flash' : ''}"></span><span>${state.ambientSyncFlash ? 'Synced' : 'Live sync'}</span>` : ''}
+        </div>
+        <div class="clock-top-right">19:42</div>
+        <div class="aw-card ${meServes ? 'serving-me' : ''} ${amb ? 'dimmed' : ''}">
+          <div class="aw-card-meta">
+            <div class="aw-card-name">${state.meName}</div>
+            ${meServes ? `<div class="aw-serve-row">${pips} <span>SERVES</span></div>` : `<div class="aw-sub">to ${state.target}</div>`}
+          </div>
+          <div class="score-num aw-score">${state.myScore}</div>
+          ${!amb ? `<div class="aw-prog-track"><div class="aw-prog-fill" style="width:${p1}%;background:var(--rose)"></div></div>` : ''}
+        </div>
+        <div class="aw-card ${!meServes ? 'serving-opp' : ''} ${amb ? 'dimmed' : ''}">
+          <div class="aw-card-meta">
+            <div class="aw-card-name" style="color:${!meServes ? 'var(--ink)' : 'var(--muted)'}">${state.liveOpponent}</div>
+            ${!meServes ? `<div class="aw-serve-row">${pips} <span>SERVES</span></div>` : `<div class="aw-sub">to ${state.target}</div>`}
+          </div>
+          <div class="score-num aw-score" style="opacity:${!meServes ? 1 : 0.8}">${state.oppScore}</div>
+          ${!amb ? `<div class="aw-prog-track"><div class="aw-prog-fill" style="width:${p2}%;background:var(--cobalt)"></div></div>` : ''}
+        </div>
+        ${!amb ? `<div class="aw-glass-pill"><span class="sync-dot ${state.wakeSyncing ? 'amber' : ''}" style="background:${state.wakeSyncing ? 'var(--gold)' : (meServes ? 'var(--rose)' : 'var(--cobalt)')}"></span>${pillText}</div>` : `<div style="height:22px"></div>`}
+      </div>
+    `;
+  }
+
+  function renderFinal(platform) {
+    const isWear = platform === 'wear';
+    return `
+      <div class="watch-scroll ${isWear ? 'wear-pad' : 'apple-pad'}" style="justify-content:center;align-items:center;text-align:center;background:radial-gradient(circle at 50% 40%, rgba(229,72,101,0.22), var(--watch-canvas) 70%);">
+        ${isWear ? `<div class="clock-top-center">19:42</div>` : `<div class="clock-top-right">19:42</div>`}
+        <div class="w-heading" style="font-size:14px;color:#ffd1da;">${state.meName} wins</div>
+        <div class="score-num" style="font-size:${isWear ? '50px' : '56px'};margin:2px 0;">11 – 8</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">${state.meName} · Maya</div>
+        <div class="btn-row">
+          <button class="w-btn ${isWear ? 'primary' : 'glass-primary'} small-pair" onclick="state.liveOpponent='Maya';state.myScore=0;state.oppScore=0;state.scene='live';render();showLog('Started rematch vs Maya.');">${icons.rematch} Rematch</button>
+          <button class="w-btn ${isWear ? '' : 'glass'} small-pair" onclick="openPicker()">${icons.switchOpp} Next</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:6px;">Swipe up for Finish / Undo</div>
+      </div>
+    `;
+  }
+
+  function renderPicker(platform) {
+    const isWear = platform === 'wear';
+    const rows = state.opponents.map(o => `
+      <button class="opp-row ${o.busy ? 'busy' : ''}" onclick="pickOpponent('${o.id}')">
+        <div>
+          <div class="opp-name">${o.name} ${o.role === 'guest' ? '<span class="mini-tag">Guest</span>' : ''}</div>
+          <div class="opp-sub">${o.busy ? o.busyNote : (o.lastPlayed ? 'Just played' : (o.watchReady ? 'Watch ready' : 'One scorer'))}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          ${o.busy ? `<span class="mini-tag busy">Playing</span>` : `<span class="win-chip">${o.wins}W</span>`}
+        </div>
+      </button>
+    `).join('');
+
+    return `
+      <div class="watch-scroll ${isWear ? 'wear-pad' : 'apple-pad'}" style="background:linear-gradient(180deg,#111d36,var(--watch-canvas) 65%);">
+        ${isWear ? `<div class="clock-top-center">19:42</div>` : `<div class="clock-top-right">19:42</div>`}
+        <div style="width:100%;display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
+          <span class="w-heading" style="font-size:13.5px;">Next opponent</span>
+          <span style="font-size:10px;color:var(--muted);">3 free</span>
+        </div>
+        <div style="width:100%;font-size:10.5px;color:var(--muted);margin-bottom:4px;text-align:${isWear ? 'center' : 'left'};">${state.competition}</div>
+        ${rows}
+      </div>
+    `;
+  }
+
+  function renderConfirm(platform) {
+    const isWear = platform === 'wear';
+    const opp = getSelectedOpp();
+    const canTwo = opp.watchReady;
+    const modeLabel = (canTwo && state.twoWatch) ? 'Two watches' : 'One scorer';
+
+    return `
+      <div class="watch-scroll ${isWear ? 'wear-pad' : 'apple-pad'}" style="padding-bottom:${isWear ? '46px' : '14px'};justify-content:center;align-items:center;background:radial-gradient(circle at 50% 15%, rgba(229,72,101,0.22), var(--watch-canvas) 70%);">
+        ${isWear ? `<div class="clock-top-center">19:42</div>` : `<div class="clock-top-right">19:42</div>`}
+        <div style="font-size:10.5px;color:var(--muted);">${state.competition}</div>
+        <div class="w-heading" style="font-size:17px;margin-bottom:4px;">vs. ${opp.name}</div>
+        <div class="chip-row">
+          <button class="toggle-chip active" onclick="state.target = state.target === 11 ? 21 : 11; render();">
+            <span class="k">Target</span>
+            <span>To ${state.target}</span>
+          </button>
+          <button class="toggle-chip ${canTwo && state.twoWatch ? 'active' : ''}" onclick="${canTwo ? 'state.twoWatch = !state.twoWatch; render();' : ''}" style="${canTwo ? '' : 'opacity:0.75;cursor:default;'}">
+            <span class="k">Scoring</span>
+            <span>${modeLabel}</span>
+          </button>
+        </div>
+        ${!isWear ? `
+          <button class="w-btn glass-primary" style="margin-top:6px;padding:11px;" onclick="startMatch()">${icons.play} Start match</button>
+          <button class="w-btn glass" style="padding:7px;font-size:11.5px;" onclick="openPicker()">${icons.back} Change opponent</button>
+        ` : `
+          <button class="w-btn" style="margin-top:4px;padding:6px;font-size:11px;" onclick="openPicker()">${icons.back} Back</button>
+        `}
+      </div>
+      ${isWear ? `<button class="wear-edge-btn" onclick="startMatch()">${icons.play} Start</button>` : ''}
+    `;
+  }
+
+  function renderIdle(platform) {
+    const isWear = platform === 'wear';
+    return `
+      <div class="watch-scroll ${isWear ? 'wear-pad' : 'apple-pad'}" style="justify-content:center;align-items:center;text-align:center;padding-bottom:${isWear ? '46px' : '14px'};background:radial-gradient(circle at 50% 15%, rgba(229,72,101,0.28), #0c162b 55%, var(--watch-canvas) 100%);">
+        ${isWear ? `<div class="clock-top-center">19:42</div>` : `<div class="clock-top-right">19:42</div>`}
+        <div style="width:40px;height:40px;border-radius:12px;background:#15243e;border:1.5px solid rgba(255,94,119,0.5);display:grid;place-items:center;margin-bottom:4px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" fill="#f4f7ff"/><path d="M6.5 15.5L15.5 6.5" stroke="#15243e" stroke-width="2.4"/><circle cx="18.5" cy="18.5" r="3" fill="#ff5e77"/></svg>
+        </div>
+        <div class="w-heading" style="font-size:15px;">${state.competition}</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">3 opponents free · linked</div>
+        ${!isWear ? `<button class="w-btn glass-primary" style="padding:11px;" onclick="openPicker()">${icons.play} New match</button>` : ''}
+        <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.35);font-size:10.5px;font-weight:600;color:var(--green-ink);margin-top:4px;">
+          <span class="sync-dot"></span> ${isWear ? 'Phone linked' : 'iPhone linked'}
+        </div>
+      </div>
+      ${isWear ? `<button class="wear-edge-btn" onclick="openPicker()">${icons.play} New match</button>` : ''}
+    `;
+  }
+
+  function render() {
+    document.querySelectorAll('#sceneTabs .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.scene === state.scene);
+    });
+    document.getElementById('btnWrist').classList.toggle('on', state.wristDown);
+    document.getElementById('btnWakeSync').classList.toggle('warn', state.wakeSyncing);
+
+    const wearEl = document.getElementById('wearScreen');
+    const appleEl = document.getElementById('appleScreen');
+    const captions = {
+      final: [
+        'Twin Rematch + Next pills sit right under the 11–8 final score. Tap Next to jump straight into the competition roster.',
+        'Apple Watch pairs Liquid Glass Rematch + Next buttons—zero phone unlock needed to rotate to the next player.'
+      ],
+      picker: [
+        'Available roster members sort to the top with win counts and watch-readiness; players already at another table show dimmed as Playing.',
+        'Tap any available opponent (try Liam or Chloe) to jump into the single-glance Quick Confirm screen.'
+      ],
+      confirm: [
+        'One-tap toggles for To 11/21 and Two watches/One scorer sit above Wear OS’s curved cranberry EdgeButton.',
+        'Smart defaults auto-select Two watches when ready and To 11 from your last game—tap Start match to enter 0–0 live play.'
+      ],
+      idle: [
+        'When an open competition exists, the idle hero promotes New match into Wear OS’s curved EdgeButton.',
+        'Instead of telling you to open iPhone, Apple Watch puts New match directly on the first screen.'
+      ],
+      live: [
+        state.wristDown ? 'Wear OS Ambient OLED: pushed snapshots silently update the score and historyVersion while wrist is lowered.' : 'Tap the watch face to score. Try Wrist Down + Background Push to see silent ambient sync.',
+        state.wristDown ? 'Apple Watch AOD: iPhone pushes compact WatchSnapshot via applicationContext while dimmed—no Smart Stack Live Activity cover.' : 'Tap the watch face to score. Live Activity is automatically suppressed on iPhone while Apple Watch is active.'
+      ]
+    };
+    const metaLabel = {
+      final: 'Final Score',
+      picker: 'Opponent Picker',
+      confirm: 'Quick Confirm',
+      idle: 'Idle Home',
+      live: state.wristDown ? 'Ambient / Wrist Down' : 'Live Match'
+    }[state.scene];
+
+    document.getElementById('wearMeta').textContent = metaLabel;
+    document.getElementById('appleMeta').textContent = `${metaLabel} · Live Activity suppressed`;
+    document.getElementById('wearCaption').textContent = captions[state.scene][0];
+    document.getElementById('appleCaption').textContent = captions[state.scene][1];
+
+    if (state.scene === 'final') {
+      wearEl.innerHTML = renderFinal('wear');
+      appleEl.innerHTML = renderFinal('apple');
+    } else if (state.scene === 'picker') {
+      wearEl.innerHTML = renderPicker('wear');
+      appleEl.innerHTML = renderPicker('apple');
+    } else if (state.scene === 'confirm') {
+      wearEl.innerHTML = renderConfirm('wear');
+      appleEl.innerHTML = renderConfirm('apple');
+    } else if (state.scene === 'idle') {
+      wearEl.innerHTML = renderIdle('wear');
+      appleEl.innerHTML = renderIdle('apple');
+    } else {
+      wearEl.innerHTML = renderWearLive();
+      appleEl.innerHTML = renderAppleLive();
+    }
+  }
+
+  document.querySelectorAll('#sceneTabs .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.scene = btn.dataset.scene;
+      if (state.scene !== 'live') { state.wristDown = false; state.wakeSyncing = false; }
+      render();
+    });
+  });
+
+  document.getElementById('btnWrist').addEventListener('click', () => {
+    state.scene = 'live';
+    state.wristDown = !state.wristDown;
+    if (!state.wristDown) state.ambientSyncFlash = false;
+    showLog(state.wristDown
+      ? 'Wrist lowered into Always-On mode. Now click "+1 Opponent (Background Push)" to watch both watches update silently.'
+      : 'Wrist raised—score and historyVersion are already fresh (0ms wait).');
+    render();
+  });
+
+  document.getElementById('btnOppPoint').addEventListener('click', () => {
+    state.scene = 'live';
+    state.oppScore += 1;
+    state.ambientSyncFlash = state.wristDown;
+    showLog(state.wristDown
+      ? `Background snapshot pushed while wrist was down! Both watches updated silently to ${state.myScore}–${state.oppScore} (zero haptics, fresh historyVersion).`
+      : `Remote opponent point synced live to ${state.myScore}–${state.oppScore}.`);
+    render();
+  });
+
+  document.getElementById('btnWakeSync').addEventListener('click', () => {
+    state.scene = 'live';
+    state.wristDown = false;
+    state.wakeSyncing = true;
+    showLog('Simulated pocket-locked iPhone wake: watch shows brief Syncing pill and buffers two-watch taps until the wake snapshot settles.');
+    render();
+    setTimeout(() => {
+      state.wakeSyncing = false;
+      render();
+    }, 1800);
+  });
+
+  Object.assign(window, { openPicker, pickOpponent, startMatch, tapScore });
+  render();
+</script>
+</body>
+</html>

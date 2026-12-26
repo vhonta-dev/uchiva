@@ -238,6 +238,48 @@ export class CompetitionsService {
     return { games: await this.dao.activeGames(actorId) };
   }
 
+  async watchSetup(actorId: string) {
+    const { competitions, roster, callerReady } = await this.dao.watchSetup(
+      actorId,
+      nowSeconds(),
+    );
+    const byCompetition = Map.groupBy(roster, (row) => row.competition_id);
+    return {
+      competitions: competitions
+        .map((competition) => {
+          const members = byCompetition.get(competition.id) ?? [];
+          const opponents = members
+            .map((member) => ({
+              id: member.id,
+              name: member.display_name,
+              role: member.role,
+              wins: member.wins,
+              inActiveGame: member.in_active_game,
+              twoWatchEligible:
+                callerReady && member.role !== "guest" && member.watch_ready,
+            }))
+            .sort((a, b) => {
+              if (a.inActiveGame !== b.inActiveGame) {
+                return a.inActiveGame ? 1 : -1;
+              }
+              const aLast = a.id === competition.last_opponent_id;
+              const bLast = b.id === competition.last_opponent_id;
+              if (aLast !== bLast) return aLast ? 1 : -1;
+              return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+            });
+          return {
+            competitionId: competition.id,
+            competitionName: competition.name,
+            defaultTarget: competition.last_target ?? 11,
+            viewerRole: competition.viewer_role,
+            lastOpponentId: competition.last_opponent_id,
+            opponents,
+          };
+        })
+        .filter((competition) => competition.opponents.length > 0),
+    };
+  }
+
   async detail(id: string, viewer: CompetitionViewer) {
     const viewerId = viewer.playerId;
     const { competition, roster, games, targets } = await this.dao.detail(
@@ -596,6 +638,7 @@ export class CompetitionsService {
       secondPlayerId: string;
       target: number;
       scoringMode?: ScoringMode;
+      actionId?: string;
     },
   ) {
     const { firstId, secondId, canUseTwoWatch } = await this.gamePair(
@@ -618,6 +661,7 @@ export class CompetitionsService {
       secondId,
       input.target,
       scoringMode,
+      input.actionId?.toLowerCase(),
     );
   }
 
@@ -829,8 +873,9 @@ export class CompetitionsService {
     secondId: string,
     target: number,
     scoringMode: ScoringMode,
+    creationActionId?: string,
   ) {
-    const { game, conflict, revision } = await this.dao.createGame({
+    const { existing, game, conflict, revision } = await this.dao.createGame({
       id: randomUUID(),
       competitionId,
       creatorId,
@@ -841,7 +886,31 @@ export class CompetitionsService {
       createdAt: new Date().toISOString(),
       rematchOfId: null,
       randomFirstServerId: randomInt(2) === 0 ? firstId : secondId,
+      creationActionId,
     });
+    if (existing) {
+      const samePair =
+        (existing.first_player_id === firstId &&
+          existing.second_player_id === secondId) ||
+        (existing.first_player_id === secondId &&
+          existing.second_player_id === firstId);
+      if (
+        existing.creator_id !== creatorId ||
+        !samePair ||
+        existing.target !== target ||
+        existing.scoring_mode !== scoringMode
+      ) {
+        throw apiError(
+          409,
+          "GAME_CREATION_ACTION_CONFLICT",
+          "This action ID was already used for a different match.",
+        );
+      }
+      return {
+        body: withCompetitionRevision(gameView(existing), revision),
+        revision: undefined,
+      };
+    }
     if (!game) {
       if (conflict) throw playerBusy();
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");

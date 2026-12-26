@@ -25,18 +25,22 @@ private struct WatchRoot: View {
     private let gold = Color(uchiva: UchivaTokens.Dark.liveText)
     private let canvasDark = Color(uchiva: 0x060A14)
     private let linkedGreen = Color(uchiva: 0x34D399)
+    private let linkedGreenInk = Color(uchiva: 0x6EE7B7)
 
     private var hasActiveContent: Bool {
         let hasActiveGames = store.offers?.activeGames?.isEmpty == false
         let hasCreated = store.offers?.created != nil
         let hasInvites = store.offers?.invitations.isEmpty == false
         let hasPending = store.outbox.points.first?.game != nil || store.outbox.management?.game != nil
-        return hasActiveGames || hasCreated || hasInvites || hasPending
+        let hasCompetitions = !store.openCompetitions.isEmpty
+        return hasActiveGames || hasCreated || hasInvites || hasPending || hasCompetitions
     }
 
     var body: some View {
         Group {
-            if let selected = store.selected {
+            if let competitionId = store.rosterCompetitionId {
+                WatchMatchSetupView(store: store, competitionId: competitionId)
+            } else if let selected = store.selected {
                 if let snapshot = store.snapshot {
                     WatchGameView(store: store, snapshot: snapshot, interactive: interactive).id(selected)
                 } else {
@@ -67,6 +71,10 @@ private struct WatchRoot: View {
                     if let games = store.offers?.activeGames, !games.isEmpty {
                         ForEach(Array(games.enumerated()), id: \.element.id) { index, activeGame in
                             activeGameHeroCard(activeGame, primary: index == 0)
+                        }
+                    } else if !store.openCompetitions.isEmpty {
+                        ForEach(Array(store.openCompetitions.enumerated()), id: \.element.id) { index, competition in
+                            competitionHubCard(competition, primary: index == 0)
                         }
                     } else if hasActiveContent {
                         legacyOffersContent
@@ -134,6 +142,71 @@ private struct WatchRoot: View {
         }
     }
 
+    private func competitionHubCard(_ competition: WatchCompetitionSetup, primary: Bool) -> some View {
+        let palette: [Color] = [
+            Color(uchiva: 0x7A2540), Color(uchiva: 0x2B4A82), Color(uchiva: 0x39465C), Color(uchiva: 0x234A3C),
+        ]
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("OPEN COMPETITION")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(0.5)
+                    .foregroundStyle(gold)
+                Spacer(minLength: 4)
+                Text("\(competition.availableCount) free")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(linkedGreenInk)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(linkedGreen.opacity(0.16), in: Capsule())
+            }
+
+            Text(competition.competitionName)
+                .font(UchivaFont.heading(15, relativeTo: .headline))
+                .foregroundStyle(ink)
+                .lineLimit(2)
+
+            HStack(spacing: 6) {
+                HStack(spacing: -6) {
+                    ForEach(Array(competition.opponents.prefix(3).enumerated()), id: \.element.id) { idx, opponent in
+                        Text(opponent.initials)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(ink)
+                            .frame(width: 22, height: 22)
+                            .background(palette[idx % palette.count], in: Circle())
+                            .overlay(Circle().stroke(Color(uchiva: 0x121E36), lineWidth: 1.5))
+                    }
+                    if competition.opponents.count > 3 {
+                        Text("+\(competition.opponents.count - 3)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(ink)
+                            .frame(width: 22, height: 22)
+                            .background(palette[3], in: Circle())
+                            .overlay(Circle().stroke(Color(uchiva: 0x121E36), lineWidth: 1.5))
+                    }
+                }
+                Spacer(minLength: 4)
+                if let leader = competition.leader, leader.wins > 0 {
+                    Text("\(leader.name) \(leader.wins)W")
+                        .font(.caption2)
+                        .foregroundStyle(mutedInk)
+                        .lineLimit(1)
+                }
+            }
+
+            Button("Pick opponent") { store.openRoster(for: competition.competitionId) }
+                .watchGlassButton(prominent: primary)
+                .tint(action)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(uchiva: 0x121E36).opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(primary ? rose.opacity(0.45) : ink.opacity(0.12), lineWidth: 1)
+        )
+    }
+
     private var courtsideReadyHero: some View {
         VStack(spacing: 8) {
             ZStack {
@@ -164,7 +237,7 @@ private struct WatchRoot: View {
                     .frame(width: 6, height: 6)
                 Text(store.status ?? "iPhone linked")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(store.status == nil ? Color(uchiva: 0x6EE7B7) : gold)
+                    .foregroundStyle(store.status == nil ? linkedGreenInk : gold)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)

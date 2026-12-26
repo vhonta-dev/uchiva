@@ -62,15 +62,122 @@ public struct WatchActiveGame: Codable, Identifiable, Sendable {
     public var displaySecondScore: Int { secondScore ?? opponentScore }
 }
 
+public struct WatchOpponentOption: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let role: String
+    public let wins: Int
+    public let inActiveGame: Bool
+    public let twoWatchEligible: Bool
+
+    public var isGuest: Bool { role == "guest" }
+    public var isOperator: Bool { role == "operator" }
+
+    public var initials: String {
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+        if parts.count >= 2, let a = parts.first?.first, let b = parts.last?.first {
+            return "\(a)\(b)".uppercased()
+        }
+        return String(name.prefix(2)).uppercased()
+    }
+
+    public init(
+        id: String,
+        name: String,
+        role: String,
+        wins: Int,
+        inActiveGame: Bool,
+        twoWatchEligible: Bool
+    ) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.wins = wins
+        self.inActiveGame = inActiveGame
+        self.twoWatchEligible = twoWatchEligible
+    }
+}
+
+public struct WatchCompetitionSetup: Codable, Identifiable, Equatable, Sendable {
+    public let competitionId: String
+    public let competitionName: String
+    public let defaultTarget: Int
+    public let viewerRole: WatchViewerRole?
+    public let lastOpponentId: String?
+    public let opponents: [WatchOpponentOption]
+
+    public var id: String { competitionId }
+    public var availableCount: Int { opponents.filter { !$0.inActiveGame }.count }
+    public var leader: WatchOpponentOption? {
+        opponents.max { lhs, rhs in
+            if lhs.wins != rhs.wins { return lhs.wins < rhs.wins }
+            return lhs.name > rhs.name
+        }
+    }
+
+    public init(
+        competitionId: String,
+        competitionName: String,
+        defaultTarget: Int,
+        viewerRole: WatchViewerRole? = nil,
+        lastOpponentId: String? = nil,
+        opponents: [WatchOpponentOption]
+    ) {
+        self.competitionId = competitionId
+        self.competitionName = competitionName
+        self.defaultTarget = defaultTarget
+        self.viewerRole = viewerRole
+        self.lastOpponentId = lastOpponentId
+        self.opponents = opponents
+    }
+}
+
+public struct WatchCreateGameRequest: Codable, Equatable, Sendable {
+    public let actionId: String
+    public let competitionId: String
+    public let opponentId: String
+    public let target: Int
+    public let scoringMode: ScoringMode
+
+    public init(
+        actionId: String = UUID().uuidString.lowercased(),
+        competitionId: String,
+        opponentId: String,
+        target: Int,
+        scoringMode: ScoringMode
+    ) {
+        self.actionId = actionId
+        self.competitionId = competitionId
+        self.opponentId = opponentId
+        self.target = target
+        self.scoringMode = scoringMode
+    }
+
+    public var valid: Bool {
+        UUID(uuidString: actionId) != nil &&
+            UUID(uuidString: competitionId) != nil &&
+            UUID(uuidString: opponentId) != nil &&
+            (target == 11 || target == 21) &&
+            (scoringMode == .single || scoringMode == .twoWatch)
+    }
+}
+
 public struct WatchOffers: Codable, Sendable {
     public let created: GameReference?
     public let invitations: [GameInvitation]
     public let activeGames: [WatchActiveGame]?
+    public let openCompetitions: [WatchCompetitionSetup]?
 
-    public init(created: GameReference?, invitations: [GameInvitation], activeGames: [WatchActiveGame]? = nil) {
+    public init(
+        created: GameReference?,
+        invitations: [GameInvitation],
+        activeGames: [WatchActiveGame]? = nil,
+        openCompetitions: [WatchCompetitionSetup]? = nil
+    ) {
         self.created = created
         self.invitations = invitations
         self.activeGames = activeGames
+        self.openCompetitions = openCompetitions
     }
 }
 
@@ -217,10 +324,12 @@ public struct WatchCommand: Codable, Equatable, Sendable {
 }
 
 public struct WatchRequest: Codable, Sendable {
-    public enum Operation: String, Codable, Sendable { case offers, snapshot, command, openOnPhone }
+    public enum Operation: String, Codable, Sendable {
+        case offers, snapshot, command, openOnPhone, watchSetup, createGame
+    }
 
     public static let currentVersion = 1
-    public static let scoringProtocolVersion = 4
+    public static let scoringProtocolVersion = 5
     public static let readinessContextKey = "uchiva-two-watch-scoring"
     public let scoringProtocol: Int?
     public let version: Int
@@ -229,10 +338,12 @@ public struct WatchRequest: Codable, Sendable {
     public let game: GameReference?
     public let command: WatchCommand?
     public let invitationId: String?
+    public let createGame: WatchCreateGameRequest?
 
     public init(
         operation: Operation, account: WatchAccount? = nil, game: GameReference? = nil,
-        command: WatchCommand? = nil, invitationId: String? = nil
+        command: WatchCommand? = nil, invitationId: String? = nil,
+        createGame: WatchCreateGameRequest? = nil
     ) {
         version = Self.currentVersion
         scoringProtocol = Self.scoringProtocolVersion
@@ -241,6 +352,7 @@ public struct WatchRequest: Codable, Sendable {
         self.game = game
         self.command = command
         self.invitationId = invitationId
+        self.createGame = createGame
     }
 }
 
@@ -255,6 +367,7 @@ public struct WatchReply: Codable, Sendable {
     public var offers: WatchOffers?
     public var snapshot: WatchSnapshot?
     public var successor: WatchSnapshot.Successor?
+    public var competitions: [WatchCompetitionSetup]?
     public var actionId: String?
     public var message: String?
     public var code: String?
