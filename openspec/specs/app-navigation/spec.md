@@ -8,7 +8,7 @@ Provide registered players with top-level navigation to competitions and the pla
 
 ### Requirement: Navigate between competitions and players
 
-The web app SHALL provide an accessible hamburger menu at mobile widths and a persistent sidebar at desktop widths. The Android phone app SHALL provide a labeled hamburger menu. These controls SHALL be available to registered players and link to Competitions and Players. The Android phone menu SHALL also link to Stats.
+The web app SHALL provide an accessible hamburger menu at mobile widths and a persistent sidebar at desktop and landscape tablet widths. The Android app SHALL provide a labeled navigation menu (adapting to tablet layouts) linking to Competitions, Players, and Stats. When Courtside Lock is active on web or Android, navigation chrome and back navigation SHALL be suppressed until the user completes the hold-to-unlock gesture.
 
 #### Scenario: Navigate on a phone
 
@@ -17,8 +17,13 @@ The web app SHALL provide an accessible hamburger menu at mobile widths and a pe
 
 #### Scenario: Navigate on desktop web
 
-- **WHEN** a registered player uses the application at desktop width
-- **THEN** both destinations are visible in a sidebar and the link for the current section is identified
+- **WHEN** a registered player uses the web application at desktop or landscape tablet width
+- **THEN** navigation destinations are visible in a sidebar and the link for the current section is identified
+
+#### Scenario: Suppress navigation while Courtside Lock is active on web or Android
+
+- **WHEN** a scorer enables Courtside Lock on a `courtside` scoreboard on web or Android phone or tablet
+- **THEN** top-level navigation menus, sidebars, and back navigation (including Android system back) are disabled until the user completes the hold-to-unlock gesture
 
 #### Scenario: Dismiss the web menu with a keyboard
 
@@ -27,14 +32,19 @@ The web app SHALL provide an accessible hamburger menu at mobile widths and a pe
 
 ### Requirement: Navigate the native iPhone app
 
-The iPhone app SHALL give signed-in players access to Competitions, Stats, and Players from its main navigation. Account and privacy actions SHALL be discoverable from the app. A player SHALL be able to return from a scoreboard to the competition or Stats view that opened it.
+The native Apple app SHALL run on both iPhone and iPad and give signed-in players access to Competitions, Stats, and Players from its main navigation, with account and privacy actions discoverable from the app. A player SHALL be able to return from an unlocked scoreboard to its source view; while Courtside Lock is active, navigation bars, tab bars, and back-swipe gestures SHALL be suppressed until unlocked.
 
 #### Scenario: Move between phone destinations
 
-- **WHEN** a signed-in player opens the main navigation on iPhone
+- **WHEN** a signed-in player opens the main navigation on iPhone or iPad
 - **THEN** the player can reach Competitions, Stats, Players, Sign out, Delete account, and the privacy policy
 
 #### Scenario: Return from the scoreboard
 
-- **WHEN** a player returns from a scoreboard opened from a competition or Stats
+- **WHEN** a player returns from an unlocked scoreboard opened from a competition or Stats
 - **THEN** the app restores the source view and its relevant selection
+
+#### Scenario: Suppress navigation while Courtside Lock is active on iPhone or iPad
+
+- **WHEN** a scorer enables Courtside Lock on a `courtside` scoreboard on iPhone or iPad
+- **THEN** the navigation bar, tab bar, and back-swipe gesture are hidden or disabled until the user completes the hold-to-unlock gesture
