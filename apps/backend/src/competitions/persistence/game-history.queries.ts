@@ -254,7 +254,7 @@ const correctionCommands = sql`
         END
       LEFT JOIN competition_roster AS recipient
         ON recipient.competition_id = g.competition_id
-        AND recipient.member_id = c.request_json::jsonb ->> 'playerId'
+        AND recipient.member_id::text = c.request_json::jsonb ->> 'playerId'
       LEFT JOIN players AS recipient_player ON recipient_player.id = recipient.player_id
       LEFT JOIN game_events AS finished ON finished.game_id = c.game_id AND finished.command_id = c.command_id
         AND finished.kind = 'finished' AND c.kind = 'award_point'`;
@@ -404,14 +404,14 @@ export const historyQueries = {
       ) AS replay ON TRUE
       LEFT JOIN competition_roster AS undo_roster
         ON undo_roster.competition_id = g.competition_id
-        AND undo_roster.member_id = CASE
+        AND undo_roster.member_id::text = CASE
           WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN last_cmd.player_id
           ELSE replay.undo_player_id
         END
       LEFT JOIN players AS undo_player ON undo_player.id = undo_roster.player_id
       LEFT JOIN competition_roster AS redo_roster
         ON redo_roster.competition_id = g.competition_id
-        AND redo_roster.member_id = CASE
+        AND redo_roster.member_id::text = CASE
           WHEN last_corr.kind IN ('point_awarded', 'abandoned') THEN NULL
           ELSE replay.redo_player_id
         END
@@ -429,7 +429,7 @@ export const historyQueries = {
       WHERE g.competition_id = ${competitionId}
         AND (g.creator_id = ${viewerId}
           OR (g.scoring_mode = 'two-watch' AND ${viewerId} IN (g.first_player_id, g.second_player_id)))
-        AND (${gameId}::text IS NULL OR g.id = ${gameId}) AND NOT ${correctionsLocked}
+        AND (${gameId}::uuid IS NULL OR g.id = ${gameId}) AND NOT ${correctionsLocked}
       ORDER BY g.id, e.sequence`,
   rallyCommands: (
     competitionId: string,

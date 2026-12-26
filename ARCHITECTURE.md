@@ -22,6 +22,8 @@ The shared [database provider](apps/backend/src/infrastructure/database/database
 
 Private profile photos and immutable account-deletion receipts are stored in the enrolled private Google Cloud Storage bucket (`ASSET_BUCKET`) accessed via short-lived workload identity credentials in [`AvatarStorage`](apps/backend/src/infrastructure/avatars/avatar-storage.client.ts). All GCS HTTP calls execute outside open database transactions; short per-player advisory locks guard only the database state transitions. `GET /api/players/:id/avatar/:version` returns `Cache-Control: private, max-age=31536000, immutable` and strong `ETag` (`304 Not Modified`) backed by a bounded 24 MiB in-memory LRU cache after verifying the active avatar version.
 
+Migration `0008-native-uuid-keys` converts internal PostgreSQL identities and their references to native UUIDs. The API continues to return IDs as strings. Firebase identifiers, credential digests, action and event keys, and IDs inside persisted JSON keep their existing formats. The migration rejects noncanonical UUIDs before converting data. It requires a coordinated cutover because earlier binaries still use text comparisons against converted columns.
+
 Validate each environment by applying migrations and checking `GET /api/health` and `GET /api/db/health`. Local integration tests exercise NestJS and Kysely against isolated TLS-verified PostgreSQL containers, including concurrent scoring, session rotation, avatar caching, and daily housekeeping.
 
 ## Live competition updates

@@ -78,8 +78,8 @@ test("migration 0005 indexes support hot-path queries and FK cascades without se
   const p2 = randomUUID();
   await explainWithIndexOnly(
     sql`SELECT id FROM competition_games
-        WHERE least(first_player_id, second_player_id) = least(${p1}::text, ${p2}::text)
-          AND greatest(first_player_id, second_player_id) = greatest(${p1}::text, ${p2}::text)`,
+        WHERE least(first_player_id, second_player_id) = least(${p1}::uuid, ${p2}::uuid)
+          AND greatest(first_player_id, second_player_id) = greatest(${p1}::uuid, ${p2}::uuid)`,
     "competition_games_by_pair_created",
   );
   await explainWithIndexOnly(

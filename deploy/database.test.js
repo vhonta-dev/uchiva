@@ -2527,8 +2527,8 @@ test("account deletion completes durable, verified erasure while unrelated scori
     revisionHints.push(...result.revisions);
   };
   await database
-    .prepare("UPDATE account_deletions SET lease_id = 'stale', lease_until = ?")
-    .bind(Date.now() + 30_000)
+    .prepare("UPDATE account_deletions SET lease_id = ?, lease_until = ?")
+    .bind(randomUUID(), Date.now() + 30_000)
     .run();
   await run();
   assert.equal(purges, 0);
