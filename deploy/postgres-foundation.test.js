@@ -60,6 +60,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       ["0005-performance-indexes", "Success"],
       ["0006-roster-roles", "Success"],
       ["0007-playing-operators-and-courtside-mode", "Success"],
+      ["0008-native-uuid-keys", "Success"],
     ],
   );
   assert.deepEqual(await migrateToLatest(migration), []);
@@ -108,6 +109,8 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
   assert.deepEqual(rows, [{ tableowner: "uchiva_migration" }]);
   const first = randomUUID();
   const second = randomUUID();
+  const competition = randomUUID();
+  const game = randomUUID();
   const addPlayer = (id, email) =>
     sql`INSERT INTO players(id,email,display_name,created_at) VALUES(${id},${email},'Player','2026-01-01T00:00:00.000Z')`.execute(
       runtime,
@@ -122,18 +125,17 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     addPlayer(randomUUID(), "UPPER@example.test"),
     /check constraint/,
   );
-  await assert.rejects(
-    addPlayer("invalid", "invalid@example.test"),
-    /check constraint/,
-  );
-  await sql`INSERT INTO competitions(id,organizer_id,created_at,name) VALUES('c',${first},'2026-01-01T00:00:00.000Z','Game')`.execute(
+  await assert.rejects(addPlayer("invalid", "invalid@example.test"), {
+    code: "22P02",
+  });
+  await sql`INSERT INTO competitions(id,organizer_id,created_at,name) VALUES(${competition},${first},'2026-01-01T00:00:00.000Z','Game')`.execute(
     runtime,
   );
-  await sql`INSERT INTO competition_roster VALUES('c',${first}),('c',${second})`.execute(
+  await sql`INSERT INTO competition_roster VALUES(${competition},${first}),(${competition},${second})`.execute(
     runtime,
   );
   await sql`INSERT INTO competition_games(id,competition_id,creator_id,first_player_id,second_player_id,target,created_at)
-    VALUES('g','c',${first},${first},${second},11,'2026-01-01T00:00:00.000Z')`.execute(
+    VALUES(${game},${competition},${first},${first},${second},11,'2026-01-01T00:00:00.000Z')`.execute(
     runtime,
   );
   assert.deepEqual(
@@ -141,12 +143,12 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     [{ revision: 1 }],
   );
   await assert.rejects(
-    sql`UPDATE competition_games SET first_score=11 WHERE id='g'`.execute(
+    sql`UPDATE competition_games SET first_score=11 WHERE id=${game}`.execute(
       runtime,
     ),
     /check constraint/,
   );
-  await sql`INSERT INTO game_invitations(id,game_id,recipient_id,created_at) VALUES('i','g',${second},'2026-01-01T00:00:00.000Z')`.execute(
+  await sql`INSERT INTO game_invitations(id,game_id,recipient_id,created_at) VALUES(${randomUUID()},${game},${second},'2026-01-01T00:00:00.000Z')`.execute(
     runtime,
   );
   assert.deepEqual(
@@ -166,7 +168,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     0,
   );
   await assert.rejects(
-    sql`UPDATE competition_games SET first_score=1 WHERE id='g'`.execute(
+    sql`UPDATE competition_games SET first_score=1 WHERE id=${game}`.execute(
       runtime,
     ),
     /unavailable/,
@@ -185,11 +187,12 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     }
   });
   assert.deepEqual(await database.health(), { status: "ok" });
-  const revision = sql`SELECT revision FROM competitions WHERE id='c'`.compile(
-    queries,
-  );
+  const revision =
+    sql`SELECT revision FROM competitions WHERE id=${competition}`.compile(
+      queries,
+    );
   const advance =
-    sql`UPDATE competitions SET revision=revision+1 WHERE id='c'`.compile(
+    sql`UPDATE competitions SET revision=revision+1 WHERE id=${competition}`.compile(
       queries,
     );
   await assert.rejects(
@@ -206,7 +209,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       database.write(async (transaction) => {
         const { rows } = await transaction.executeQuery(revision);
         await sql`SELECT pg_sleep(0.05)`.execute(transaction);
-        await sql`UPDATE competitions SET revision=${rows[0].revision + 1} WHERE id='c'`.execute(
+        await sql`UPDATE competitions SET revision=${rows[0].revision + 1} WHERE id=${competition}`.execute(
           transaction,
         );
       }),

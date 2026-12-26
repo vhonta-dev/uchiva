@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import { isUUID } from "class-validator";
 import { sql, type Transaction } from "kysely";
 import { apiError } from "../../api-errors.ts";
 import { Database } from "../../infrastructure/database/database.ts";
@@ -196,6 +197,9 @@ export class PlayerIdentityDao {
       `.execute(transaction);
       if (!actor || actor.deletion_pending)
         throw apiError(403, "ADMIN_REQUIRED", "Owner approval is required.");
+      if (!isUUID(playerId, "4")) {
+        throw apiError(404, "ACCOUNT_NOT_FOUND", "This account was not found.");
+      }
       const {
         rows: [target],
       } = await sql<IdentityPlayer>`${profile} WHERE id=${playerId}`.execute(
@@ -260,6 +264,9 @@ export class PlayerIdentityDao {
       `.execute(transaction);
       if (!actor || actor.deletion_pending)
         throw apiError(403, "ADMIN_REQUIRED", "Owner approval is required.");
+      if (!isUUID(playerId, "4")) {
+        throw apiError(404, "ACCOUNT_NOT_FOUND", "This account was not found.");
+      }
       const {
         rows: [target],
       } = await sql<IdentityPlayer>`${profile} WHERE id=${playerId}`.execute(

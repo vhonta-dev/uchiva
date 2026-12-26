@@ -7,6 +7,7 @@ import {
   HttpCode,
   Inject,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -41,6 +42,21 @@ import {
   UpdateScoringMode,
   WatchReadiness,
 } from "./competition.dto.ts";
+
+const competitionIdParam = new ParseUUIDPipe({
+  version: "4",
+  exceptionFactory: () =>
+    apiError(404, "COMPETITION_NOT_FOUND", "The competition does not exist."),
+});
+const gameIdParam = new ParseUUIDPipe({
+  version: "4",
+  exceptionFactory: () =>
+    apiError(
+      404,
+      "COMPETITION_GAME_NOT_FOUND",
+      "The game does not exist in this competition.",
+    ),
+});
 
 @Controller("competitions")
 export class CompetitionsController {
@@ -80,7 +96,7 @@ export class CompetitionsController {
   @Get(":id")
   async detail(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
   ) {
     const actor = await this.players.resolvePlayer(player);
     return this.competitions.detail(id, actor.id);
@@ -88,7 +104,7 @@ export class CompetitionsController {
 
   @Get(":id/events")
   async subscribe(
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
     @Req() request: ApplicationSessionRequest,
     @Res() response: ServerResponse,
   ) {
@@ -121,7 +137,7 @@ export class CompetitionsController {
   @HttpCode(200)
   async joinAsOperator(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
   ) {
     const actor = await this.players.resolvePlayer(player);
     return this.competitions.joinAsOperator(actor.id, id);
@@ -131,7 +147,7 @@ export class CompetitionsController {
   @HttpCode(200)
   async leaveOperator(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
   ) {
     const actor = await this.players.resolvePlayer(player);
     return this.competitions.leaveOperator(actor.id, id);
@@ -140,7 +156,7 @@ export class CompetitionsController {
   @Post(":id/guests")
   async addGuest(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
     @Body() input: AddCompetitionGuest,
   ) {
     const actor = await this.players.resolvePlayer(player);
@@ -150,8 +166,8 @@ export class CompetitionsController {
   @Get(":id/games/:gameId/history")
   async gameHistory(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
   ) {
     await this.players.resolvePlayer(player);
     return this.competitions.gameHistory(id, gameId);
@@ -160,8 +176,8 @@ export class CompetitionsController {
   @Get(":id/games/:gameId/scoreboard")
   async scoreboard(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
   ) {
     const actor = await this.players.resolvePlayer(player);
     return this.competitions.scoreboard(actor.id, id, gameId);
@@ -181,7 +197,7 @@ export class CompetitionsController {
   @Get(":id/watch-readiness")
   async watchReadiness(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
     @Query() input: GamePair,
   ) {
     const actor = await this.players.resolvePlayer(player);
@@ -191,7 +207,7 @@ export class CompetitionsController {
   @Post(":id/games")
   async createGame(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
     @Body() input: NewCompetitionGame,
   ) {
     const actor = await this.players.resolvePlayer(player);
@@ -201,8 +217,8 @@ export class CompetitionsController {
   @Post(":id/games/:gameId/rematch")
   async rematch(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: StartRematch,
   ) {
     const actor = await this.players.resolvePlayer(player);
@@ -213,8 +229,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async awardPoint(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: AwardPoint,
     @Query() query: GameMutationView,
   ) {
@@ -232,8 +248,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async takeOverScoring(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: ScoringVersion,
     @Query() query: GameMutationView,
   ) {
@@ -251,8 +267,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async changeScoringMode(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: UpdateScoringMode,
     @Query() query: GameMutationView,
   ) {
@@ -271,8 +287,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async dismissGame(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: DismissGame,
     @Query() query: GameMutationView,
   ) {
@@ -290,8 +306,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async undo(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: CorrectGame,
     @Query() query: GameMutationView,
   ) {
@@ -310,8 +326,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async redo(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Body() input: CorrectGame,
     @Query() query: GameMutationView,
   ) {
@@ -330,8 +346,8 @@ export class CompetitionsController {
   @HttpCode(200)
   async abandon(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
-    @Param("gameId") gameId: string,
+    @Param("id", competitionIdParam) id: string,
+    @Param("gameId", gameIdParam) gameId: string,
     @Query() query: GameMutationView,
   ) {
     const actor = await this.players.resolvePlayer(player);
@@ -343,7 +359,7 @@ export class CompetitionsController {
   @HttpCode(200)
   async end(
     @VerifiedPlayer() player: PlayerRow | undefined,
-    @Param("id") id: string,
+    @Param("id", competitionIdParam) id: string,
   ) {
     const actor = await this.players.resolvePlayer(player);
     return (await this.competitions.end(actor.id, id)).body;

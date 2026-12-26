@@ -42,8 +42,8 @@ export type PairSummaryGameRow = {
 };
 
 const pairPredicate = (viewerId: string, opponentId: string) => sql`
-  least(first_player_id, second_player_id) = least(${viewerId}::text, ${opponentId}::text)
-  AND greatest(first_player_id, second_player_id) = greatest(${viewerId}::text, ${opponentId}::text)
+  least(first_player_id, second_player_id) = least(${viewerId}::uuid, ${opponentId}::uuid)
+  AND greatest(first_player_id, second_player_id) = greatest(${viewerId}::uuid, ${opponentId}::uuid)
 `;
 
 @Injectable()
@@ -88,8 +88,8 @@ export class StatsDao {
           gm.median_interval_ms, gm.mean_interval_ms
         FROM available_competition_games AS g
         LEFT JOIN game_metrics AS gm ON gm.game_id = g.id
-        WHERE least(g.first_player_id, g.second_player_id) = least(${viewerId}::text, ${opponentId}::text)
-          AND greatest(g.first_player_id, g.second_player_id) = greatest(${viewerId}::text, ${opponentId}::text)
+        WHERE least(g.first_player_id, g.second_player_id) = least(${viewerId}::uuid, ${opponentId}::uuid)
+          AND greatest(g.first_player_id, g.second_player_id) = greatest(${viewerId}::uuid, ${opponentId}::uuid)
           AND g.status = 'finished'
         ORDER BY g.created_at DESC, g.id DESC
       `.compile(queries),
@@ -110,7 +110,7 @@ export class StatsDao {
             WHEN 'award_point' THEN 'point_awarded' WHEN 'abandon' THEN 'abandoned'
             WHEN 'undo' THEN 'undone' WHEN 'redo' THEN 'redone'
           END
-        WHERE c.game_id = ANY(${sql.val(gameIds)}::text[])
+        WHERE c.game_id = ANY(${sql.val(gameIds)}::uuid[])
           AND c.kind IN ('award_point', 'abandon', 'undo', 'redo')
         ORDER BY c.game_id, e.sequence
       `.compile(queries),

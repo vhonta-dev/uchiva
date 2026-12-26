@@ -218,9 +218,9 @@ export class AccountDeletionDao {
       } = await sql<Revision>`
         WITH handoff AS (
           SELECT p.id FROM account_deletions AS d CROSS JOIN LATERAL jsonb_array_elements(d.handoffs::jsonb) AS h(value)
-          JOIN active_players AS p ON p.id = h.value ->> 'playerId'
+          JOIN active_players AS p ON p.id::text = h.value ->> 'playerId'
           JOIN competition_roster AS r ON r.player_id = p.id AND r.competition_id = ${id}
-          WHERE d.player_id = ${job.playerId} AND h.value ->> 'competitionId' = ${id}
+          WHERE d.player_id = ${job.playerId} AND h.value ->> 'competitionId' = ${id}::text
           LIMIT 1
         )
         UPDATE competitions SET

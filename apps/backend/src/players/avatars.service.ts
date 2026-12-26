@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import { isUUID } from "class-validator";
 import { sql } from "kysely";
 import { apiError } from "../api-errors.ts";
 import { AvatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
@@ -181,9 +182,10 @@ export class AvatarsService {
     ifNoneMatch?: string,
   ) {
     await this.players.resolvePlayer(identity);
-    const key = await this.dao.avatarFor(id);
     const missing = () =>
       apiError(404, "AVATAR_NOT_FOUND", "This photo is unavailable.");
+    if (!isUUID(id, "4")) throw missing();
+    const key = await this.dao.avatarFor(id);
     if (!key || key !== `${id}/${version}`) throw missing();
     const etag = `"${version}"`;
     if (matchesIfNoneMatch(ifNoneMatch, etag)) {

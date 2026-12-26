@@ -94,8 +94,8 @@ const rosterOrder = sql`ORDER BY coalesce(p.display_name, r.guest_name), r.membe
 
 const pairHistory = (first: string, second: string) => sql`
   previous.competition_id = c.id
-  AND least(previous.first_player_id, previous.second_player_id) = least(${first}::text, ${second}::text)
-  AND greatest(previous.first_player_id, previous.second_player_id) = greatest(${first}::text, ${second}::text)
+  AND least(previous.first_player_id, previous.second_player_id) = least(${first}::uuid, ${second}::uuid)
+  AND greatest(previous.first_player_id, previous.second_player_id) = greatest(${first}::uuid, ${second}::uuid)
 `;
 
 const competitionQueries = {
@@ -157,7 +157,7 @@ const competitionQueries = {
     SELECT g.*, ${gameHistoryColumns}, (
       SELECT sequence - 1 FROM game_events
       WHERE game_id = ${sourceId} AND kind = 'rematch_started'
-        AND payload_json::jsonb ->> 'rematchId' = g.id
+        AND payload_json::jsonb ->> 'rematchId' = g.id::text
       ORDER BY sequence LIMIT 1
     ) AS source_version
     FROM available_competition_games AS g WHERE g.competition_id = ${competitionId} AND g.rematch_of_id = ${sourceId}
@@ -185,7 +185,7 @@ const competitionQueries = {
     SELECT ${id}, ${name}, ${organizerId}, ${createdAt}, ${firstServeStrategy}
     WHERE NOT EXISTS (
       SELECT 1 FROM jsonb_array_elements_text(${registeredRoster}::jsonb) AS member(value)
-      WHERE NOT EXISTS (SELECT 1 FROM active_players WHERE id = member.value AND approval_status='approved')
+      WHERE NOT EXISTS (SELECT 1 FROM active_players WHERE id = member.value::uuid AND approval_status='approved')
     )
     RETURNING id`,
   addRegisteredRoster: (
@@ -194,12 +194,12 @@ const competitionQueries = {
     role: "player" | "operator",
   ) => sql`
     INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
-    SELECT s.id, member.value, member.value, ${role}, NULL
+    SELECT s.id, member.value::uuid, member.value::uuid, ${role}, NULL
     FROM competitions AS s CROSS JOIN jsonb_array_elements_text(${roster}::jsonb) AS member(value)
     WHERE s.id = ${id}`,
   addGuestRoster: (id: string, guests: string) => sql`
     INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
-    SELECT s.id, guest.value ->> 'id', NULL, 'guest', guest.value ->> 'name'
+    SELECT s.id, (guest.value ->> 'id')::uuid, NULL, 'guest', guest.value ->> 'name'
     FROM competitions AS s CROSS JOIN jsonb_array_elements(${guests}::jsonb) AS guest(value)
     WHERE s.id = ${id}`,
   createGame: (game: {
@@ -222,10 +222,10 @@ const competitionQueries = {
     )
     SELECT ${game.id}, c.id, ${game.creatorId}, ${game.firstId}, ${game.secondId},
            ${game.target}, ${game.createdAt}, ${game.rematchOfId},
-           CASE WHEN ${game.rematchOfId}::text IS NOT NULL THEN c.revision + 1 END,
+           CASE WHEN ${game.rematchOfId}::uuid IS NOT NULL THEN c.revision + 1 END,
            coalesce(CASE c.first_serve_strategy
              WHEN 'alternate' THEN (
-               SELECT CASE previous.first_server_id WHEN ${game.firstId} THEN ${game.secondId} ELSE ${game.firstId} END
+               SELECT CASE previous.first_server_id WHEN ${game.firstId} THEN ${game.secondId}::uuid ELSE ${game.firstId}::uuid END
                FROM available_competition_games AS previous WHERE ${pairHistory(game.firstId, game.secondId)}
                  AND previous.first_server_id IS NOT NULL
                ORDER BY previous.serve_revision DESC LIMIT 1
@@ -278,7 +278,7 @@ const competitionQueries = {
       )
       AND NOT ${activeGameConflict(game.firstId, game.secondId)}
       AND (
-        ${game.rematchOfId}::text IS NULL OR EXISTS (
+        ${game.rematchOfId}::uuid IS NULL OR EXISTS (
           SELECT 1 FROM available_competition_games AS source
           WHERE source.id = ${game.rematchOfId}
             AND source.competition_id = ${game.competitionId}
@@ -381,7 +381,7 @@ const orderedWrites = {
     WHERE id = ${competitionId}`,
   inviteGamePlayers: (gameId: string) => sql`
     INSERT INTO game_invitations (id, game_id, recipient_id, created_at)
-    SELECT gen_random_uuid()::text, g.id, r.player_id, g.created_at
+    SELECT gen_random_uuid(), g.id, r.player_id, g.created_at
     FROM available_competition_games AS g
     JOIN competition_roster AS r
       ON r.competition_id = g.competition_id
@@ -404,7 +404,7 @@ const orderedWrites = {
     UPDATE competition_games
     SET first_score = outcome.first, second_score = outcome.second,
         status = CASE WHEN outcome.won THEN 'finished' ELSE 'in_progress' END,
-        winner_id = CASE WHEN outcome.won THEN ${point.playerId} END,
+        winner_id = CASE WHEN outcome.won THEN ${point.playerId}::uuid END,
         ended_at = CASE WHEN outcome.won THEN ${point.occurredAt} END
     FROM outcome
     WHERE id = ${point.gameId}
