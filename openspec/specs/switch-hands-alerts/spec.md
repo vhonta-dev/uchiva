@@ -37,7 +37,7 @@ Every surface SHALL use one switch-hands rule for an in-progress game. The rule 
 
 ### Requirement: Alert the opponent's device without the app
 
-A participant SHALL be able to enable switch-hands alerts on a device that runs only the web dashboard, such as an iPhone with the dashboard installed to the Home Screen. After a point is saved that reaches a boundary, the service SHALL send one switch-hands notification to each enabled device of the game's other participant. The player who recorded the point gets the cue on their own watch. Delivery SHALL be best effort and SHALL never delay or fail the saved point.
+A registered participant (`player` or playing `operator`) SHALL be able to enable switch-hands alerts on a web device such as an iPhone Home Screen dashboard. After a point or redo reaches a switch-hands boundary, the service SHALL send one best-effort notification to each enabled device of every registered playing competitor (`player` or `operator`) other than the scorer, skipping `guest` competitors.
 
 #### Scenario: Enable alerts on an iPhone
 
@@ -46,8 +46,18 @@ A participant SHALL be able to enable switch-hands alerts on a device that runs 
 
 #### Scenario: A boundary point is saved
 
-- **WHEN** the watch wearer's point reaches 1–1 in a game to 11 and the opponent has enabled alerts on their iPhone
+- **WHEN** the watch wearer's point reaches 1–1 in a game to 11 and the registered opponent (`player` or `operator`) has enabled alerts on their iPhone
 - **THEN** the opponent's iPhone receives one notification titled Switch hands, and iOS shows it on the paired Apple Watch when the iPhone is locked and the watch is worn
+
+#### Scenario: Operator records a courtside or single boundary point for two registered competitors
+
+- **WHEN** an `operator` saves a point reaching 1–1 in a game to 11 between two registered competitors (`player` or `operator`) who both have switch-hands alerts enabled
+- **THEN** both registered competitors receive one Switch hands notification on their enabled devices and the operator does not receive a push for their own action
+
+#### Scenario: Scorer records a boundary point in a guest match
+
+- **WHEN** a registered player or `operator` scores a boundary point in a game involving one or two `guest` competitors
+- **THEN** the service sends a Switch hands notification only to an eligible registered playing competitor other than the scorer and skips guests without error
 
 #### Scenario: Retried or corrected points
 

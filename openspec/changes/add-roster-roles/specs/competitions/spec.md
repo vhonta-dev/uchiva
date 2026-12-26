@@ -2,31 +2,6 @@
 
 ## ADDED Requirements
 
-### Requirement: Join or leave an open competition as an operator
-
-Any approved registered player viewing an open competition who is not already on its roster SHALL be able to join the competition roster in the `operator` role from web, Android phone, or iPhone. An operator on an open competition roster who is not currently scoring an in-progress game in that competition SHALL be able to leave the operator role. Joining or leaving SHALL commit with a new competition revision.
-
-#### Scenario: A registered viewer joins an open competition as an operator
-
-- **WHEN** an approved registered player who is not on an open competition's roster selects Join as operator
-- **THEN** the backend adds that player to the roster with role `operator`, advances the competition revision, and updates the roster across clients
-- **AND** the new operator can start games between competitors and take over single-scorer live games in that competition
-
-#### Scenario: A member already on the roster attempts to join as operator
-
-- **WHEN** a player already on the competition roster as a `player` or `operator` submits a join-as-operator request
-- **THEN** the backend rejects the request without duplicating or altering their roster role
-
-#### Scenario: An operator attempts to leave while scoring a live game
-
-- **WHEN** an operator who is currently the active scorer of an in-progress game in that competition tries to leave the operator role
-- **THEN** the backend rejects the request until the game ends or another eligible scorer takes over
-
-#### Scenario: A viewer tries to join an ended competition as operator
-
-- **WHEN** a registered viewer submits a join-as-operator request for an ended competition
-- **THEN** the backend rejects the request and preserves the ended roster
-
 ### Requirement: Add a guest to an open competition roster
 
 The organizer of an open competition SHALL be able to add a non-registered `guest` competitor with a non-blank display name to the competition roster from web, Android phone, or iPhone. Each guest SHALL receive a competition-scoped UUID, SHALL NOT appear in the global player directory or friendships, and SHALL immediately be eligible as a competitor in new games of that competition.
@@ -70,17 +45,17 @@ When an operator scores a live game on web, Android phone, or iPhone, the scoreb
 
 ### Requirement: Create and browse competitions
 
-A registered player SHALL be able to create an open `free-form` competition with at least two distinct competitors (`player` or competition-scoped `guest`) and zero or more registered `operator` members. The creator SHALL be its organizer and join as `player` (default) or `operator`. Competition reads SHALL include each roster member's role across web, Android phone, and iPhone.
+A registered player SHALL be able to create an open `free-form` competition with at least two distinct competitors across registered `player`s, registered `operator`s, and competition-scoped `guest`s. Every `operator` SHALL count as an eligible competitor in addition to holding operator permissions. The creator SHALL be its organizer and join as `player` (default) or `operator`. Competition reads SHALL include each roster member's role across web, Android, and iPhone/iPad.
 
 #### Scenario: Open a competition for a group
 
 - **WHEN** a registered player creates a competition with three distinct registered players
-- **THEN** the system saves the roster, organizer, and `free-form` type and makes the open competition visible on both clients
+- **THEN** the system saves the roster, organizer, and `free-form` type and makes the open competition visible across clients
 
-#### Scenario: Open a competition with players, guests, and an operator
+#### Scenario: Open a competition as a playing operator with one guest
 
-- **WHEN** a registered player creates a competition as an `operator` with one registered `player` and one `guest` (or two `guest`s)
-- **THEN** the system saves the roster roles, organizer, and `free-form` type and makes the open competition visible across clients
+- **WHEN** a registered organizer creates a competition as an `operator` with one `guest` (or one registered `player`)
+- **THEN** the backend accepts the two-competitor roster, saves the organizer with role `operator` and the opponent with their role, and makes the open competition visible across clients
 
 #### Scenario: Open a competition with legacy registered-only input
 
@@ -89,7 +64,7 @@ A registered player SHALL be able to create an open `free-form` competition with
 
 #### Scenario: Roster is invalid
 
-- **WHEN** a request contains fewer than two competitors (`player` plus `guest`), duplicates a registered player across roles, references an unknown or unapproved player, omits the organizer, or includes a blank or duplicate guest name
+- **WHEN** a request contains fewer than two total roster members (`player` plus `operator` plus `guest`), duplicates a registered player across roles, references an unknown or unapproved player, omits the organizer when roles or guests are specified, or includes a blank or duplicate guest name
 - **THEN** the backend rejects the request without creating a competition
 
 #### Scenario: Caller has no registered profile
@@ -97,24 +72,24 @@ A registered player SHALL be able to create an open `free-form` competition with
 - **WHEN** an anonymous or unregistered caller requests competition data or tries to create a competition or game
 - **THEN** the backend denies access
 
+#### Scenario: Open a competition with players, guests, and an operator
+
+- **WHEN** a registered player creates a competition as an `operator` with one registered `player` and one `guest` (or two `guest`s)
+- **THEN** the system saves the roster roles, organizer, and `free-form` type and makes the open competition visible across clients
+
 ### Requirement: Add a game to an open competition
 
-A roster `player` SHALL be able to start their own game against a distinct roster competitor (`player` or `guest`) to 11 or 21. A roster `operator` SHALL be able to start a game between any two distinct roster competitors (`player` or `guest`) to 11 or 21. Operators SHALL NOT be selected as competitors. The starter SHALL be the game organizer, and clients SHALL open the new 0–0 scoreboard on success.
+A roster `player` SHALL be able to start their own game against any distinct roster member (`player`, `operator`, or `guest`) to 11 or 21. A roster `operator` SHALL be able to start a game between any two distinct roster members (`player`, `operator`, or `guest`), including themselves or two other competitors, to 11 or 21. The starter SHALL be the game organizer, and clients SHALL open the new 0–0 scoreboard on success.
 
 #### Scenario: A roster member starts their own game
 
-- **WHEN** a roster member selects themselves and an eligible opponent and a valid target in an open competition
+- **WHEN** a roster `player` or `operator` selects themselves and any distinct roster member (`player`, `operator`, or `guest`) and a valid target in an open competition
 - **THEN** the backend adds the game without changing other games in the competition
 
-#### Scenario: A roster player starts a game against a guest
+#### Scenario: A roster operator starts a game for two other competitors
 
-- **WHEN** a roster `player` selects themselves and a roster `guest` with a valid target in an open competition
-- **THEN** the backend adds the game in `single`-scorer mode with the registered player as organizer and opens the scoreboard at 0–0
-
-#### Scenario: A roster operator starts a game for two competitors
-
-- **WHEN** a roster `operator` selects two distinct competitors (registered players, guests, or one of each) and a valid target in an open competition
-- **THEN** the backend adds the game in `single`-scorer mode with the operator as game organizer without changing other games in the competition
+- **WHEN** a roster `operator` selects two distinct roster members (neither of whom is the operator) and a valid target in an open competition
+- **THEN** the backend creates the game in the requested non-two-watch scoring mode (`single` or `courtside`) with the operator as game organizer without changing other games in the competition
 
 #### Scenario: A registered player creates a game for two others
 
@@ -123,13 +98,18 @@ A roster `player` SHALL be able to start their own game against a distinct roste
 
 #### Scenario: Game setup is invalid
 
-- **WHEN** a caller selects an `operator` as a competitor, supplies a duplicate competitor or a member outside the roster, lacks `operator` role while absent from the pairing, or supplies a target other than 11 or 21
+- **WHEN** a caller supplies a duplicate competitor or a member outside the roster, lacks `operator` role while absent from the pairing, or supplies a target other than 11 or 21
 - **THEN** the backend rejects the request without creating a game
 
 #### Scenario: Creation succeeds from competition detail
 
-- **WHEN** a player or operator creates a game in web, Android phone, or iPhone
+- **WHEN** a player or operator creates a game in web, Android phone or tablet, or iPhone or iPad
 - **THEN** the app opens that game's scoreboard at 0–0
+
+#### Scenario: A roster player starts a game against a guest
+
+- **WHEN** a roster `player` selects themselves and a roster `guest`, a valid target, and One scorer mode in an open competition
+- **THEN** the backend adds the game in `single`-scorer mode with the registered player as organizer and opens the scoreboard at 0–0
 
 ### Requirement: Start a rematch
 
@@ -201,12 +181,32 @@ Either registered game participant, the current game organizer (including an `op
 
 ### Requirement: Guide competition creation
 
-Competition creation forms on web, Android phone, and iPhone SHALL include the organizer automatically with a selectable role (`Player` default or `Operator`), let the organizer assign other registered users as `Player` or `Operator`, and allow adding or removing `Guest` competitors by name. With at least two competitors selected, the form SHALL show a suggestion button combining the competitor matchup and local date.
+Competition creation forms on web, Android, and iPhone/iPad SHALL include the organizer automatically (`Player` default or `Operator`), let the organizer assign other registered users as `Player` or `Operator`, and allow adding or removing `Guest` entries. With at least two total roster members (`Player`, `Operator`, and `Guest`), the form SHALL offer a combined matchup-and-date name suggestion that fills an editable name field.
 
 #### Scenario: Create a competition with one opponent
 
 - **WHEN** a signed-in player selects one other eligible player and submits a valid name
 - **THEN** the competition opens with both players in the roster and retains the signed-in player as organizer
+
+#### Scenario: Create a competition as operator with one guest
+
+- **WHEN** a signed-in organizer switches their own role to `Operator`, adds one guest name, and submits a valid competition name
+- **THEN** the form enables creation, the matchup suggestion includes both the organizer and the guest, and submitting opens the saved competition
+
+#### Scenario: Select a name suggestion
+
+- **WHEN** the organizer applies the combined suggestion and edits it
+- **THEN** the form uses the edited name when submitted
+
+#### Scenario: Change the roster before applying the suggestion
+
+- **WHEN** the organizer adds or removes roster members (`Player`, `Operator`, or `Guest`)
+- **THEN** the suggestion button updates for the current roster size (including operators and guests) and disappears below two total members while keeping any text already typed in the name field
+
+#### Scenario: Return from the newly created competition
+
+- **WHEN** creation succeeds on any client
+- **THEN** the client opens the saved competition and provides a compact Back to competitions control with an accessible label
 
 #### Scenario: Create a competition as operator for two guests
 
@@ -217,71 +217,6 @@ Competition creation forms on web, Android phone, and iPhone SHALL include the o
 
 - **WHEN** a signed-in organizer keeps their role as `Player`, adds one guest name, and submits a valid competition name
 - **THEN** the competition opens with the organizer as `player` and the guest as `guest`
-
-#### Scenario: Select a name suggestion
-
-- **WHEN** the organizer applies the combined suggestion and edits it
-- **THEN** the form uses the edited name when submitted
-
-#### Scenario: Change the roster before applying the suggestion
-
-- **WHEN** the organizer adds or removes competitors (registered players or guests) or toggles a member to `Operator`
-- **THEN** the button shows the two-competitor matchup and date or the larger competitor summary and date, excluding operators, and disappears below two competitors
-- **AND** the app keeps the existing name field value until the organizer applies the suggestion
-
-#### Scenario: Return from the newly created competition
-
-- **WHEN** creation succeeds on either client
-- **THEN** the client opens the saved competition and provides a compact Back to competitions control with an accessible label
-
-### Requirement: Set up a game from the competition roster
-
-Web, Android phone, and iPhone apps SHALL show Start a game in open competitions to roster `player`s and `operator`s, listing only competitors (`player` and `guest`) and marking guests with a Guest badge. A `player` SHALL be fixed as one competitor; an `operator` SHALL see an operating indicator and choose two distinct competitors (or the preselected pair when only two competitors exist).
-
-#### Scenario: Start a game with exactly two roster members
-
-- **WHEN** a roster member opens an open competition with exactly two competitors
-- **THEN** the app shows that pair and starts its game without asking the caller to choose either player
-
-#### Scenario: Start a game with more than two roster members
-
-- **WHEN** a roster `player` opens an open competition with more than two competitors
-- **THEN** the app shows the signed-in member and requires selection of an eligible opponent (`player` or `guest`) before starting a game
-
-#### Scenario: Operator starts a game with more than two competitors
-
-- **WHEN** a roster `operator` opens Start a game in an open competition with three competitors (including guests)
-- **THEN** the app lets the operator choose Player A and Player B from the competitors, locks scoring to operator single-scorer mode, and opens the new scoreboard on submit
-
-#### Scenario: Player starts a game with a guest in a two-competitor roster
-
-- **WHEN** a roster `player` opens Start a game in an open competition whose only competitors are themselves and one guest
-- **THEN** the app preselects the pair, shows the Guest badge, locks scoring to One scorer, and starts the game after choosing a point target
-
-### Requirement: Show competition wins on the roster
-
-Web, Android phone, and iPhone competition detail SHALL show each competitor (`player` and `guest`) with their total game wins in that competition, including zero, and mark guests with a Guest badge. Roster `operator`s SHALL be shown with an Operator badge and no win total. Each saved finished game SHALL count once for its winner, including finished rematches.
-
-#### Scenario: View a roster with mixed game results
-
-- **WHEN** a player opens a competition with a finished game, a finished rematch, an active game, and an abandoned game
-- **THEN** each finished game contributes one win to its saved winner, active and abandoned games contribute zero, and players with no wins display zero
-- **AND** the same totals appear when the competition is ended and reopened for viewing
-
-#### Scenario: View a roster containing players, guests, and operators
-
-- **WHEN** a viewer opens a competition whose roster has registered players, guests, and an operator
-- **THEN** players and guests display their competition win totals (including zero), guests show a Guest badge, and operators appear with an Operator badge and no win total
-
-#### Scenario: Undo or redo a winning point
-
-- **WHEN** the organizer undoes a winning point and later redoes it
-- **THEN** the roster removes and restores that game's win as the updated saved results arrive
-
-#### Scenario: View another competition
-
-- **WHEN** a roster member also won games in a different competition
-- **THEN** those games are excluded from the displayed total
 
 ### Requirement: Dismiss a finished game for its participants
 
@@ -322,17 +257,42 @@ After a game has a saved winning result, its game organizer (playing participant
 
 ### Requirement: Take over scoring of a game in progress
 
-In a one-scorer game in progress in an open competition, any registered playing participant or any roster `operator` SHALL be able to become the game's scorer from web, phone, or paired watch. The change SHALL save atomically with a new competition revision, preserve the score, and notify the actual former scorer. Only one registered user SHALL be the active scorer at a time.
+In a `single` or `courtside` game in progress in an open competition, any registered playing participant (`player` or `operator`) or any roster `operator` SHALL be able to become the game's scorer from web, phone, tablet, or (for `single` games only) a paired watch. The change SHALL save atomically with a new competition revision, preserve the score and mode, and notify the actual former scorer. Only one registered user SHALL be the active scorer at a time.
 
 #### Scenario: The wearer did not create the game
 
-- **WHEN** the opponent created a one-scorer game from the web and the wearer chooses Score from this watch
-- **THEN** the wearer becomes the organizer, the watch enables gesture scoring, and the former organizer's controls become read-only
+- **WHEN** another user created a `single` game and a registered participant or roster `operator` chooses Score from this watch
+- **THEN** the wearer becomes the active scorer, the watch enables gesture scoring, and the former scorer's controls become read-only
+
+#### Scenario: Another operator or participant takes over a courtside game
+
+- **WHEN** a `courtside` game is in progress and a registered playing participant or another roster `operator` selects Take over scoring from web, phone, or tablet
+- **THEN** that user becomes the active scorer while keeping `courtside` mode and the saved score, the former scorer's controls become read-only, and the former scorer receives the takeover notification if alerts are enabled
 
 #### Scenario: The former organizer is notified
 
-- **WHEN** a participant or operator takes over scoring in a one-scorer game
-- **THEN** the former organizer's open views show who is now scoring, and each of their devices with switch-hands alerts enabled receives one notification
+- **WHEN** a participant or operator takes over scoring in a `single` or `courtside` game
+- **THEN** the former scorer's open views show who is now scoring, and each of their devices with switch-hands alerts enabled receives one notification
+
+#### Scenario: Points in flight from the former organizer
+
+- **WHEN** the former scorer's unconfirmed point arrives after the takeover
+- **THEN** the backend rejects it and that client rolls it back
+
+#### Scenario: Ended or finished game
+
+- **WHEN** a participant or operator tries to take over a finished, abandoned, or ended game
+- **THEN** the backend rejects the request and keeps the scorer
+
+#### Scenario: The game uses two watches
+
+- **WHEN** a participant or operator attempts to take over scoring while the game is in `two-watch` mode
+- **THEN** the system rejects the request and the game keeps its scorer and mode
+
+#### Scenario: Non-roster viewer attempts takeover
+
+- **WHEN** a registered viewer who is neither a playing participant nor a roster `operator` requests scoring takeover
+- **THEN** the backend rejects the request and preserves the current scorer
 
 #### Scenario: An operator takes over scoring from a player
 
@@ -343,26 +303,6 @@ In a one-scorer game in progress in an open competition, any registered playing 
 
 - **WHEN** an operator is scoring a live game between two registered players and one of the playing participants selects Take over scoring or Score from this watch
 - **THEN** that participant becomes the active scorer, the operator's controls become read-only, and the operator receives the takeover notification if alerts are enabled
-
-#### Scenario: Points in flight from the former organizer
-
-- **WHEN** the former organizer's unconfirmed point arrives after the takeover
-- **THEN** the backend rejects it and that client rolls it back
-
-#### Scenario: Ended or finished game
-
-- **WHEN** a participant or operator tries to take over a finished, abandoned or ended game
-- **THEN** the backend rejects the request and keeps the organizer
-
-#### Scenario: The game uses two watches
-
-- **WHEN** a participant or operator attempts to take over the organizer role while the game is in two-watch mode
-- **THEN** the system rejects the request and the game keeps its organizer and mode
-
-#### Scenario: Non-roster viewer attempts takeover
-
-- **WHEN** a registered viewer who is neither a playing participant nor a roster `operator` requests scoring takeover
-- **THEN** the backend rejects the request and preserves the current scorer
 
 ### Requirement: Resolve competition ownership on account deletion
 
@@ -429,70 +369,3 @@ Web, Android phone, and iPhone apps SHALL refresh saved competition state automa
 
 - **WHEN** an anonymous, unregistered, or no longer authorized caller tries to establish or renew a live connection
 - **THEN** the service rejects the connection and reveals no competition events
-
-### Requirement: Select a game scoring mode
-
-Game setup on web, Android phone, and iPhone SHALL offer **One scorer** or **Each player scores their own points** only when both competitors are registered `player`s and the starter is one of them. When either competitor is a `guest` or the starter is an `operator`, setup SHALL skip watch readiness and lock the game to **One scorer**, and the backend SHALL reject `two-watch` creation.
-
-#### Scenario: Both players have recent watch readiness
-
-- **WHEN** game setup identifies two registered players whose signed-in phones have recently confirmed compatible paired watches
-- **THEN** the app preselects **Each player scores their own points**, including for a mixed Wear OS and Apple Watch pair
-
-#### Scenario: Readiness is missing or stale
-
-- **WHEN** either player's watch readiness cannot be confirmed
-- **THEN** the app defaults to **One scorer** and still allows the organizer to select either mode
-- **AND** the app does not expose an opponent's device details or assume that a missing signal means the player has no watch
-
-#### Scenario: Readiness changes after an explicit selection
-
-- **WHEN** a readiness update arrives after the organizer selects a mode for the draft, or after the game is saved
-- **THEN** the update does not replace the explicit choice or change the saved game's mode
-
-#### Scenario: Create from an older client
-
-- **WHEN** a client starts a game without specifying a scoring mode
-- **THEN** the game starts with **One scorer**
-
-#### Scenario: Start a quick rematch
-
-- **WHEN** the organizer starts a rematch from a confirmed result
-- **THEN** the new game starts with the mode last saved for the source game
-- **AND** the successor has its own point claims and available corrections
-
-#### Scenario: Operator or guest game attempts two-watch mode
-
-- **WHEN** a client submits `scoringMode: "two-watch"` for a game created by an `operator` or involving a `guest` competitor
-- **THEN** the backend rejects the request without creating a game
-
-### Requirement: Change scoring mode during a game
-
-Only the game organizer SHALL be able to switch an in-progress game in an open competition between scoring modes, and enabling `two-watch` SHALL require two registered `player` competitors with one of them as the current organizer. A mode change SHALL keep the organizer and saved score and make prior-mode uncommitted actions ineligible.
-
-#### Scenario: The organizer steps in when a player drops
-
-- **WHEN** the organizer selects **Switch to one scorer** in a live two-watch game
-- **THEN** the same game continues with the organizer scoring for either player
-- **AND** the organizer is told to check any rally that was still pending before continuing
-
-#### Scenario: An earlier point or correction reaches the server late
-
-- **WHEN** a point or correction submitted under the earlier mode reaches the backend after the switch
-- **THEN** an already recorded action is acknowledged without repeating it, and an uncommitted action is rejected without changing the score
-- **AND** this holds even if the organizer has since switched back to the earlier mode
-
-#### Scenario: The other watch becomes available again
-
-- **WHEN** a player reconnects or reports readiness while the organizer is scoring alone
-- **THEN** **One scorer** stays active until the organizer explicitly switches back to two-watch scoring
-
-#### Scenario: A mode change is ineligible
-
-- **WHEN** someone other than the game organizer requests a mode change, or the game or competition is no longer live
-- **THEN** the backend rejects the request and preserves the mode, organizer, and score
-
-#### Scenario: Operator or guest game attempts to enable two-watch mode
-
-- **WHEN** the scorer of an operator-scored game or a game involving a `guest` requests switching to `two-watch` scoring
-- **THEN** the backend rejects the request and preserves `single`-scorer mode

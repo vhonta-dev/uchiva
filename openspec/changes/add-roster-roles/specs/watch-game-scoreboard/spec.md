@@ -44,23 +44,29 @@ When the signed-in wearer operates a live game (`viewerRole: "operator"`), Wear 
 
 ### Requirement: Discover active games from the server
 
-Both paired watch platforms SHALL discover the signed-in wearer's authorized live games via the paired phone and server, including both played games and live games operated by the wearer (`creatorId`). Operated games SHALL appear with an **Operating** indicator and both competitor names alongside their score. Discovery SHALL prioritize active games over remembered references and historical invitations.
+Both paired watch platforms SHALL discover the signed-in wearer's authorized non-`courtside` live games via the paired phone and server, including played games and non-`courtside` operated games (`creatorId`), while excluding all `courtside` games. Operated non-`courtside` games SHALL show an **Operating** indicator and both competitor names alongside their score. Discovery SHALL prioritize active games over remembered references and historical invitations.
 
 #### Scenario: A watch opens after a game was created elsewhere
 
-- **WHEN** the paired phone is signed in and the wearer has an active game created from web or another client
+- **WHEN** the paired phone is signed in and the wearer has an active non-`courtside` game created from web or another client
 - **THEN** the watch presents Resume game even if the invitation was dismissed or the paired phone remembers an abandoned game
 
-#### Scenario: Watch discovers a live game the wearer is operating
+#### Scenario: Watch discovers only the operator's own game when a courtside game runs concurrently
 
-- **WHEN** a signed-in user starts or takes over a game as an `operator` on web or phone and opens their paired Wear OS or Apple Watch app
+- **WHEN** a playing `operator` is playing Game 1 (`single` or `two-watch`) and also created Game 2 in `courtside` mode for two other competitors
+- **THEN** `GET /api/competitions/active-games` returns Game 1 and omits Game 2
+- **AND** opening Wear OS or Apple Watch offers Game 1 directly without cluttering offers with Game 2
+
+#### Scenario: Watch discovers a live non-courtside game the wearer is operating
+
+- **WHEN** a signed-in user starts or takes over a `single`-mode game as an `operator` for two other competitors and opens their paired Wear OS or Apple Watch app
 - **THEN** the watch offers that live game under an Operating badge showing both competitor names and the current score
-- **AND** selecting it opens the operator scorecard directly
+- **AND** selecting it opens the operator watch scorecard directly
 
-#### Scenario: Wearer has a player game against a guest
+#### Scenario: Playing operator has a player game against a registered opponent or guest
 
-- **WHEN** a signed-in player starts a game against a `guest` competitor and opens their paired watch
-- **THEN** the watch offers the active game with the guest's display name and opens the normal player one-scorer scorecard
+- **WHEN** a roster `operator` starts their own `single` or `two-watch` game against a registered opponent or a `guest` and opens their paired watch
+- **THEN** the watch offers that active game in player mode (`viewerRole: "player"`) rather than operator mode
 
 #### Scenario: The selected game ends
 
@@ -70,13 +76,18 @@ Both paired watch platforms SHALL discover the signed-in wearer's authorized liv
 
 #### Scenario: An existing account has multiple live games
 
-- **WHEN** an account has overlapping saved live games
+- **WHEN** an account has overlapping non-`courtside` saved live games (for example, playing one `single` game and operating another `single` game)
 - **THEN** the watch offers the identifiable games so the wearer can choose one and resolve the others
 
 #### Scenario: An earlier score change is pending
 
 - **WHEN** the watch discovers a different active game while an action for a prior game is uncertain
 - **THEN** pending actions retain their original game and account identities and are reconciled independently
+
+#### Scenario: Wearer has a player game against a guest
+
+- **WHEN** a signed-in player starts a `single` game against a `guest` competitor and opens their paired watch
+- **THEN** the watch offers the active game with the guest's display name and opens the normal player one-scorer scorecard
 
 ### Requirement: Offer rematch on the final-score face
 
