@@ -143,7 +143,9 @@ struct Dashboard: View {
     }
 
     @ViewBuilder private var invitationNotice: some View {
-        if let invitation = bridge.handoff ?? competitions.invitations.first {
+        if competitions.courtsideLocked {
+            EmptyView()
+        } else if let invitation = bridge.handoff ?? competitions.invitations.first {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(bridge.handoff?.id == invitation.id ? "WATCH HANDOFF" : "GAME INVITATION")

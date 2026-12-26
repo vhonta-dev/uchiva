@@ -119,11 +119,10 @@ test("operator and guest roster roles work end-to-end across games, notification
       .run();
   }
 
-  // 1. Validation: < 2 competitors, duplicate guest names (case-insensitive), duplicate registered member.
+  // 1. Validation: < 2 total competitors, duplicate guest names (case-insensitive), duplicate registered member.
   await api("competitions", {
     data: {
       name: "Invalid One Competitor",
-      playerIds: [alex.id],
       operatorIds: [maya.id],
     },
     status: 400,
@@ -144,6 +143,16 @@ test("operator and guest roster roles work end-to-end across games, notification
     },
     status: 400,
   });
+  // A 2-member competition with 1 operator + 1 guest is valid because operators can play.
+  const operatorAndGuest = await api("competitions", {
+    data: {
+      name: "Operator and Guest",
+      operatorIds: [maya.id],
+      guests: [{ name: "Solo Guest" }],
+    },
+    status: 201,
+  });
+  assert.equal(operatorAndGuest.roster.length, 2);
 
   // 2. Create competition where Maya is operator, Alex & Sam are players, Jordan is a guest.
   const competition = await api("competitions", {
@@ -194,9 +203,9 @@ test("operator and guest roster roles work end-to-end across games, notification
   );
   assert.ok(riley);
 
-  // 4. Leo joins as operator, existing members rejected.
+  // 4. Leo joins as operator, existing operators rejected, existing player can promote & step back.
   await api(`competitions/${competition.id}/operators/join`, {
-    token: tokens.alex,
+    token: tokens.maya,
     data: {},
     status: 409,
   });
@@ -207,11 +216,7 @@ test("operator and guest roster roles work end-to-end across games, notification
   });
   assert.equal(withLeo.roster.find((m) => m.id === leo.id)?.role, "operator");
 
-  // 5. Operator cannot be selected as a playing competitor, nor use two-watch.
-  await api(`competitions/${competition.id}/games`, {
-    data: { firstPlayerId: maya.id, secondPlayerId: alex.id, target: 11 },
-    status: 400,
-  });
+  // 5. Operator cannot use two-watch when operating for two others; player cannot create for two others or two-watch vs guest.
   await api(`competitions/${competition.id}/games`, {
     data: {
       firstPlayerId: alex.id,
@@ -424,7 +429,197 @@ test("operator and guest roster roles work end-to-end across games, notification
   assert.equal(rematch.creatorId, maya.id);
   assert.equal(rematch.rematchOfId, guestGame.id);
 
-  // 9. Account deletion handoff excludes guests and includes registered members/operators.
+  // 9. Playing operator flow + concurrent Courtside mode + promotion/demotion.
+  // Abandon the earlier rematch so Alex & Jordan are free.
+  await api(`competitions/${competition.id}/games/${rematch.id}/abandon`, {
+    token: tokens.maya,
+    data: {},
+  });
+  // Promote Alex from player -> operator and verify Alex can play Maya in two-watch mode.
+  const promotedAlex = await api(
+    `competitions/${competition.id}/operators/join`,
+    { token: tokens.alex, data: {}, status: 200 },
+  );
+  assert.equal(
+    promotedAlex.roster.find((m) => m.id === alex.id)?.role,
+    "operator",
+  );
+  // Start Maya's own game (Maya [operator] vs Sam [player]) in two-watch mode.
+  const mayaOwnGame = await api(`competitions/${competition.id}/games`, {
+    token: tokens.maya,
+    data: {
+      firstPlayerId: maya.id,
+      secondPlayerId: sam.id,
+      target: 11,
+      scoringMode: "two-watch",
+    },
+    status: 201,
+  });
+  assert.equal(mayaOwnGame.scoringMode, "two-watch");
+  assert.equal(mayaOwnGame.modeVersion, 1);
+
+  // While playing her own game, Maya starts a concurrent Courtside game for Jordan vs Riley!
+  const courtsideGame = await api(`competitions/${competition.id}/games`, {
+    token: tokens.maya,
+    data: {
+      firstPlayerId: jordan.id,
+      secondPlayerId: riley.id,
+      target: 11,
+      scoringMode: "courtside",
+    },
+    status: 201,
+  });
+  assert.equal(courtsideGame.scoringMode, "courtside");
+  assert.equal(courtsideGame.modeVersion, 1);
+
+  // Watch active-games returns ONLY Maya's own game (excludes courtside game).
+  const mayaConcurrentActive = await api("competitions/active-games", {
+    token: tokens.maya,
+  });
+  assert.equal(mayaConcurrentActive.games.length, 1);
+  assert.equal(mayaConcurrentActive.games[0].gameId, mayaOwnGame.id);
+  assert.equal(mayaConcurrentActive.games[0].role, "player");
+
+  // Watch scoreboard endpoint treats courtside game as read-only on watch.
+  const courtsideWatchBoard = await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/scoreboard`,
+    { token: tokens.maya },
+  );
+  assert.equal(courtsideWatchBoard.scoringMode, "courtside");
+  assert.equal(courtsideWatchBoard.canScore, false);
+  assert.equal(courtsideWatchBoard.canTakeOver, false);
+  assert.equal(courtsideWatchBoard.canChangeScoringMode, false);
+
+  // Scoring points on the courtside game succeeds via HTTP while Maya plays her own game.
+  const courtsidePoint = await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/points`,
+    {
+      token: tokens.maya,
+      data: {
+        playerId: jordan.id,
+        actionId: randomUUID(),
+        modeVersion: courtsideGame.modeVersion,
+      },
+    },
+  );
+  assert.equal(courtsidePoint.players[0].score, 1);
+
+  // Another operator (Alex) can take over the courtside game while preserving courtside mode.
+  const takenOverCourtside = await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/scorer`,
+    {
+      token: tokens.alex,
+      data: { modeVersion: courtsideGame.modeVersion },
+    },
+  );
+  assert.equal(takenOverCourtside.creatorId, alex.id);
+  assert.equal(takenOverCourtside.scoringMode, "courtside");
+
+  // Switching courtside -> single makes it appear in Alex's watch active-games, and switching back hides it.
+  const switchedToSingle = await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/scoring-mode`,
+    {
+      token: tokens.alex,
+      data: {
+        actionId: randomUUID(),
+        mode: "single",
+        modeVersion: takenOverCourtside.modeVersion,
+      },
+    },
+  );
+  assert.equal(switchedToSingle.scoringMode, "single");
+  const alexActiveSingle = await api("competitions/active-games", {
+    token: tokens.alex,
+  });
+  assert.equal(
+    alexActiveSingle.games.some((g) => g.gameId === courtsideGame.id),
+    true,
+  );
+  const switchedBackCourtside = await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/scoring-mode`,
+    {
+      token: tokens.alex,
+      data: {
+        actionId: randomUUID(),
+        mode: "courtside",
+        modeVersion: switchedToSingle.modeVersion,
+      },
+    },
+  );
+  assert.equal(switchedBackCourtside.scoringMode, "courtside");
+  const alexActiveCourtside = await api("competitions/active-games", {
+    token: tokens.alex,
+  });
+  assert.equal(
+    alexActiveCourtside.games.some((g) => g.gameId === courtsideGame.id),
+    false,
+  );
+
+  // Abandon courtside game; then Maya (who played a game) steps down from operator -> demoted to player!
+  await api(
+    `competitions/${competition.id}/games/${courtsideGame.id}/abandon`,
+    {
+      token: tokens.alex,
+      data: {},
+    },
+  );
+  const demotedMaya = await api(`competitions/${competition.id}/operators/me`, {
+    token: tokens.maya,
+    method: "DELETE",
+  });
+  assert.equal(
+    demotedMaya.roster.find((m) => m.id === maya.id)?.role,
+    "player",
+  );
+  // Playing operator receives game invitation when started by another player.
+  await api(`competitions/${competition.id}/games/${mayaOwnGame.id}/abandon`, {
+    token: tokens.maya,
+    data: {},
+  });
+  await api(`competitions/${competition.id}/operators/join`, {
+    token: tokens.maya,
+    data: {},
+    status: 200,
+  });
+  const beforeMayaInvites = (
+    await api("game-invitations", { token: tokens.maya })
+  ).invitations.length;
+  const samVsMaya = await api(`competitions/${competition.id}/games`, {
+    token: tokens.sam,
+    data: { firstPlayerId: sam.id, secondPlayerId: maya.id, target: 11 },
+    status: 201,
+  });
+  const afterMayaInvites = (
+    await api("game-invitations", { token: tokens.maya })
+  ).invitations.length;
+  assert.equal(afterMayaInvites, beforeMayaInvites + 1);
+  // Switch-hands push reaches playing operator Maya when Sam scores a boundary point.
+  notifications.length = 0;
+  await api(`competitions/${competition.id}/games/${samVsMaya.id}/points`, {
+    token: tokens.sam,
+    data: { playerId: sam.id, actionId: randomUUID() },
+  });
+  await api(`competitions/${competition.id}/games/${samVsMaya.id}/points`, {
+    token: tokens.sam,
+    data: { playerId: maya.id, actionId: randomUUID() },
+  });
+  await waitForNotifications(() =>
+    notifications.some(
+      (n) =>
+        n.endpoint === "https://push.example.test/maya" &&
+        n.payload.kind === "switch_hands",
+    ),
+  );
+  assert.equal(
+    notifications.some(
+      (n) =>
+        n.endpoint === "https://push.example.test/maya" &&
+        n.payload.kind === "switch_hands",
+    ),
+    true,
+  );
+
+  // 10. Account deletion handoff excludes guests and includes registered members/operators.
   const guestOnlyComp = await api("competitions", {
     token: tokens.alex,
     data: {

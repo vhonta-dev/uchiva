@@ -16,7 +16,7 @@ internal data class Player(
     val avatarUrl: String? = null,
     val role: RosterRole = RosterRole.Player,
 ) {
-    val isCompetitor: Boolean get() = role != RosterRole.Operator
+    val isCompetitor: Boolean get() = true
     val isGuest: Boolean get() = role == RosterRole.Guest
     val isOperator: Boolean get() = role == RosterRole.Operator
 }

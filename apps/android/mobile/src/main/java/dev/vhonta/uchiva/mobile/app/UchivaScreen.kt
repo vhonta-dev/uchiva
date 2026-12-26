@@ -32,6 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -39,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -99,6 +104,12 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
     val liveId = current?.summary?.id?.takeIf { viewingGame && competitions.foreground && current.summary.isOpen }
     val statsGameId = model.stats.game?.id.takeIf { page == UchivaViewModel.Page.Stats }
     val showTabs = profile != null && !viewingGame && statsGameId == null
+    val useNavigationRail = showTabs && LocalConfiguration.current.screenWidthDp >= 600
+    val tabDestinations = listOf(
+        Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, "Competitions"),
+        Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, "Players"),
+        Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, "Stats"),
+    )
     var showCreateCompetition by rememberSaveable { mutableStateOf(false) }
     var showStartGame by rememberSaveable { mutableStateOf(false) }
 
@@ -157,18 +168,14 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
             }
         },
         bottomBar = {
-            if (showTabs) {
+            if (showTabs && !useNavigationRail) {
                 Column {
                     HorizontalDivider(color = palette.border)
                     NavigationBar(
                         containerColor = palette.surface,
                         tonalElevation = 0.dp,
                     ) {
-                        for ((destination, icon, label) in listOf(
-                            Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, "Competitions"),
-                            Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, "Players"),
-                            Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, "Stats"),
-                        )) {
+                        for ((destination, icon, label) in tabDestinations) {
                             NavigationBarItem(
                                 selected = page == destination,
                                 onClick = { model.show(destination) },
@@ -189,7 +196,38 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Row(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            if (useNavigationRail) {
+                NavigationRail(
+                    containerColor = palette.surface,
+                    contentColor = palette.text,
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    for ((destination, icon, label) in tabDestinations) {
+                        NavigationRailItem(
+                            selected = page == destination,
+                            onClick = { model.show(destination) },
+                            enabled = !model.busy,
+                            icon = { Icon(painterResource(icon), null) },
+                            label = {
+                                Text(
+                                    if (destination == UchivaViewModel.Page.Competitions) "Compete" else label,
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = palette.action,
+                                selectedTextColor = palette.action,
+                                unselectedIconColor = palette.mutedText,
+                                unselectedTextColor = palette.mutedText,
+                                indicatorColor = palette.playerTints[0],
+                            ),
+                        )
+                    }
+                }
+                VerticalDivider(color = palette.border)
+            }
+            Box(Modifier.weight(1f).fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (liveId != null && !competitions.liveConnected) {
@@ -244,12 +282,13 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                     }
                 }
             }
-            if (model.invitations.current != null) {
+            if (model.invitations.current != null && !competitions.courtsideLocked) {
                 GameInvitationNotice(
                     state = model.invitations,
                     busy = model.busy,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                 )
+            }
             }
         }
     }

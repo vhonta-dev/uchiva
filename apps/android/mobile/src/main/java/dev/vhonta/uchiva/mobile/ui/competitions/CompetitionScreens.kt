@@ -290,7 +290,7 @@ private fun CreateCompetitionForm(
     val participants = players.filter { it.id != organizerId }
     val selectedPlayerIds = players.filter { selectedRole(it.id) == RosterRole.Player }.map { it.id }
     val selectedOperatorIds = players.filter { selectedRole(it.id) == RosterRole.Operator }.map { it.id }
-    val competitorNames = players.filter { selectedRole(it.id) == RosterRole.Player }.map { it.displayName } + guests
+    val competitorNames = players.filter { selectedRole(it.id) != null }.map { it.displayName } + guests
     val (suggested, others) = participants.partition { it.id in friendIds }
 
     Column(
@@ -439,8 +439,7 @@ private fun CreateCompetitionForm(
             }
         }
         Text(
-            "${competitorNames.size} competitors (${selectedPlayerIds.size} players, ${guests.size} guests)" +
-                if (selectedOperatorIds.isNotEmpty()) " · ${selectedOperatorIds.size} operators" else "",
+            "${competitorNames.size} competitors (${selectedPlayerIds.size} players, ${selectedOperatorIds.size} operators, ${guests.size} guests)",
             style = MaterialTheme.typography.bodySmall,
             color = palette.mutedText,
         )
@@ -467,12 +466,22 @@ internal fun CompetitionDetailScreen(
     val competition = state.competition ?: return
     val summary = competition.summary
     val onRoster = summary.roster.any { it.id == profile.id }
+    val viewerMember = summary.roster.find { it.id == profile.id }
     val competitors = remember(summary.roster) { summary.roster.filter { it.isCompetitor } }
-    val operators = remember(summary.roster) { summary.roster.filter { it.isOperator } }
     val canStart = summary.isOpen && onRoster && competitors.size >= 2
     val isOrganizer = summary.organizer?.id == profile.id
-    val hasActiveAsScorer = remember(competition.games, profile.id) {
-        competition.games.any { it.status == CompetitionGameStatus.InProgress && it.creatorId == profile.id }
+    val hasActiveOperatedForOthers = remember(competition.games, profile.id) {
+        competition.games.any {
+            it.status == CompetitionGameStatus.InProgress &&
+                it.creatorId == profile.id &&
+                it.scores.none { score -> score.playerId == profile.id }
+        }
+    }
+    val viewerPlayingLive = remember(competition.games, profile.id) {
+        competition.games.any {
+            it.status == CompetitionGameStatus.InProgress &&
+                it.scores.any { score -> score.playerId == profile.id }
+        }
     }
     var guestNameInput by rememberSaveable(summary.id) { mutableStateOf("") }
     val games = remember(competition.games) {
@@ -582,6 +591,7 @@ internal fun CompetitionDetailScreen(
                                         )
                                         Column(Modifier.weight(1f)) {
                                             val suffix = buildString {
+                                                if (player.isOperator) append(" · Operator")
                                                 if (player.isGuest) append(" · Guest")
                                                 if (player.id == summary.organizer?.id) append(" · Organizer")
                                             }
@@ -597,31 +607,31 @@ internal fun CompetitionDetailScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             color = palette.mutedText,
                                         )
+                                        if (summary.isOpen && player.isOperator && player.id == profile.id) {
+                                            TextButton(
+                                                onClick = state::leaveOperator,
+                                                enabled = !state.busy && !hasActiveOperatedForOthers,
+                                            ) { Text("Leave op") }
+                                        }
                                     }
                                 }
-                                if (operators.isNotEmpty()) {
+                                if (summary.isOpen && viewerMember?.role == RosterRole.Player) {
                                     HorizontalDivider(color = palette.border)
-                                    Text("Operators", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
-                                    operators.forEach { op ->
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            PlayerAvatar(loadAvatar, op, size = 32.dp)
-                                            Text(
-                                                if (op.id == summary.organizer?.id) "${op.displayName} · Organizer · Operator"
-                                                else "${op.displayName} · Operator",
-                                                modifier = Modifier.weight(1f),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            if (summary.isOpen && op.id == profile.id) {
-                                                TextButton(
-                                                    onClick = state::leaveOperator,
-                                                    enabled = !state.busy && !hasActiveAsScorer,
-                                                ) { Text("Leave") }
-                                            }
-                                        }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            "Score games for other players too?",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.mutedText,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedButton(
+                                            onClick = state::joinAsOperator,
+                                            enabled = !state.busy,
+                                        ) { Text("Enable operator") }
                                     }
                                 }
                                 if (summary.isOpen && isOrganizer) {
@@ -700,6 +710,7 @@ internal fun CompetitionDetailScreen(
             CompetitionGameForm(
                 summary = summary,
                 playerId = profile.id,
+                viewerPlayingLive = viewerPlayingLive,
                 busy = state.busy,
                 foreground = state.foreground,
                 watchReadiness = state::watchReadiness,
@@ -756,6 +767,9 @@ private fun CompetitionGameCard(
                         label = if (game.status == CompetitionGameStatus.Finished) summary.result(game) else game.status.badge.label,
                     )
                     Text("To ${game.target}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    if (game.scoringMode == ScoringMode.Courtside) {
+                        Text("· Courtside", style = MaterialTheme.typography.labelSmall, color = palette.action)
+                    }
                 }
             }
             Text(
@@ -774,6 +788,7 @@ private fun CompetitionGameCard(
 private fun CompetitionGameForm(
     summary: CompetitionSummary,
     playerId: String,
+    viewerPlayingLive: Boolean,
     busy: Boolean,
     foreground: Boolean,
     watchReadiness: suspend (String, String) -> Boolean,
@@ -797,8 +812,10 @@ private fun CompetitionGameForm(
     } else {
         competitors.find { it.id == secondId }
     }
+    val viewerInPair = first?.id == playerId || second?.id == playerId
     val involvesGuest = first?.isGuest == true || second?.isGuest == true
-    val twoWatchAllowed = !viewerIsOperator && !involvesGuest
+    val twoWatchAllowed = viewerInPair && !involvesGuest
+    val preferCourtside = viewerIsOperator && !viewerInPair && viewerPlayingLive
     var modeOverride by rememberSaveable(summary.id) { mutableStateOf<ScoringMode?>(null) }
     var ready by remember(summary.id, first?.id, second?.id, twoWatchAllowed) { mutableStateOf(false) }
     LaunchedEffect(summary.id, first?.id, second?.id, foreground, twoWatchAllowed) {
@@ -808,12 +825,24 @@ private fun CompetitionGameForm(
             delay(30_000)
         }
     }
-    val mode = if (twoWatchAllowed) {
-        modeOverride ?: if (ready) ScoringMode.TwoWatch else ScoringMode.Single
-    } else {
-        ScoringMode.Single
+    val effectiveOverride = modeOverride?.takeUnless { it == ScoringMode.TwoWatch && !twoWatchAllowed }
+    val mode = effectiveOverride ?: when {
+        twoWatchAllowed && ready -> ScoringMode.TwoWatch
+        preferCourtside -> ScoringMode.Courtside
+        else -> ScoringMode.Single
     }
-    fun Player.pickerLabel() = if (isGuest) "$displayName (Guest)" else displayName
+    val availableModes = remember(twoWatchAllowed) {
+        buildList {
+            add(ScoringMode.Single)
+            if (twoWatchAllowed) add(ScoringMode.TwoWatch)
+            add(ScoringMode.Courtside)
+        }
+    }
+    fun Player.pickerLabel() = when {
+        isGuest -> "$displayName (Guest)"
+        isOperator -> "$displayName (Operator)"
+        else -> displayName
+    }
 
     Column(
         Modifier
@@ -874,26 +903,31 @@ private fun CompetitionGameForm(
             }
         }
         Text("Scoring", style = MaterialTheme.typography.labelLarge)
-        if (twoWatchAllowed) {
-            ScoringMode.entries.forEach { option ->
-                OutlinedButton(
-                    onClick = { modeOverride = option },
-                    modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
-                    enabled = !busy,
-                    border = BorderStroke(
-                        1.dp,
-                        if (mode == option) MaterialTheme.colorScheme.primary else palette.border,
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (mode == option) palette.playerTints[0] else Color.Transparent,
-                        contentColor = if (mode == option) MaterialTheme.colorScheme.primary else palette.text,
-                    ),
-                ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
-            }
-        } else {
+        availableModes.forEach { option ->
+            OutlinedButton(
+                onClick = { modeOverride = option },
+                modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
+                enabled = !busy,
+                border = BorderStroke(
+                    1.dp,
+                    if (mode == option) MaterialTheme.colorScheme.primary else palette.border,
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (mode == option) palette.playerTints[0] else Color.Transparent,
+                    contentColor = if (mode == option) MaterialTheme.colorScheme.primary else palette.text,
+                ),
+            ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
+        }
+        if (mode == ScoringMode.Courtside) {
             Text(
-                if (viewerIsOperator) "Operator (single scorer) — two-watch scoring is unavailable."
-                else "One scorer — guest players do not have devices.",
+                "Full-screen split scoreboard on this device; stays off your watch.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.mutedText,
+            )
+        } else if (!twoWatchAllowed) {
+            Text(
+                if (involvesGuest) "Two-watch scoring is unavailable for guest players."
+                else "Two-watch scoring is unavailable when operating for other players.",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.mutedText,
             )
@@ -906,7 +940,12 @@ private fun CompetitionGameForm(
             },
             modifier = Modifier.fillMaxWidth().height(48.dp),
             enabled = !busy && first != null && second != null && first.id != second.id,
-        ) { Text("Start game", fontWeight = FontWeight.SemiBold) }
+        ) {
+            Text(
+                if (mode == ScoringMode.Courtside) "Start courtside game" else "Start game",
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -940,7 +979,15 @@ private fun CompetitionPicker(
         ExposedDropdownMenu(expanded = enabled && expanded, onDismissRequest = { expanded = false }) {
             options.forEach { player ->
                 DropdownMenuItem(
-                    text = { Text(if (player.isGuest) "${player.displayName} (Guest)" else player.displayName) },
+                    text = {
+                        Text(
+                            when {
+                                player.isGuest -> "${player.displayName} (Guest)"
+                                player.isOperator -> "${player.displayName} (Operator)"
+                                else -> player.displayName
+                            },
+                        )
+                    },
                     onClick = {
                         expanded = false
                         select(player)

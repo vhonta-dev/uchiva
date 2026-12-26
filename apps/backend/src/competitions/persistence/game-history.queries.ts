@@ -156,7 +156,7 @@ export const historyWrites = {
         AND g.status = 'in_progress'
         AND g.scoring_mode_version = ${operation.modeVersion ?? 0}
         AND (
-          (g.scoring_mode = 'single' AND g.creator_id = ${operation.actorId})
+          (g.scoring_mode IN ('single', 'courtside') AND g.creator_id = ${operation.actorId})
           OR (
             g.scoring_mode = 'two-watch'
             AND ${operation.actorId} = ${operation.playerId}

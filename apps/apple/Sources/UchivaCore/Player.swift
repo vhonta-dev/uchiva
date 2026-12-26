@@ -18,7 +18,7 @@ public struct Player: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var resolvedRole: RosterRole { role ?? .player }
-    public var isCompetitor: Bool { resolvedRole != .operatorRole }
+    public var isCompetitor: Bool { true }
     public var isGuest: Bool { resolvedRole == .guest }
     public var isOperator: Bool { resolvedRole == .operatorRole }
 }

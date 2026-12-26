@@ -32,11 +32,11 @@ export const scoringModeQueries = {
           g.creator_id IN (g.first_player_id, g.second_player_id)
           AND EXISTS (
             SELECT 1 FROM competition_roster AS r1
-            WHERE r1.competition_id = g.competition_id AND r1.member_id = g.first_player_id AND r1.role = 'player'
+            WHERE r1.competition_id = g.competition_id AND r1.member_id = g.first_player_id AND r1.role IN ('player', 'operator')
           )
           AND EXISTS (
             SELECT 1 FROM competition_roster AS r2
-            WHERE r2.competition_id = g.competition_id AND r2.member_id = g.second_player_id AND r2.role = 'player'
+            WHERE r2.competition_id = g.competition_id AND r2.member_id = g.second_player_id AND r2.role IN ('player', 'operator')
           )
         )
       )

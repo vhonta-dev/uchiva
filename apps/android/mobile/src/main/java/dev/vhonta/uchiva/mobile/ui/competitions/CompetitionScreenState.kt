@@ -89,6 +89,7 @@ internal class CompetitionScreenState(
     private var modeAction: Pair<String, ScoringModeAction>? = null
     var scoringModeNotice by mutableStateOf<Pair<String, Long>?>(null)
         private set
+    var courtsideLocked by mutableStateOf(false)
 
     suspend fun watchReadiness(first: String, second: String): Boolean {
         val current = competition ?: return false
@@ -101,15 +102,16 @@ internal class CompetitionScreenState(
         }
     }
 
-    fun changeScoringMode(displayed: CompetitionGame) = requests.run {
+    fun changeScoringMode(displayed: CompetitionGame, targetMode: ScoringMode? = null) = requests.run {
         val current = competition ?: return@run
         val game = competitionGame ?: return@run
         val viewerId = session.account?.player?.id ?: return@run
         val hasGuest = game.scores.any { score -> current.summary.roster.find { it.id == score.playerId }?.isGuest == true }
+        val isParticipant = game.scores.any { it.playerId == viewerId }
+        val mode = targetMode ?: if (game.scoringMode == ScoringMode.Single) ScoringMode.TwoWatch else ScoringMode.Single
         if (game.id != displayed.id || game.modeVersion != displayed.modeVersion || !current.summary.isOpen ||
             game.creatorId != viewerId || game.status != CompetitionGameStatus.InProgress ||
-            game.scores.none { it.playerId == viewerId } || hasGuest) return@run
-        val mode = if (game.scoringMode == ScoringMode.Single) ScoringMode.TwoWatch else ScoringMode.Single
+            game.scoringMode == mode || (mode == ScoringMode.TwoWatch && (!isParticipant || hasGuest))) return@run
         val version = game.modeVersion ?: 0L
         val action = modeAction?.takeIf { it.first == game.id && it.second.mode == mode && it.second.modeVersion == version }
             ?.second ?: ScoringModeAction(mode, version, UUID.randomUUID().toString())
@@ -117,6 +119,7 @@ internal class CompetitionScreenState(
         try {
             val saved = session.authenticated { repository.changeScoringMode(it, current.summary.id, game.id, action) }
             modeAction = null
+            if (saved.scoringMode != ScoringMode.Courtside) courtsideLocked = false
             scoringModeNotice = saved.modeVersion?.takeIf { saved.scoringMode == ScoringMode.Single }?.let { game.id to it }
             applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null || saved.history == null)
         } catch (error: Exception) {
@@ -133,14 +136,15 @@ internal class CompetitionScreenState(
             current.games.none { it.rematchOfId == game.id }
     }
 
-    // A registered participant or roster operator can take over scoring of a single-scorer live game.
+    // A registered participant or roster operator can take over scoring of a single or courtside live game.
     fun canTakeOver(game: CompetitionGame): Boolean {
         val viewerId = session.account?.player?.id ?: return false
         val current = competition ?: return false
         val isParticipant = game.scores.any { it.playerId == viewerId }
         val isOperator = current.summary.roster.any { it.id == viewerId && it.role == RosterRole.Operator }
         return current.summary.isOpen && game.status == CompetitionGameStatus.InProgress &&
-            game.scoringMode == ScoringMode.Single && game.creatorId != viewerId && (isParticipant || isOperator)
+            (game.scoringMode == ScoringMode.Single || game.scoringMode == ScoringMode.Courtside) &&
+            game.creatorId != viewerId && (isParticipant || isOperator)
     }
 
     fun takeOverScoring(displayed: CompetitionGame) = requests.run {
@@ -169,6 +173,7 @@ internal class CompetitionScreenState(
             applyMutation(current.summary.id, saved, forceRefresh = saved.competitionRevision == null)
             if (session.version == sessionVersion && competition?.summary?.id == current.summary.id &&
                 competitionGameId == game.id) {
+                courtsideLocked = false
                 savedCompetition.selectGame(null)
                 navigate(CompetitionDestination.Detail)
             }
@@ -228,11 +233,13 @@ internal class CompetitionScreenState(
     }
 
     fun leaveDetail() {
+        courtsideLocked = false
         viewingDetail = false
         stopCompetitionRefresh()
     }
 
     fun clear() {
+        courtsideLocked = false
         leaveDetail()
         confirmedPoint = null
         savedCompetition.clear()
@@ -422,7 +429,7 @@ internal class CompetitionScreenState(
     }
 
     fun backToCompetition() {
-        if (busy) return
+        if (busy || courtsideLocked) return
         savedCompetition.selectGame(null)
         requests.clearMessage()
         navigate(CompetitionDestination.Detail)
@@ -441,7 +448,9 @@ internal class CompetitionScreenState(
             }
             throw error
         }
-        gameStarted(current.summary.id, added)
+        if (added.scoringMode != ScoringMode.Courtside) {
+            gameStarted(current.summary.id, added)
+        }
         val initialHistory = added.historyVersion?.let { GameHistory(version = it, undo = null, redo = null) }
         applyMutation(current.summary.id, added, fallbackHistory = initialHistory)
         savedCompetition.selectGame(added.id, competition?.revision)
@@ -475,7 +484,7 @@ internal class CompetitionScreenState(
         val gameId = competitionGameId ?: return
         if (gameId in unconfirmedPoints) return
         val game = competitionGame ?: return
-        if (game.scoringMode != ScoringMode.Single) return
+        if (game.scoringMode != ScoringMode.Single && game.scoringMode != ScoringMode.Courtside) return
         sendCompetitionPoint(gameId, PointAction(playerId, UUID.randomUUID().toString(), game.modeVersion))
     }
 

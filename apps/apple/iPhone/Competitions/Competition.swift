@@ -100,6 +100,7 @@ struct CompetitionGame: Decodable, Identifiable {
     let modeVersion: Int?
 
     var twoWatch: Bool { scoringMode == .twoWatch }
+    var isCourtside: Bool { scoringMode == .courtside }
     let players: [Score]
 
     func with(history: History?) -> CompetitionGame {
