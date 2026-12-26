@@ -106,7 +106,7 @@ NestJS persistence & service updates (`apps/backend/src/competitions/`):
   - In `PhoneWatchBridge.receive(.snapshot)` and `WatchScoreboardBridge.snapshot`: if `saved.scoringMode == .courtside` and incoming watch `protocolVersion < 4`, return `rejected` with `"This game is scored on a courtside device."` BEFORE sending the snapshot payload (preventing enum decoding crashes on v2/v3 watches).
   - Protocol `v4` watches (Wear OS `WatchScoreboard.kt`, Apple Watch `WatchGameView.swift`) decode `ScoringMode.courtside`, see `canScore == false`, disable tap/swipe scoring, and display a concise `"Scored courtside"` badge if the wearer opens the game via an invitation.
 - **iPhone Live Activity isolation (`LiveActivityManager.swift`):**
-  - In `LiveActivityManager.sync(competition:game:viewerId:)`: if `game.scoringMode == .courtside`, never call `Activity.request(...)` and never terminate activities for *other* games. If an existing activity matches this exact `game.id` (e.g., switched from `single` → `courtside`), end only that matching activity.
+  - In `LiveActivityManager.sync(competition:game:viewerId:)`: if `game.scoringMode == .courtside`, never call `Activity.request(...)` and never terminate activities for _other_ games. If an existing activity matches this exact `game.id` (e.g., switched from `single` → `courtside`), end only that matching activity.
 
 ### 4. Courtside UI, Optional Courtside Lock, and Native iPad / Android Tablet Adaptation
 
