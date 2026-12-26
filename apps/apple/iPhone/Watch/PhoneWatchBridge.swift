@@ -175,7 +175,10 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             case .snapshot:
                 let saved = try await snapshot(game, for: account)
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
-                if saved.isOperator, protocolVersion < WatchRequest.scoringProtocolVersion {
+                if saved.isCourtside, protocolVersion < WatchRequest.scoringProtocolVersion {
+                    return WatchReply(status: .rejected, account: account, message: "This game is scored on a courtside device.")
+                }
+                if saved.isOperator, protocolVersion < 3 {
                     return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to operate this game.")
                 }
                 if !modeAware, (saved.modeVersion ?? 0) > 0 {

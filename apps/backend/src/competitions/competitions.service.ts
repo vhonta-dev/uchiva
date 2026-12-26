@@ -328,6 +328,7 @@ export class CompetitionsService {
       finished: winner ? `${winner.name} wins` : "Game finished",
     }[game.status];
     const inProgress = competitionOpen && game.status === "in_progress";
+    const isCourtside = game.scoring_mode === "courtside";
     return {
       game: { accountId: actorId, competitionId, gameId },
       revision: competition.revision,
@@ -342,7 +343,10 @@ export class CompetitionsService {
       organizerName:
         detail.players.find((player) => player.id === game.creator_id)
           ?.display_name ?? "",
-      canScore: inProgress && (organizer || game.scoring_mode === "two-watch"),
+      canScore:
+        inProgress &&
+        !isCourtside &&
+        (organizer || game.scoring_mode === "two-watch"),
       canAbandon:
         inProgress &&
         (isParticipant || organizer || competition.organizer_id === actorId),
@@ -352,7 +356,11 @@ export class CompetitionsService {
         game.scoring_mode === "single" &&
         (isParticipant || isRosterOperator),
       canChangeScoringMode:
-        organizer && inProgress && viewerRole === "player" && !hasGuest,
+        organizer &&
+        inProgress &&
+        !isCourtside &&
+        viewerRole === "player" &&
+        !hasGuest,
       scoringMode: game.scoring_mode,
       modeVersion: game.scoring_mode_version,
       recentActionIds: detail.recentActions.map(({ command_id }) => command_id),
@@ -400,12 +408,13 @@ export class CompetitionsService {
       id: randomUUID(),
       name: guest.name.trim(),
     }));
-    const competitorCount = playerIds.length + guests.length;
+    const competitorCount =
+      playerIds.length + operatorIds.length + guests.length;
     if (competitorCount < 2) {
       throw apiError(
         400,
         "INVALID_ROSTER",
-        "Choose at least two competitors (players or guests) for the roster.",
+        "Choose at least two competitors for the roster.",
       );
     }
     const allRegisteredIds = [...playerIds, ...operatorIds];
@@ -471,7 +480,7 @@ export class CompetitionsService {
       throw apiError(
         409,
         "ALREADY_ON_ROSTER",
-        "You are already on this competition's roster.",
+        "You are already an operator on this competition's roster.",
       );
     }
     if (!result.joined) {
@@ -610,7 +619,11 @@ export class CompetitionsService {
     const second = byId.get(secondId);
     const creator = byId.get(creatorId);
     const isCompetitor = (member: RosterRow | undefined) =>
-      member?.role === "player" || member?.role === "guest";
+      member?.role === "player" ||
+      member?.role === "operator" ||
+      member?.role === "guest";
+    const isRegistered = (member: RosterRow | undefined) =>
+      member?.role === "player" || member?.role === "operator";
     const allowedStarter =
       creator?.role === "operator" ||
       (creator?.role === "player" &&
@@ -631,9 +644,9 @@ export class CompetitionsService {
     }
 
     const canUseTwoWatch =
-      creator?.role === "player" &&
-      first?.role === "player" &&
-      second?.role === "player";
+      (creatorId === firstId || creatorId === secondId) &&
+      isRegistered(first) &&
+      isRegistered(second);
 
     return { firstId, secondId, canUseTwoWatch };
   }
@@ -898,7 +911,10 @@ export class CompetitionsService {
     if (!action) {
       if (current.scoring_mode_version !== (point.modeVersion ?? 0))
         throw staleMode();
-      if (current.scoring_mode === "single")
+      if (
+        current.scoring_mode === "single" ||
+        current.scoring_mode === "courtside"
+      )
         requireGameOrganizer(current, callerId);
       else if (callerId !== playerId) {
         throw apiError(
@@ -1005,7 +1021,7 @@ export class CompetitionsService {
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
     }
     if (
-      saved.scoring_mode !== "single" ||
+      (saved.scoring_mode !== "single" && saved.scoring_mode !== "courtside") ||
       (saved.creator_id !== callerId &&
         saved.scoring_mode_version !== modeVersion)
     )

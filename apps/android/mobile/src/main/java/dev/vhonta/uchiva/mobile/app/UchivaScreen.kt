@@ -244,7 +244,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                     }
                 }
             }
-            if (model.invitations.current != null) {
+            if (model.invitations.current != null && !competitions.courtsideLocked) {
                 GameInvitationNotice(
                     state = model.invitations,
                     busy = model.busy,

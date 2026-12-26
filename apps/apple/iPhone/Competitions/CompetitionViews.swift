@@ -107,10 +107,11 @@ struct CreateCompetitionView: View {
     }
 
     private var competitorNames: [String] {
-        let playerNames = (directory.players ?? [])
-            .filter { selectedPlayerIds.contains($0.id) }
+        let selectedIds = Set(selectedPlayerIds + selectedOperatorIds)
+        let memberNames = (directory.players ?? [])
+            .filter { selectedIds.contains($0.id) }
             .map(\.displayName)
-        return playerNames + guests
+        return memberNames + guests
     }
 
     var body: some View {
@@ -258,9 +259,11 @@ struct CompetitionDetailView: View {
                 let games = competition.games ?? []
                 let active = games.filter { $0.status == .live }
                 let onRoster = competition.roster.contains(where: { $0.id == viewer.id })
+                let viewerMember = competition.roster.first(where: { $0.id == viewer.id })
                 let competitors = competition.roster.filter(\.isCompetitor)
-                let operators = competition.roster.filter(\.isOperator)
-                let hasActiveAsScorer = active.contains(where: { $0.creatorId == viewer.id })
+                let hasActiveOperatedForOthers = active.contains(where: {
+                    $0.creatorId == viewer.id && !$0.players.contains(where: { $0.id == viewer.id })
+                })
                 if competition.isOpen && !onRoster {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -303,6 +306,14 @@ struct CompetitionDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(player.displayName).foregroundStyle(UchivaColor.text)
+                                    if player.isOperator {
+                                        Text("Operator")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(UchivaColor.action)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(UchivaColor.secondary, in: Capsule())
+                                    }
                                     if player.isGuest {
                                         Text("Guest")
                                             .font(.caption2.weight(.semibold))
@@ -319,6 +330,28 @@ struct CompetitionDetailView: View {
                             Spacer()
                             let wins = competition.games?.filter { $0.status == .finished && $0.winnerId == player.id }.count ?? 0
                             Text(wins == 1 ? "1 win" : "\(wins) wins").foregroundStyle(UchivaColor.mutedText)
+                            if competition.isOpen && player.isOperator && player.id == viewer.id {
+                                Button("Leave op") {
+                                    Task { await store.leaveOperator(id) }
+                                }
+                                .font(.caption.weight(.semibold))
+                                .disabled(store.working || hasActiveOperatedForOthers)
+                            }
+                        }
+                        .listRowBackground(UchivaColor.card)
+                    }
+                    if competition.isOpen && viewerMember?.resolvedRole == .player {
+                        HStack {
+                            Text("Score games for other players too?")
+                                .font(.footnote)
+                                .foregroundStyle(UchivaColor.mutedText)
+                            Spacer()
+                            Button("Enable operator") {
+                                Task { await store.joinAsOperator(id) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.bordered)
+                            .disabled(store.working)
                         }
                         .listRowBackground(UchivaColor.card)
                     }
@@ -334,30 +367,6 @@ struct CompetitionDetailView: View {
                             .disabled(newGuestName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.working)
                         }
                         .listRowBackground(UchivaColor.card)
-                    }
-                }
-                if !operators.isEmpty {
-                    Section("Operators") {
-                        ForEach(Array(operators.enumerated()), id: \.element.id) { index, op in
-                            HStack(spacing: 10) {
-                                PlayerAvatar(player: op, directory: directory, size: 30, tintIndex: index)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(op.displayName).foregroundStyle(UchivaColor.text)
-                                    Text(op.id == competition.organizer?.id ? "Organizer · Operator" : "Operator")
-                                        .font(.caption2)
-                                        .foregroundStyle(UchivaColor.mutedText)
-                                }
-                                Spacer()
-                                if competition.isOpen && op.id == viewer.id {
-                                    Button("Leave") {
-                                        Task { await store.leaveOperator(id) }
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .disabled(store.working || hasActiveAsScorer)
-                                }
-                            }
-                            .listRowBackground(UchivaColor.card)
-                        }
                     }
                 }
                 Section("Game history") {
@@ -429,7 +438,14 @@ struct CompetitionDetailView: View {
                     Text(game.players.map { competition.playerName($0.id) }.joined(separator: " vs "))
                         .font(UchivaFont.subheading(15, relativeTo: .headline))
                         .foregroundStyle(UchivaColor.text)
-                    StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
+                    HStack(spacing: 6) {
+                        StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
+                        if game.isCourtside {
+                            Text("Courtside")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(UchivaColor.action)
+                        }
+                    }
                 }
                 Spacer()
                 Text(game.players.map { String($0.score) }.joined(separator: " – "))
@@ -458,17 +474,31 @@ private struct GameSetup: View {
 
     private var competitors: [Player] { competition.roster.filter(\.isCompetitor) }
     private var viewerIsOperator: Bool { competition.roster.first(where: { $0.id == viewer.id })?.isOperator == true }
+    private var viewerInPair: Bool { first == viewer.id || second == viewer.id }
+    private var viewerPlayingLive: Bool {
+        (competition.games ?? []).contains { $0.status == .live && $0.players.contains(where: { $0.id == viewer.id }) }
+    }
     private var involvesGuest: Bool {
         competitors.first(where: { $0.id == first })?.isGuest == true ||
             competitors.first(where: { $0.id == second })?.isGuest == true
     }
-    private var twoWatchAllowed: Bool { !viewerIsOperator && !involvesGuest }
+    private var twoWatchAllowed: Bool { viewerInPair && !involvesGuest }
+    private var preferCourtside: Bool { viewerIsOperator && !viewerInPair && viewerPlayingLive }
+    private var availableModes: [ScoringMode] {
+        twoWatchAllowed ? [.single, .twoWatch, .courtside] : [.single, .courtside]
+    }
     private var scoringMode: ScoringMode {
-        twoWatchAllowed ? (selectedMode ?? (readyPair == [first, second] ? .twoWatch : .single)) : .single
+        let effectiveSelected = (selectedMode == .twoWatch && !twoWatchAllowed) ? nil : selectedMode
+        if let effectiveSelected { return effectiveSelected }
+        if twoWatchAllowed && readyPair == [first, second] { return .twoWatch }
+        if preferCourtside { return .courtside }
+        return .single
     }
 
     private func label(for player: Player) -> String {
-        player.isGuest ? "\(player.displayName) (Guest)" : player.displayName
+        if player.isGuest { return "\(player.displayName) (Guest)" }
+        if player.isOperator { return "\(player.displayName) (Operator)" }
+        return player.displayName
     }
 
     var body: some View {
@@ -510,12 +540,15 @@ private struct GameSetup: View {
                     Text("21").tag(21)
                 }
                 .pickerStyle(.segmented)
-                if twoWatchAllowed {
-                    Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
-                        ForEach(ScoringMode.allCases) { Text($0.title).tag($0) }
-                    }
-                } else {
-                    Text(viewerIsOperator ? "Scoring: Operator (single scorer)" : "Scoring: One scorer (guest has no device)")
+                Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
+                    ForEach(availableModes) { Text($0.title).tag($0) }
+                }
+                if scoringMode == .courtside {
+                    Text("Full-screen split scoreboard on this device; stays off your watch.")
+                        .font(.footnote)
+                        .foregroundStyle(UchivaColor.mutedText)
+                } else if !twoWatchAllowed {
+                    Text(involvesGuest ? "Two-watch scoring is unavailable for guest players." : "Two-watch scoring is unavailable when operating for other players.")
                         .font(.footnote)
                         .foregroundStyle(UchivaColor.mutedText)
                 }

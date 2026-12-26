@@ -200,3 +200,37 @@ private func snapshot(
     #expect(!decoded.confirmedWearerWin)
     #expect(decoded.players[1].isGuest == true)
 }
+
+@Test func courtsideSnapshotAndPlayingOperatorDecodeCleanly() throws {
+    let operatorPlayer = Player(id: "op-1", displayName: "Maya", role: .operatorRole)
+    #expect(operatorPlayer.isCompetitor)
+    #expect(operatorPlayer.isOperator)
+    #expect(WatchRequest.scoringProtocolVersion == 4)
+
+    let json: [String: Any] = [
+        "game": ["accountId": "op-1", "competitionId": game.competitionId, "gameId": game.gameId],
+        "revision": 3,
+        "competitionOpen": true,
+        "target": 11,
+        "viewerRole": "operator",
+        "scoringMode": "courtside",
+        "modeVersion": 1,
+        "players": [
+            ["id": "g1", "name": "Charlie", "score": 4, "isGuest": true],
+            ["id": "g2", "name": "Dave", "score": 2, "isGuest": true],
+        ],
+        "organizerId": "op-1",
+        "organizerName": "Maya",
+        "canScore": false,
+        "canTakeOver": false,
+        "recentActionIds": [],
+        "historyVersion": 6,
+        "canFinish": false,
+        "canRematch": false,
+        "firstServerId": "g1",
+    ]
+    let decoded = try JSONDecoder().decode(WatchSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded.isCourtside)
+    #expect(decoded.scoringMode == .courtside)
+    #expect(!decoded.canScore)
+}

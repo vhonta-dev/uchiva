@@ -110,4 +110,51 @@ final class PhoneWatchBridgeTests: XCTestCase {
         let reply = await bridge.receive(Data(#"{"version":99,"operation":"offers"}"#.utf8))
         XCTAssertEqual(reply.status, .incompatible)
     }
+
+    func testCourtsideSnapshotRejectsPreV4WatchesAndAllowsV4ReadOnly() async throws {
+        let maya = "00000000-0000-0000-0000-000000000101"
+        let charlie = "00000000-0000-0000-0000-000000000105"
+        let dave = "00000000-0000-0000-0000-000000000106"
+        let game = GameReference(
+            competitionId: "00000000-0000-0000-0000-000000000103",
+            gameId: "00000000-0000-0000-0000-000000000107"
+        )
+        let credentials = MemoryCredentials(StoredSession(
+            scope: UUID(), access: .init(token: "access", expiresAt: 4_102_444_800), refresh: "refresh",
+            player: .init(id: maya, displayName: "Maya")
+        ))
+        let scope = try XCTUnwrap(credentials.value?.scope)
+        let account = WatchAccount(scope: scope, playerId: maya)
+        let bridge = PhoneWatchBridge(session: makeSession(credentials), activateConnectivity: false)
+        let scoreboard = """
+        {"game":{"accountId":"\(maya)","competitionId":"\(game.competitionId)","gameId":"\(game.gameId)"},
+        "revision":2,"competitionOpen":true,"target":11,"viewerRole":"operator",
+        "players":[{"id":"\(charlie)","name":"Charlie","score":3,"isGuest":true},
+        {"id":"\(dave)","name":"Dave","score":1,"isGuest":true}],
+        "organizerId":"\(maya)","organizerName":"Maya","canScore":false,"canTakeOver":false,
+        "recentActionIds":[],"historyVersion":4,"canFinish":false,"canRematch":false,
+        "scoringMode":"courtside","modeVersion":1}
+        """
+        let v4Payload = try JSONEncoder().encode(WatchRequest(operation: .snapshot, account: account, game: game))
+        var v3Object = try XCTUnwrap(try JSONSerialization.jsonObject(with: v4Payload) as? [String: Any])
+        v3Object["scoringProtocol"] = 3
+        let v3Payload = try JSONSerialization.data(withJSONObject: v3Object)
+
+        let recorded = await Exercise.run([
+            .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(maya)","displayName":"Maya"}}"#),
+            .init(path: game.path + "/scoreboard", token: "access", reply: scoreboard),
+            .init(path: game.path + "/scoreboard", token: "access", reply: scoreboard),
+        ]) {
+            let v3Reply = await bridge.receive(v3Payload)
+            XCTAssertEqual(v3Reply.status, .rejected)
+            XCTAssertNil(v3Reply.snapshot)
+            XCTAssertEqual(v3Reply.message, "This game is scored on a courtside device.")
+
+            let v4Reply = await bridge.receive(v4Payload)
+            XCTAssertEqual(v4Reply.status, .ok)
+            XCTAssertEqual(v4Reply.snapshot?.scoringMode, .courtside)
+            XCTAssertEqual(v4Reply.snapshot?.canScore, false)
+        }
+        XCTAssertNotNil(recorded)
+    }
 }

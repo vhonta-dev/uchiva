@@ -9,7 +9,7 @@ internal object WatchScoreboardProtocol {
     const val path = "/ping-pong/scoreboard/v1"
     const val changed = "$path/changed"
     const val twoWatchCapability = "uchiva_two_watch_scoring"
-    const val scoringVersion = 3
+    const val scoringVersion = 4
 }
 
 internal enum class WatchViewerRole(val wireValue: String) {
@@ -80,7 +80,8 @@ internal data class WatchActiveGame(
 // Point and TakeOver carry no history sequence. TakeOver targets the selected game.
 internal enum class ScoringMode(val wireValue: String, val label: String) {
     Single("single", "One scorer"),
-    TwoWatch("two-watch", "Each player scores their own points");
+    TwoWatch("two-watch", "Each player scores their own points"),
+    Courtside("courtside", "Courtside device");
 
     companion object {
         fun read(value: String) = entries.first { it.wireValue == value }
@@ -183,6 +184,9 @@ internal data class WatchSnapshot(
 ) {
     val isOperator: Boolean
         get() = viewerRole == WatchViewerRole.Operator || players.none { it.id == game.accountId }
+
+    val isCourtside: Boolean
+        get() = scoringMode == ScoringMode.Courtside
 
     val confirmedWearerWin: Boolean
         get() {

@@ -148,7 +148,7 @@ const competitionQueries = {
       JOIN competition_roster AS r
         ON r.competition_id = g.competition_id
         AND r.member_id IN (g.first_player_id, g.second_player_id)
-        AND r.role = 'player'
+        AND r.role IN ('player', 'operator')
         AND r.player_id IS NOT NULL
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
   successor: (competitionId: string, sourceId: string) => sql<
@@ -238,16 +238,16 @@ const competitionQueries = {
              )
            END, ${game.randomFirstServerId}),
            c.revision + 1, ${game.scoringMode},
-           CASE WHEN ${game.scoringMode} = 'two-watch' THEN 1 ELSE 0 END
+           CASE WHEN ${game.scoringMode} <> 'single' THEN 1 ELSE 0 END
     FROM competitions AS c
     WHERE c.id = ${game.competitionId} AND c.ended_at IS NULL
       AND EXISTS (
         SELECT 1 FROM competition_roster
-        WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role IN ('player', 'guest')
+        WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role IN ('player', 'operator', 'guest')
       )
       AND EXISTS (
         SELECT 1 FROM competition_roster
-        WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role IN ('player', 'guest')
+        WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role IN ('player', 'operator', 'guest')
       )
       AND (
         (
@@ -268,11 +268,11 @@ const competitionQueries = {
           ${game.creatorId} IN (${game.firstId}, ${game.secondId})
           AND EXISTS (
             SELECT 1 FROM competition_roster
-            WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role = 'player'
+            WHERE competition_id = ${game.competitionId} AND member_id = ${game.firstId} AND role IN ('player', 'operator')
           )
           AND EXISTS (
             SELECT 1 FROM competition_roster
-            WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role = 'player'
+            WHERE competition_id = ${game.competitionId} AND member_id = ${game.secondId} AND role IN ('player', 'operator')
           )
         )
       )
@@ -360,7 +360,7 @@ const orderedWrites = {
       FROM competition_games
       WHERE id = ${gameId} AND competition_id = ${competitionId}
         AND status = 'in_progress' AND creator_id <> ${playerId}
-        AND scoring_mode = 'single' AND scoring_mode_version = ${modeVersion}
+        AND scoring_mode IN ('single', 'courtside') AND scoring_mode_version = ${modeVersion}
         AND (
           ${playerId} IN (first_player_id, second_player_id)
           OR EXISTS (
@@ -386,7 +386,7 @@ const orderedWrites = {
     JOIN competition_roster AS r
       ON r.competition_id = g.competition_id
       AND r.member_id IN (g.first_player_id, g.second_player_id)
-      AND r.role = 'player'
+      AND r.role IN ('player', 'operator')
       AND r.player_id IS NOT NULL
       AND r.player_id <> g.creator_id
     WHERE g.id = ${gameId}`,
@@ -589,8 +589,28 @@ export class CompetitionsDao {
         } = await competitionQueries
           .memberRole(competitionId, playerId)
           .execute(transaction);
-        if (competition.ended_at !== null || existing) {
+        if (competition.ended_at !== null || existing?.role === "operator") {
           return { competition, existingRole: existing?.role, joined: false };
+        }
+        if (existing?.role === "player") {
+          const { rows: updated } = await sql<{ member_id: string }>`
+            UPDATE competition_roster
+            SET role = 'operator'
+            WHERE competition_id = ${competitionId}
+              AND player_id = ${playerId}
+              AND role = 'player'
+              AND EXISTS (
+                SELECT 1 FROM active_players WHERE id = ${playerId} AND approval_status = 'approved'
+              )
+            RETURNING member_id
+          `.execute(transaction);
+          if (updated.length === 1) {
+            await orderedWrites
+              .advanceRevision(competitionId)
+              .execute(transaction);
+            return { competition, existingRole: undefined, joined: true };
+          }
+          return { competition, existingRole: undefined, joined: false };
         }
         const { rows: inserted } = await sql<{ member_id: string }>`
         INSERT INTO competition_roster (competition_id, member_id, player_id, role, guest_name)
@@ -645,6 +665,7 @@ export class CompetitionsDao {
         SELECT id FROM available_competition_games
         WHERE competition_id = ${competitionId}
           AND creator_id = ${playerId}
+          AND ${playerId} NOT IN (first_player_id, second_player_id)
           AND status = 'in_progress'
         LIMIT 1
       `.execute(transaction);
@@ -653,6 +674,41 @@ export class CompetitionsDao {
             competition,
             existingRole: existing.role,
             hasActiveGame: true,
+            left: false,
+          };
+        }
+        const {
+          rows: [played],
+        } = await sql<{ id: string }>`
+        SELECT id FROM competition_games
+        WHERE competition_id = ${competitionId}
+          AND ${playerId} IN (first_player_id, second_player_id)
+        LIMIT 1
+      `.execute(transaction);
+        if (played) {
+          const { rows: demoted } = await sql<{ member_id: string }>`
+          UPDATE competition_roster
+          SET role = 'player'
+          WHERE competition_id = ${competitionId}
+            AND player_id = ${playerId}
+            AND role = 'operator'
+          RETURNING member_id
+        `.execute(transaction);
+          if (demoted.length === 1) {
+            await orderedWrites
+              .advanceRevision(competitionId)
+              .execute(transaction);
+            return {
+              competition,
+              existingRole: existing.role,
+              hasActiveGame: false,
+              left: true,
+            };
+          }
+          return {
+            competition,
+            existingRole: existing.role,
+            hasActiveGame: false,
             left: false,
           };
         }

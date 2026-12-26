@@ -20,6 +20,7 @@ final class CompetitionStore {
     private(set) var working = false
     private(set) var problem: String?
     private(set) var invitationProblem: String?
+    var courtsideLocked = false
 
     @ObservationIgnored private var reads: [String: Task<Competition, Error>] = [:]
     @ObservationIgnored private var watchers: [String: Watcher] = [:]
@@ -209,7 +210,9 @@ final class CompetitionStore {
             } else {
                 await refreshForDisplay(competitionId)
             }
-            bridge.rememberCreated(reference)
+            if game.scoringMode != .courtside {
+                bridge.rememberCreated(reference)
+            }
             return reference
         }
     }
@@ -235,8 +238,12 @@ final class CompetitionStore {
                 await refreshForDisplay(command.game.competitionId)
                 throw error
             }
-            if command.action == .rematch, committed.rematchOfId == command.game.gameId {
+            if command.action == .rematch, committed.rematchOfId == command.game.gameId,
+               committed.scoringMode != .courtside {
                 bridge.rememberCreated(GameReference(competitionId: command.game.competitionId, gameId: committed.id))
+            }
+            if committed.scoringMode != .courtside {
+                courtsideLocked = false
             }
 
             let competitionId = command.game.competitionId
@@ -273,7 +280,9 @@ final class CompetitionStore {
                 needsRefresh = true
             }
 
-            bridge.publish(command.game, revision: committed.competitionRevision)
+            if committed.scoringMode != .courtside {
+                bridge.publish(command.game, revision: committed.competitionRevision)
+            }
             if needsRefresh {
                 await refreshForDisplay(competitionId)
             }
@@ -315,14 +324,12 @@ final class CompetitionStore {
     private func syncLiveActivities(for competition: Competition) {
         guard let viewerId = session.player?.id, let games = competition.games else { return }
         for game in games {
-            if game.status == .live || game.status == .finished || game.status == .abandoned {
-                if game.status == .live {
-                    if game.creatorId == viewerId || game.players.contains(where: { $0.id == viewerId }) {
-                        LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
-                    }
-                } else {
+            if game.status == .live {
+                if !game.isCourtside, game.creatorId == viewerId || game.players.contains(where: { $0.id == viewerId }) {
                     LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
                 }
+            } else if game.status == .finished || game.status == .abandoned {
+                LiveActivityManager.shared.sync(competition: competition, game: game, viewerId: viewerId)
             }
         }
     }

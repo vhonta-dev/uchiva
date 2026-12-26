@@ -1,4 +1,4 @@
-export const scoringModes = ["single", "two-watch"] as const;
+export const scoringModes = ["single", "two-watch", "courtside"] as const;
 export type ScoringMode = (typeof scoringModes)[number];
 
 export type ScoringModeAction = {

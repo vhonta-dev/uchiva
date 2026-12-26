@@ -1,7 +1,12 @@
 package dev.vhonta.uchiva.mobile.ui.competitions
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,19 +22,23 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +52,11 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +109,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionScore
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
@@ -141,26 +156,42 @@ internal fun CompetitionScoreboard(
     val gameOrganizer = game.creatorId == profile.id
     val isParticipant = game.scores.any { it.playerId == profile.id }
     val isOperatorScoring = gameOrganizer && !isParticipant
+    val isCourtside = game.scoringMode == ScoringMode.Courtside
     val scorerIsOperator = game.scores.none { it.playerId == game.creatorId }
     val hasGuest = game.scores.any { score -> summary.scoringPlayer(score.playerId).isGuest }
     val competitionOrganizer = summary.organizer?.id == profile.id
     val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
-    val canScore = gameOrganizer && live && game.scoringMode == ScoringMode.Single
+    val canScore = gameOrganizer && live &&
+        (game.scoringMode == ScoringMode.Single || game.scoringMode == ScoringMode.Courtside)
     val canAbandon = live && (competitionOrganizer || isParticipant || gameOrganizer)
-    val canSwitchMode = live && gameOrganizer && isParticipant && !hasGuest
+    val canSwitchTwoWatch = live && gameOrganizer && isParticipant && !hasGuest
+    val canSwitchMode = live && gameOrganizer
     val canTakeOver = state.canTakeOver(game)
     val hasOverflowActions = canSwitchMode || canTakeOver || canAbandon
     val pendingCorrection = state.pendingCorrection?.takeIf { state.canCorrect(game) }
     var confirmAbandon by rememberSaveable(game.id) { mutableStateOf(false) }
     var showOverflow by rememberSaveable(game.id) { mutableStateOf(false) }
     var swappedSides by rememberSaveable(game.id) { mutableStateOf(false) }
-    val displayedScores = if (isOperatorScoring && swappedSides) game.scores.reversed() else game.scores
+    var courtsideFullscreen by rememberSaveable(game.id) { mutableStateOf(isCourtside && live && gameOrganizer) }
+    val displayedScores = if ((isOperatorScoring || isCourtside) && swappedSides) game.scores.reversed() else game.scores
     var sawLive by rememberSaveable(game.id) {
         mutableStateOf(game.status == CompetitionGameStatus.InProgress)
     }
     var celebrated by rememberSaveable(game.id) { mutableStateOf(false) }
     var previousScorerId by rememberSaveable(game.id) { mutableStateOf(game.creatorId) }
     var scorerNotice by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(game.id, game.scoringMode, live, gameOrganizer) {
+        if (isCourtside && live && gameOrganizer) courtsideFullscreen = true
+        if (!isCourtside) {
+            courtsideFullscreen = false
+            state.courtsideLocked = false
+        }
+    }
+    KeepScreenOnEffect(enabled = isCourtside && live && gameOrganizer)
+    BackHandler(enabled = state.courtsideLocked) {
+        // Blocked while Courtside Lock is active; hold Unlock to exit.
+    }
 
     LaunchedEffect(game.id, game.creatorId) {
         if (previousScorerId == profile.id && game.creatorId != profile.id) {
@@ -175,6 +206,28 @@ internal fun CompetitionScoreboard(
     }
 
     val matchupTitle = game.scores.joinToString(" vs ") { summary.scoringPlayer(it.playerId).displayName }
+
+    if (isCourtside && (state.courtsideLocked || (courtsideFullscreen && gameOrganizer))) {
+        CourtsideScoreboardView(
+            state = state,
+            summary = summary,
+            game = game,
+            displayedScores = displayedScores,
+            live = live,
+            canScore = canScore,
+            loadAvatar = loadAvatar,
+            pendingCorrection = pendingCorrection,
+            locked = state.courtsideLocked,
+            onLockChange = { state.courtsideLocked = it },
+            onSwapSides = { swappedSides = !swappedSides },
+            onExitCourtsideView = {
+                state.courtsideLocked = false
+                courtsideFullscreen = false
+            },
+            onBack = onBack,
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
@@ -200,7 +253,7 @@ internal fun CompetitionScoreboard(
                             modifier = Modifier.semantics { contentDescription = "Match options" },
                         ) { Icon(painterResource(R.drawable.ic_more_vert), null) }
                         DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                            if (canSwitchMode) {
+                            if (canSwitchTwoWatch) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -210,7 +263,27 @@ internal fun CompetitionScoreboard(
                                     },
                                     onClick = {
                                         showOverflow = false
-                                        state.changeScoringMode(game)
+                                        state.changeScoringMode(
+                                            game,
+                                            if (game.scoringMode == ScoringMode.TwoWatch) ScoringMode.Single else ScoringMode.TwoWatch,
+                                        )
+                                    },
+                                )
+                            }
+                            if (canSwitchMode) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (isCourtside) "Switch to one scorer"
+                                            else "Switch to courtside device",
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        state.changeScoringMode(
+                                            game,
+                                            if (isCourtside) ScoringMode.Single else ScoringMode.Courtside,
+                                        )
                                     },
                                 )
                             }
@@ -318,7 +391,15 @@ internal fun CompetitionScoreboard(
                     }
                 }
 
-                if (isOperatorScoring && live) {
+                if (isCourtside && gameOrganizer && live) {
+                    OutlinedButton(
+                        onClick = { courtsideFullscreen = true },
+                        shape = CircleShape,
+                    ) {
+                        Text("Open courtside screen", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if ((isOperatorScoring || isCourtside) && live) {
                     OutlinedButton(
                         onClick = { swappedSides = !swappedSides },
                         shape = CircleShape,
@@ -839,3 +920,296 @@ private fun Modifier.championshipSweep(
 
 private fun parseTime(value: String?): Long? =
     value?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+private fun KeepScreenOnEffect(enabled: Boolean) {
+    val context = LocalContext.current
+    DisposableEffect(context, enabled) {
+        val window = context.findActivity()?.window
+        if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}
+
+@Composable
+private fun HoldToUnlockPill(onUnlock: () -> Unit) {
+    val palette = LocalUchivaPalette.current
+    val scope = rememberCoroutineScope()
+    var progress by remember { mutableFloatStateOf(0f) }
+
+    Surface(
+        shape = CircleShape,
+        color = palette.card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .height(42.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = "Hold 2 seconds to unlock courtside screen" }
+            .pointerInput(onUnlock) {
+                detectTapGestures(
+                    onPress = {
+                        val job = scope.launch {
+                            val steps = 40
+                            for (step in 1..steps) {
+                                delay(50L)
+                                progress = step.toFloat() / steps.toFloat()
+                            }
+                            progress = 0f
+                            onUnlock()
+                        }
+                        tryAwaitRelease()
+                        if (job.isActive) {
+                            job.cancel()
+                            progress = 0f
+                        }
+                    },
+                )
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (progress > 0f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f * progress)),
+                )
+            }
+            Text(
+                if (progress > 0f) "Keep holding…" else "Hold 2s to unlock",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CourtsideScoreboardView(
+    state: CompetitionScreenState,
+    summary: CompetitionSummary,
+    game: CompetitionGame,
+    displayedScores: List<CompetitionScore>,
+    live: Boolean,
+    canScore: Boolean,
+    loadAvatar: suspend (String) -> Bitmap?,
+    pendingCorrection: CorrectionAction?,
+    locked: Boolean,
+    onLockChange: (Boolean) -> Unit,
+    onSwapSides: () -> Unit,
+    onExitCourtsideView: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val palette = LocalUchivaPalette.current
+    val haptic = LocalHapticFeedback.current
+    val endedRemotely = !live && (game.status == CompetitionGameStatus.Abandoned || !summary.isOpen)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.canvas)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                if (!locked) {
+                    OutlinedButton(
+                        onClick = onExitCourtsideView,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) { Text("Standard", style = MaterialTheme.typography.labelMedium) }
+                }
+                ScoreboardStatusPill(game, summary, live)
+            }
+            if (locked) {
+                if (endedRemotely) {
+                    Button(
+                        onClick = {
+                            onLockChange(false)
+                            onBack()
+                        },
+                        shape = CircleShape,
+                    ) { Text("Unlock") }
+                } else {
+                    HoldToUnlockPill(onUnlock = { onLockChange(false) })
+                }
+            } else {
+                Button(
+                    onClick = { onLockChange(true) },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) { Text("Lock screen", style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+
+        if (game.switchHands) {
+            Surface(
+                color = palette.liveBg,
+                contentColor = palette.liveFg,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Text(
+                    "⇄ Switch hands",
+                    Modifier.padding(10.dp),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val sideBySide = maxWidth >= 560.dp || maxWidth > maxHeight
+            val scoreFontSize = if (maxWidth >= 720.dp) 128.sp else if (sideBySide) 92.sp else 84.sp
+            val tileContent: @Composable (CompetitionScore, Int, Modifier) -> Unit = { score, index, tileModifier ->
+                val player = summary.scoringPlayer(score.playerId)
+                val serving = live && game.nextServerId == score.playerId
+                val winner = game.winnerId == score.playerId
+                val accent = if (index == 0) palette.chartFirst else palette.chartSecond
+                val canTap = canScore && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                Card(
+                    modifier = tileModifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable(enabled = canTap, role = Role.Button) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            state.awardCompetitionPoint(score.playerId)
+                        },
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (serving) palette.playerTints[index % palette.playerTints.size] else palette.card,
+                    ),
+                    border = BorderStroke(
+                        if (serving || winner) 3.dp else 1.dp,
+                        if (serving || winner) accent else palette.border,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PlayerAvatar(loadAvatar, player, size = 34.dp)
+                            Text(
+                                if (player.isGuest) "${player.displayName} · Guest" else player.displayName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            when {
+                                serving -> "● Serves next"
+                                winner -> "★ Winner"
+                                else -> ""
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                        )
+                        Text(
+                            score.points.toString(),
+                            fontFamily = BarlowCondensedFamily,
+                            fontSize = scoreFontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.text,
+                            style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                        )
+                        if (canScore) {
+                            Surface(
+                                color = accent,
+                                contentColor = Color.White,
+                                shape = CircleShape,
+                            ) {
+                                Text(
+                                    "+1 point",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+                }
+            }
+
+            if (sideBySide) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    displayedScores.forEachIndexed { index, score ->
+                        tileContent(score, index, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    displayedScores.forEachIndexed { index, score ->
+                        tileContent(score, index, Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).align(Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = onSwapSides,
+                shape = CircleShape,
+                modifier = Modifier.weight(1f),
+            ) { Text("⇄ Swap", maxLines = 1) }
+            for (direction in CorrectionDirection.entries) {
+                val target = state.correctionTarget(game, direction)
+                val enabled = target != null && !state.busy && !state.canRetryPoint && pendingCorrection == null
+                OutlinedButton(
+                    onClick = { state.correctCompetitionGame(game, direction) },
+                    enabled = enabled,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f),
+                ) { Text(direction.label, maxLines = 1) }
+            }
+            if (game.status == CompetitionGameStatus.Finished) {
+                if (state.canRematch(game)) {
+                    Button(
+                        onClick = state::rematchCompetitionGame,
+                        enabled = !state.busy && pendingCorrection == null,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1.2f),
+                    ) { Text("Rematch", maxLines = 1) }
+                }
+                if (state.canFinish(game)) {
+                    OutlinedButton(
+                        onClick = { state.finishGame(game) },
+                        enabled = !state.busy && pendingCorrection == null,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Finish", maxLines = 1) }
+                }
+            }
+        }
+    }
+}

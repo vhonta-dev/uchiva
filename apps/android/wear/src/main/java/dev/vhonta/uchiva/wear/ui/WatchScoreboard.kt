@@ -790,7 +790,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 state.switchHandsVisible -> "⇄ Switch hands"
                 state.queueStatus != null -> state.queueStatus
                 state.connection != null -> state.connection
-                !snapshot.canScore -> "${snapshot.organizerName?.take(10) ?: "Opponent"} scoring"
+                !snapshot.canScore -> if (snapshot.isCourtside) "Scored courtside" else "${snapshot.organizerName?.take(10) ?: "Opponent"} scoring"
                 matchPoint -> "Match point"
                 snapshot.isOperator -> "OP · Tap side"
                 wearerServes -> "${wearer.name.take(10)} serves"
@@ -1095,7 +1095,10 @@ private fun ManagementPage(
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             item { ListHeader { Text("Game actions") } }
-            if (snapshot != null && snapshot.isOperator && snapshot.result == null) {
+            if (snapshot != null && snapshot.isCourtside && snapshot.result == null) {
+                item { StatusText("Scored on courtside device", color = MutedInk) }
+            }
+            if (snapshot != null && snapshot.isOperator && !snapshot.isCourtside && snapshot.result == null) {
                 val ordered = state.displayedPlayers(snapshot)
                 val detail = if (ordered.size == 2) "${ordered[0].name} ↔ ${ordered[1].name}" else null
                 item { ScoreButton("Swap sides", enabled = true, detail = detail, onClick = state::toggleSwapSides) }

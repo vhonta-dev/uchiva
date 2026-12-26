@@ -49,7 +49,7 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
     .map(({ id }) => id);
   const competitorNames = [
     ...roster
-      .filter(({ id }) => selectedRole(id) === "player")
+      .filter(({ id }) => selectedRole(id) !== null)
       .map(({ displayName }) => displayName),
     ...guests,
   ];
@@ -167,7 +167,7 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
                   {
                     value: "operator",
                     label: "Operator",
-                    hint: "Keep score for others",
+                    hint: "Play and score for others",
                   },
                 ] as const
               ).map((option) => (
@@ -364,9 +364,9 @@ function CreateCompetitionForm({ organizerId }: { organizerId: string }) {
             {competitorNames.length === 1 ? "competitor" : "competitors"} (
             {selectedPlayerIds.length}{" "}
             {selectedPlayerIds.length === 1 ? "player" : "players"},{" "}
+            {selectedOperatorIds.length}{" "}
+            {selectedOperatorIds.length === 1 ? "operator" : "operators"},{" "}
             {guests.length} {guests.length === 1 ? "guest" : "guests"})
-            {selectedOperatorIds.length > 0 &&
-              ` · ${selectedOperatorIds.length} ${selectedOperatorIds.length === 1 ? "operator" : "operators"}`}
           </p>
           {create.error && <RequestError error={create.error} />}
           <button

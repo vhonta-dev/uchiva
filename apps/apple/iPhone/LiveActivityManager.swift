@@ -55,6 +55,15 @@ final class LiveActivityManager {
             $0.attributes.competitionId == competition.id && $0.attributes.gameId == game.id
         }
 
+        // Courtside games never start or replace another match's Live Activity.
+        if game.isCourtside {
+            if let matching {
+                lastSyncedState.removeValue(forKey: key)
+                Task { await matching.end(nil, dismissalPolicy: .immediate) }
+            }
+            return
+        }
+
         if !isLive {
             guard let matching else { return }
             let dismissNow = game.dismissalRevision != nil || game.status == .abandoned || !competition.isOpen
@@ -153,6 +162,11 @@ final class LiveActivityManager {
         )
 
         let key = "\(ref.competitionId):\(ref.gameId)"
+        if snapshot.isCourtside {
+            lastSyncedState.removeValue(forKey: key)
+            Task { await matching.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
         if !isLive {
             let policy: ActivityUIDismissalPolicy = snapshot.dismissalRevision != nil || !snapshot.competitionOpen
                 ? .immediate : .after(.now.addingTimeInterval(20))

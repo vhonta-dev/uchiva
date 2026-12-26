@@ -77,9 +77,16 @@ public struct WatchOffers: Codable, Sendable {
 public enum ScoringMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case single
     case twoWatch = "two-watch"
+    case courtside
 
     public var id: String { rawValue }
-    public var title: String { self == .single ? "One scorer" : "Each player scores their own points" }
+    public var title: String {
+        switch self {
+        case .single: "One scorer"
+        case .twoWatch: "Each player scores their own points"
+        case .courtside: "Courtside device"
+        }
+    }
 }
 
 public struct WatchSnapshot: Codable, Sendable {
@@ -162,6 +169,7 @@ public struct WatchSnapshot: Codable, Sendable {
     }
 
     public var twoWatch: Bool { scoringMode == .twoWatch }
+    public var isCourtside: Bool { scoringMode == .courtside }
 
     public func matches(_ reference: GameReference, account: WatchAccount) -> Bool {
         game.reference == reference && game.accountId == account.playerId && revision >= 0 &&
@@ -212,7 +220,7 @@ public struct WatchRequest: Codable, Sendable {
     public enum Operation: String, Codable, Sendable { case offers, snapshot, command, openOnPhone }
 
     public static let currentVersion = 1
-    public static let scoringProtocolVersion = 3
+    public static let scoringProtocolVersion = 4
     public static let readinessContextKey = "uchiva-two-watch-scoring"
     public let scoringProtocol: Int?
     public let version: Int

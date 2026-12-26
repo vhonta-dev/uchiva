@@ -15,6 +15,7 @@ import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
+import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCorrection
@@ -62,6 +63,7 @@ internal class WatchScoreboardBridge(
     private val subscriptions = mutableMapOf<String, Subscription>()
 
     fun publish(competitionId: String, saved: CompetitionGame) {
+        if (saved.scoringMode == ScoringMode.Courtside) return
         val accountId = session.account?.player?.id ?: return
         val game = WatchGame(accountId, competitionId, saved.id)
         references.edit().putString(accountId, game.json().toString()).apply()
@@ -200,7 +202,10 @@ internal class WatchScoreboardBridge(
         if (compact != null) {
             if (compact.competitionOpen) subscribe(nodeId, reference, compact.snapshot.revision)
             val saved = compact.snapshot
-            if (saved.isOperator && version < WatchScoreboardProtocol.scoringVersion) {
+            if (saved.isCourtside && version < WatchScoreboardProtocol.scoringVersion) {
+                return reply("rejected").put("message", "This game is scored on a courtside device.")
+            }
+            if (saved.isOperator && version < 3) {
                 return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
             }
             if ((saved.modeVersion ?: 0L) > 0 && version < 2) {
@@ -218,7 +223,10 @@ internal class WatchScoreboardBridge(
             WatchPlayer(score.playerId, member.displayName, score.points, member.isGuest)
         }
         val viewerRole = if (players.any { it.id == reference.accountId }) WatchViewerRole.Player else WatchViewerRole.Operator
-        if (viewerRole == WatchViewerRole.Operator && version < WatchScoreboardProtocol.scoringVersion) {
+        if (game.scoringMode == ScoringMode.Courtside && version < WatchScoreboardProtocol.scoringVersion) {
+            return reply("rejected").put("message", "This game is scored on a courtside device.")
+        }
+        if (viewerRole == WatchViewerRole.Operator && version < 3) {
             return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
         }
         val organizer = game.creatorId == reference.accountId
@@ -234,9 +242,10 @@ internal class WatchScoreboardBridge(
                 else -> players.firstOrNull { it.id == game.winnerId }?.let { "${it.name} wins" } ?: "Game finished"
             }
         }
+        val isCourtside = game.scoringMode == ScoringMode.Courtside
         val view = WatchSnapshot(
             reference, competition.revision, players, result, organizer,
-            organizer && competition.summary.isOpen && game.status == CompetitionGameStatus.InProgress,
+            !isCourtside && organizer && competition.summary.isOpen && game.status == CompetitionGameStatus.InProgress,
             game.historyVersion, history?.undo?.let { WatchCorrection(it.targetId, it.label) },
             history?.redo?.let { WatchCorrection(it.targetId, it.label) },
             game.dismissalRevision, competition.canFinish(game, reference.accountId),

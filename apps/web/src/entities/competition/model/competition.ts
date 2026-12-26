@@ -19,7 +19,7 @@ export const firstServeOptions = {
 export type FirstServeStrategy = keyof typeof firstServeOptions;
 export type RosterRole = "player" | "operator" | "guest";
 export type RosterMember = Player & { role?: RosterRole };
-export type ScoringMode = "single" | "two-watch";
+export type ScoringMode = "single" | "two-watch" | "courtside";
 export type ScoringModeAction = {
   actionId: string;
   mode: ScoringMode;
@@ -67,8 +67,9 @@ export function rosterRole(member: RosterMember | undefined): RosterRole {
 }
 
 export function isCompetitor(member: RosterMember | undefined) {
+  if (!member) return false;
   const role = rosterRole(member);
-  return role === "player" || role === "guest";
+  return role === "player" || role === "operator" || role === "guest";
 }
 
 export type Competition = CompetitionSummary & {

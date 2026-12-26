@@ -343,7 +343,9 @@ struct WatchGameView: View {
         if store.switchCue { return "Switch hands" }
         if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }
         if let status = store.status { return status }
-        if !snapshot.canScore { return "\(snapshot.organizerName ?? "Opponent") scoring" }
+        if !snapshot.canScore {
+            return snapshot.isCourtside ? "Scored courtside" : "\(snapshot.organizerName ?? "Opponent") scoring"
+        }
         if isMatchPoint { return "Match point" }
         if snapshot.isOperator { return "OP · Tap player" }
         if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
@@ -429,7 +431,10 @@ struct WatchGameView: View {
                     Button("Check saved score", action: store.kick)
                 }
                 if snapshot.competitionOpen {
-                    if snapshot.isOperator && snapshot.result == nil {
+                    if snapshot.isCourtside && snapshot.result == nil {
+                        Text("Scored on courtside device").font(.caption).foregroundStyle(mutedInk)
+                    }
+                    if snapshot.isOperator && !snapshot.isCourtside && snapshot.result == nil {
                         Button {
                             store.toggleSwappedPlayers()
                             touchedActionPage = UUID()

@@ -60,6 +60,7 @@ export const activeGameQueries = {
     JOIN competition_roster AS r2 ON r2.competition_id = g.competition_id AND r2.member_id = g.second_player_id
     LEFT JOIN active_players AS p2 ON p2.id = r2.player_id
     WHERE g.status = 'in_progress' AND c.ended_at IS NULL
+      AND g.scoring_mode <> 'courtside'
       AND (r1.role = 'guest' OR p1.id IS NOT NULL)
       AND (r2.role = 'guest' OR p2.id IS NOT NULL)
       AND (g.first_player_id = ${playerId} OR g.second_player_id = ${playerId} OR g.creator_id = ${playerId})
