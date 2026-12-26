@@ -18,6 +18,7 @@ import dev.vhonta.uchiva.wear.data.InvitationPhone
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
+import dev.vhonta.uchiva.wear.data.WatchSnapshotBus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -71,6 +72,10 @@ internal class WatchScoreboardState(
         private set
     var ambient by mutableStateOf(false)
         private set
+    var reconcilingOnWake by mutableStateOf(false)
+        private set
+    var ambientSyncGlint by mutableStateOf(false)
+        private set
 
     var swipeForPoint by mutableStateOf(gesturePreferences?.getBoolean("swipeForPoint", false) == true)
         private set
@@ -78,6 +83,11 @@ internal class WatchScoreboardState(
         private set
     private var awaitingClaimSnapshot by mutableStateOf<WatchGame?>(null)
     private var phoneId: String? = null
+    private var lastFreshSyncAt: Long? = null
+    private var bufferedWakeExpectedSequence: Long? = null
+    private var wakeGuardJob: Job? = null
+    private var ambientGlintJob: Job? = null
+    private var pushedCollector: Job? = null
 
     fun toggleSwapSides() {
         swappedSides = !swappedSides
@@ -187,13 +197,84 @@ internal class WatchScoreboardState(
     fun updateAmbient(active: Boolean) {
         if (ambient == active) return
         ambient = active
-        if (active) clearVictory() else refresh.trySend(Unit)
+        if (active) {
+            clearVictory()
+            cancelWakeGuard()
+        } else {
+            val stale = lastFreshSyncAt?.let { clock() - it > 10_000L } ?: true
+            if (selected != null && snapshot?.result == null && (!phoneReachable || stale)) {
+                beginWakeGuard()
+            }
+            refresh.trySend(Unit)
+        }
+    }
+
+    private fun beginWakeGuard() {
+        wakeGuardJob?.cancel()
+        reconcilingOnWake = true
+        bufferedWakeExpectedSequence = null
+        wakeGuardJob = scope.launch {
+            delay(1_200L)
+            endWakeGuard(snapshotSettled = false)
+        }
+    }
+
+    private fun endWakeGuard(snapshotSettled: Boolean) {
+        wakeGuardJob?.cancel()
+        wakeGuardJob = null
+        val bufferedSeq = bufferedWakeExpectedSequence
+        bufferedWakeExpectedSequence = null
+        reconcilingOnWake = false
+        if (bufferedSeq == null || ambient) return
+        val saved = snapshot ?: return
+        if (saved.scoringMode != ScoringMode.TwoWatch) return
+        if (snapshotSettled && saved.historyVersion != bufferedSeq) {
+            feedback = "Score updated"
+        } else {
+            record(ScoringSide.Wearer)
+        }
+    }
+
+    private fun cancelWakeGuard() {
+        wakeGuardJob?.cancel()
+        wakeGuardJob = null
+        bufferedWakeExpectedSequence = null
+        reconcilingOnWake = false
+    }
+
+    private fun triggerAmbientGlint() {
+        ambientGlintJob?.cancel()
+        ambientSyncGlint = true
+        ambientGlintJob = scope.launch {
+            delay(1_600L)
+            ambientSyncGlint = false
+        }
+    }
+
+    fun applyPushedSnapshot(saved: WatchSnapshot) {
+        val currentGame = selected ?: return
+        if (saved.game != currentGame || saved.game.accountId != accountId) return
+        val previous = snapshot
+        if (previous != null && saved.revision <= previous.revision) return
+        lastFreshSyncAt = clock()
+        if (ambient) {
+            applySnapshot(saved, followCue = false)
+            triggerAmbientGlint()
+        } else {
+            applySnapshot(saved, followCue = true)
+            endWakeGuard(snapshotSettled = true)
+        }
     }
 
     fun record(side: ScoringSide): Boolean {
         val saved = snapshot ?: return false
         if (saved.isOperator) return false
         if (saved.scoringMode == ScoringMode.TwoWatch && side != ScoringSide.Wearer) return false
+        if (saved.scoringMode == ScoringMode.TwoWatch && reconcilingOnWake && canRecord && !ambient) {
+            bufferedWakeExpectedSequence = saved.historyVersion
+            feedback = "Checking latest score…"
+            return true
+        }
         val playerId = when (side) {
             ScoringSide.Wearer -> saved.players.firstOrNull { it.id == saved.game.accountId }?.id
             ScoringSide.Opponent -> saved.players.firstOrNull { it.id != saved.game.accountId }?.id
@@ -280,6 +361,13 @@ internal class WatchScoreboardState(
 
     fun start() {
         queue.start()
+        if (pushedCollector?.isActive != true) {
+            pushedCollector = scope.launch {
+                WatchSnapshotBus.snapshots.collect { pushed ->
+                    applyPushedSnapshot(pushed)
+                }
+            }
+        }
         if (poll?.isActive == true) return
         stopListening = phone.listen { source ->
             if (source == phoneId && selected != null) refresh.trySend(Unit)
@@ -314,10 +402,15 @@ internal class WatchScoreboardState(
         generation++
         clearSwitchHands()
         clearVictory()
+        cancelWakeGuard()
         poll?.cancel()
         phoneReachable = false
         action?.cancel()
-        if (!keepSending) queue.stop()
+        if (!keepSending) {
+            queue.stop()
+            pushedCollector?.cancel()
+            pushedCollector = null
+        }
         stopListening?.invoke()
         stopListening = null
         connection = "Connecting to phone…"
@@ -330,12 +423,14 @@ internal class WatchScoreboardState(
         reading?.cancel()
         clearSwitchHands()
         clearVictory()
+        cancelWakeGuard()
         requestedUndo = null
         selected = game
         snapshot = null
         swappedSides = false
         highestViewedPoints = 0L
         viewRevision = null
+        lastFreshSyncAt = null
         feedback = null
         lastPointAt = null
         connection = "Loading game…"
@@ -348,11 +443,13 @@ internal class WatchScoreboardState(
         reading?.cancel()
         clearSwitchHands()
         clearVictory()
+        cancelWakeGuard()
         requestedUndo = null
         selected = null
         snapshot = null
         swappedSides = false
         viewRevision = null
+        lastFreshSyncAt = null
         created = null
         activeGames = null
         invitation = null
@@ -403,14 +500,20 @@ internal class WatchScoreboardState(
         when (reply.getString("status")) {
             "ok" -> {
                 val saved = WatchSnapshot.read(reply.getJSONObject("snapshot"))
+                lastFreshSyncAt = clock()
                 if (!applySnapshot(saved) || selected != game) return
+                endWakeGuard(snapshotSettled = true)
                 if (queue.retrying) queue.retryNow()
                 reconcilePending(current)
             }
             "missing", "rejected" -> {
+                endWakeGuard(snapshotSettled = false)
                 clearUnavailableGame(game, reply.optString("message"))
             }
-            else -> handleStatus(reply)
+            else -> {
+                endWakeGuard(snapshotSettled = false)
+                handleStatus(reply)
+            }
         }
     }
 
@@ -815,11 +918,13 @@ internal class WatchScoreboardState(
     private fun clearAccount() {
         clearSwitchHands()
         clearVictory()
+        cancelWakeGuard()
         requestedUndo = null
         accountId = null
         selected = null
         snapshot = null
         viewRevision = null
+        lastFreshSyncAt = null
         created = null
         activeGames = null
         invitation = null

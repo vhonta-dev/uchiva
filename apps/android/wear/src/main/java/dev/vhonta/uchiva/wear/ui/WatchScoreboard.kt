@@ -721,6 +721,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 wearerProgress = wearerProgress,
                 opponentProgress = opponentProgress,
                 ambient = ambient,
+                ambientSyncGlint = state.ambientSyncGlint,
                 wearerServes = wearerServes,
                 opponentServes = opponentServes,
                 modifier = Modifier.fillMaxSize(),
@@ -786,6 +787,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
             val pillText = when {
                 ambient -> null
                 state.feedback != null -> state.feedback
+                state.reconcilingOnWake -> "Syncing…"
                 state.waitingForUndo -> "Checking last point…"
                 state.switchHandsVisible -> "⇄ Switch hands"
                 state.queueStatus != null -> state.queueStatus
@@ -800,7 +802,7 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
             }
             if (pillText != null) {
                 val pillAccent = when {
-                    matchPoint -> MatchPointGold
+                    matchPoint || state.reconcilingOnWake -> MatchPointGold
                     state.switchHandsVisible || wearerServes -> ServeRose
                     opponentServes -> OpponentArcBlue
                     else -> MutedInk.copy(alpha = 0.6f)
@@ -943,6 +945,7 @@ private fun DualArcBezelGauge(
     wearerProgress: Float,
     opponentProgress: Float,
     ambient: Boolean,
+    ambientSyncGlint: Boolean,
     wearerServes: Boolean,
     opponentServes: Boolean,
     modifier: Modifier = Modifier,
@@ -999,6 +1002,19 @@ private fun DualArcBezelGauge(
                 topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(strokeWidth, cap = StrokeCap.Round),
+            )
+        }
+
+        // Ambient mode: subtle top-rim emerald glint when a pushed snapshot lands while wrist-down
+        if (ambient && ambientSyncGlint) {
+            drawArc(
+                color = LinkedGreen.copy(alpha = 0.85f),
+                startAngle = -115f,
+                sweepAngle = 50f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round),
             )
         }
 
