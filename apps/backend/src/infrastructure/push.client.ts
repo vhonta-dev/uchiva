@@ -9,6 +9,7 @@ import {
 
 export type PushMessage =
   | { kind: "switch_hands"; competitionId: string; gameId: string }
+  | { kind: "takeover" }
   | {
       kind: "takeover";
       competitionId: string;

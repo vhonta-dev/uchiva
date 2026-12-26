@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { apiError } from "../api-errors.ts";
 import { publicPlayer } from "../players/player.view.ts";
@@ -16,6 +16,7 @@ import {
   nextServerIsFirst,
   switchHands,
 } from "./game-rules.ts";
+import type { CompetitionViewer } from "./persistence/competition-visibility.queries.ts";
 import {
   type CompetitionGameHistoryRow,
   type CompetitionGameRow,
@@ -89,7 +90,10 @@ function gameView(game: CompetitionGameHistoryRow) {
     competitionId: game.competition_id,
     creatorId: game.creator_id,
     createdAt: game.created_at,
-    rematchOfId: game.rematch_of_id,
+    rematchOfId:
+      game.visible_rematch_of_id === undefined
+        ? game.rematch_of_id
+        : game.visible_rematch_of_id,
     createdRevision: game.created_revision,
     historyVersion: game.history_version,
     ...(game.scoring_mode_version > 0 && {
@@ -234,22 +238,11 @@ export class CompetitionsService {
     return { games: await this.dao.activeGames(actorId) };
   }
 
-  async requireRevision(id: string) {
-    const revision = await this.dao.revision(id);
-    if (revision === undefined) {
-      throw apiError(
-        404,
-        "COMPETITION_NOT_FOUND",
-        "The competition does not exist.",
-      );
-    }
-    return revision;
-  }
-
-  async detail(id: string, viewerId: string | null = null) {
+  async detail(id: string, viewer: CompetitionViewer) {
+    const viewerId = viewer.playerId;
     const { competition, roster, games, targets } = await this.dao.detail(
       id,
-      viewerId,
+      viewer,
     );
     const saved = requireCompetition(competition);
     const targetsByGame = new Map(targets.map((row) => [row.game_id, row]));
@@ -258,20 +251,27 @@ export class CompetitionsService {
       revision: saved.revision,
       games: games.map((game) => ({
         ...gameView(game),
-        ...(viewerId &&
-          canCorrect(game, viewerId) && {
-            history: correctionViewFromTargets(
-              game,
-              targetsByGame.get(game.id),
-              viewerId,
-            ),
-          }),
+        ...(canCorrect(game, viewerId) && {
+          history: correctionViewFromTargets(
+            game,
+            targetsByGame.get(game.id),
+            viewerId,
+          ),
+        }),
       })),
     };
   }
 
-  async list() {
-    const { competitions, roster } = await this.dao.list();
+  async liveProjection(id: string, viewer: CompetitionViewer) {
+    const { revision, ...detail } = await this.detail(id, viewer);
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify(detail))
+      .digest("base64url");
+    return { revision, fingerprint };
+  }
+
+  async list(viewer: CompetitionViewer) {
+    const { competitions, roster } = await this.dao.list(viewer);
     const members = Map.groupBy(roster, (player) => player.competition_id);
     return {
       competitions: competitions.map((competition) =>
@@ -280,22 +280,57 @@ export class CompetitionsService {
     };
   }
 
-  async gameHistory(competitionId: string, gameId: string) {
+  async requireVisibleGame(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) {
+    if (!(await this.dao.canReadGame(competitionId, gameId, viewer)))
+      requireGame(undefined);
+  }
+
+  async visibleMutationResult<Game extends { rematchOfId?: string | null }>(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+    game: Game,
+  ) {
+    await this.requireVisibleGame(competitionId, gameId, viewer);
+    if (
+      game.rematchOfId &&
+      !(await this.dao.canReadGame(competitionId, game.rematchOfId, viewer))
+    ) {
+      return { ...game, rematchOfId: null };
+    }
+    return game;
+  }
+
+  async gameHistory(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) {
     const { game, commands } = await this.dao.gameHistory(
       competitionId,
       gameId,
+      viewer,
     );
     return rallyHistory(requireGame(game), commands);
   }
 
-  async scoreboard(actorId: string, competitionId: string, gameId: string) {
-    const detail = await this.dao.scoreboard(competitionId, gameId, actorId);
+  async scoreboard(
+    viewer: CompetitionViewer,
+    competitionId: string,
+    gameId: string,
+  ) {
+    const actorId = viewer.playerId;
+    const detail = await this.dao.scoreboard(competitionId, gameId, viewer);
     const competition = requireCompetition(detail.competition);
     const game = requireGame(detail.game);
     const organizer = game.creator_id === actorId;
     const isParticipant = participates(game, actorId);
     const isRosterOperator = detail.memberRole === "operator";
-    if (!organizer && !isParticipant && !isRosterOperator) {
+    if (!organizer && !isParticipant && !isRosterOperator && !viewer.isOwner) {
       throw apiError(
         403,
         "NOT_GAME_PARTICIPANT",
@@ -346,7 +381,7 @@ export class CompetitionsService {
       canScore:
         inProgress &&
         !isCourtside &&
-        (organizer || game.scoring_mode === "two-watch"),
+        (organizer || (isParticipant && game.scoring_mode === "two-watch")),
       canAbandon:
         inProgress &&
         (isParticipant || organizer || competition.organizer_id === actorId),
@@ -380,7 +415,7 @@ export class CompetitionsService {
         competitionOpen &&
         game.status === "finished" &&
         game.winner_id !== null &&
-        !detail.successor,
+        detail.flags?.rematched === false,
       rematch: detail.successor
         ? {
             gameId: detail.successor.id,
@@ -393,7 +428,7 @@ export class CompetitionsService {
   }
 
   async create(
-    organizerId: string,
+    viewer: CompetitionViewer,
     input: {
       name: string;
       playerIds?: string[];
@@ -402,6 +437,7 @@ export class CompetitionsService {
       firstServeStrategy?: FirstServeStrategy;
     },
   ) {
+    const organizerId = viewer.playerId;
     const playerIds = (input.playerIds ?? []).map((id) => id.toLowerCase());
     const operatorIds = (input.operatorIds ?? []).map((id) => id.toLowerCase());
     const guests = (input.guests ?? []).map((guest) => ({
@@ -466,12 +502,12 @@ export class CompetitionsService {
         "Choose registered players for the roster.",
       );
     }
-    const { revision: _, ...body } = await this.detail(id);
+    const { revision: _, ...body } = await this.detail(id, viewer);
     return body;
   }
 
-  async joinAsOperator(actorId: string, competitionId: string) {
-    const result = await this.dao.joinAsOperator(competitionId, actorId);
+  async joinAsOperator(viewer: CompetitionViewer, competitionId: string) {
+    const result = await this.dao.joinAsOperator(competitionId, viewer);
     const competition = requireCompetition(result.competition);
     if (competition.ended_at !== null) {
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
@@ -490,11 +526,11 @@ export class CompetitionsService {
         "An approved player account is required to join as an operator.",
       );
     }
-    return this.detail(competitionId, actorId);
+    return this.detail(competitionId, viewer);
   }
 
-  async leaveOperator(actorId: string, competitionId: string) {
-    const result = await this.dao.leaveOperator(competitionId, actorId);
+  async leaveOperator(viewer: CompetitionViewer, competitionId: string) {
+    const result = await this.dao.leaveOperator(competitionId, viewer);
     const competition = requireCompetition(result.competition);
     if (competition.ended_at !== null) {
       throw apiError(409, "COMPETITION_ENDED", "The competition has ended.");
@@ -513,10 +549,23 @@ export class CompetitionsService {
         "Finish, abandon, or hand off your live game before leaving the operator role.",
       );
     }
-    return this.detail(competitionId, actorId);
+    const detail = await this.dao.find(competitionId, viewer);
+    return detail
+      ? this.detail(competitionId, viewer)
+      : {
+          ...competitionView(competition, []),
+          revision: competition.revision,
+          games: [],
+        };
   }
 
-  async addGuest(organizerId: string, competitionId: string, rawName: string) {
+  async addGuest(
+    viewer: CompetitionViewer,
+    competitionId: string,
+    rawName: string,
+  ) {
+    const organizerId = viewer.playerId;
+    requireCompetition(await this.dao.find(competitionId, viewer));
     const name = rawName.trim();
     const result = await this.dao.addGuest(
       competitionId,
@@ -536,11 +585,11 @@ export class CompetitionsService {
         "A guest with this name is already on the roster.",
       );
     }
-    return this.detail(competitionId, organizerId);
+    return this.detail(competitionId, viewer);
   }
 
   async createGame(
-    creatorId: string,
+    viewer: CompetitionViewer,
     id: string,
     input: {
       firstPlayerId: string;
@@ -550,7 +599,7 @@ export class CompetitionsService {
     },
   ) {
     const { firstId, secondId, canUseTwoWatch } = await this.gamePair(
-      creatorId,
+      viewer,
       id,
       input,
     );
@@ -564,7 +613,7 @@ export class CompetitionsService {
     }
     return this.insertGame(
       id,
-      creatorId,
+      viewer.playerId,
       firstId,
       secondId,
       input.target,
@@ -584,12 +633,12 @@ export class CompetitionsService {
   }
 
   async watchReadiness(
-    actorId: string,
+    viewer: CompetitionViewer,
     id: string,
     input: { firstPlayerId: string; secondPlayerId: string },
   ) {
     const { firstId, secondId, canUseTwoWatch } = await this.gamePair(
-      actorId,
+      viewer,
       id,
       input,
     );
@@ -606,11 +655,12 @@ export class CompetitionsService {
   }
 
   private async gamePair(
-    creatorId: string,
+    viewer: CompetitionViewer,
     id: string,
     input: { firstPlayerId: string; secondPlayerId: string },
   ) {
-    const { competition, roster } = await this.dao.findWithRoster(id);
+    const creatorId = viewer.playerId;
+    const { competition, roster } = await this.dao.findWithRoster(id, viewer);
     requireCompetition(competition);
     const firstId = input.firstPlayerId.toLowerCase();
     const secondId = input.secondPlayerId.toLowerCase();
@@ -652,20 +702,16 @@ export class CompetitionsService {
   }
 
   async rematch(
-    playerId: string,
+    viewer: CompetitionViewer,
     id: string,
     gameId: string,
     input: { actionId?: string; expectedHistoryVersion?: number },
   ) {
+    const playerId = viewer.playerId;
     const actionId = input.actionId?.toLowerCase();
     const expected = input.expectedHistoryVersion ?? undefined;
     const resolve = async () => {
-      const detail = await this.dao.rematchDetail(
-        id,
-        gameId,
-        actionId,
-        playerId,
-      );
+      const detail = await this.dao.rematchDetail(id, gameId, actionId, viewer);
       const competition = requireCompetition(detail.competition);
       const game = requireGame(detail.game);
       requireGameOrganizer(game, playerId);
@@ -995,11 +1041,12 @@ export class CompetitionsService {
   }
 
   async takeOverScoring(
-    callerId: string,
+    viewer: CompetitionViewer,
     id: string,
     gameId: string,
     modeVersion = 0,
   ) {
+    const callerId = viewer.playerId;
     const {
       competition,
       game,
@@ -1007,9 +1054,9 @@ export class CompetitionsService {
       memberRole,
       previousCreatorId,
       revision,
-    } = await this.dao.takeOverScoring(id, gameId, callerId, modeVersion);
-    const savedCompetition = requireCompetition(competition);
+    } = await this.dao.takeOverScoring(id, gameId, viewer, modeVersion);
     const saved = requireGame(game);
+    const savedCompetition = requireCompetition(competition);
     if (!participates(saved, callerId) && memberRole !== "operator") {
       throw apiError(
         403,
@@ -1037,13 +1084,23 @@ export class CompetitionsService {
       );
     }
     if (revision !== undefined && previousCreatorId) {
-      this.push.notify(previousCreatorId, {
-        kind: "takeover",
-        competitionId: id,
-        gameId,
-        scorerName:
-          players.find((player) => player.id === callerId)?.display_name ?? "",
+      const canView = await this.dao.canReadGame(id, gameId, {
+        playerId: previousCreatorId,
+        isOwner: false,
       });
+      this.push.notify(
+        previousCreatorId,
+        canView
+          ? {
+              kind: "takeover",
+              competitionId: id,
+              gameId,
+              scorerName:
+                players.find((player) => player.id === callerId)
+                  ?.display_name ?? "",
+            }
+          : { kind: "takeover" },
+      );
     }
     return {
       body: withCompetitionRevision(
@@ -1157,12 +1214,13 @@ export class CompetitionsService {
     };
   }
 
-  async abandon(organizerId: string, id: string, gameId: string) {
-    const competition = requireCompetition(await this.dao.find(id));
+  async abandon(viewer: CompetitionViewer, id: string, gameId: string) {
+    const organizerId = viewer.playerId;
+    const competition = requireCompetition(await this.dao.find(id, viewer));
     const { abandoned, current, revision } = await this.dao.abandonGame(
       id,
       gameId,
-      organizerId,
+      viewer,
       new Date().toISOString(),
     );
     if (!current) {
@@ -1199,11 +1257,12 @@ export class CompetitionsService {
     );
   }
 
-  async end(organizerId: string, id: string) {
-    const competition = await this.dao.find(id);
+  async end(viewer: CompetitionViewer, id: string) {
+    const organizerId = viewer.playerId;
+    const competition = await this.dao.find(id, viewer);
     requireOrganizer(requireCompetition(competition), organizerId);
     const revision = await this.dao.closeCompetition(id, organizerId);
-    const { revision: _, ...body } = await this.detail(id);
+    const { revision: _, ...body } = await this.detail(id, viewer);
     return { body, revision };
   }
 }

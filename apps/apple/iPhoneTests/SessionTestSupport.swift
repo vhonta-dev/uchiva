@@ -32,12 +32,14 @@ final class Exercise: @unchecked Sendable {
         let query: String?
         let token: String
         let reply: String?
+        let status: Int
 
-        init(path: String, query: String? = nil, token: String, reply: String?) {
+        init(path: String, query: String? = nil, token: String, reply: String?, status: Int = 200) {
             self.path = path
             self.query = query
             self.token = token
             self.reply = reply
+            self.status = status
         }
     }
 
@@ -106,7 +108,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return
         }
-        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
+        guard let response = HTTPURLResponse(url: url, statusCode: step.status, httpVersion: nil, headerFields: nil) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }

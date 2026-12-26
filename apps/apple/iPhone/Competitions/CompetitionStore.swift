@@ -40,6 +40,7 @@ final class CompetitionStore {
 
     @discardableResult
     func refresh(_ id: String, atLeast revision: Int? = nil) async throws -> Competition {
+        let viewerId = session.player?.id
         if let revision, let current = saved[id], (current.revision ?? 0) >= revision { return current }
         if let reading = reads[id] {
             _ = try? await reading.value
@@ -49,7 +50,16 @@ final class CompetitionStore {
         reads[id] = reading
         defer { reads[id] = nil }
         let updated = try await reading.value
+        guard session.player?.id == viewerId else { throw CancellationError() }
         if let current = saved[id], (current.revision ?? 0) > (updated.revision ?? 0) { return current }
+        let visible = Set((updated.games ?? []).map(\.id))
+        for game in saved[id]?.games ?? [] where !visible.contains(game.id) {
+            bridge.forget(GameReference(competitionId: id, gameId: game.id))
+        }
+        if let pending, pending.game.competitionId == id, !visible.contains(pending.game.gameId) {
+            self.pending = nil
+        }
+        LiveActivityManager.shared.endUnavailable(competitionId: id, visibleGameIDs: visible)
         saved[id] = updated
         syncLiveActivities(for: updated)
         return updated
@@ -89,7 +99,7 @@ final class CompetitionStore {
         if saved[id] == nil {
             await refreshForDisplay(id)
         }
-        guard !Task.isCancelled, saved[id]?.isOpen != false else { return }
+        guard !Task.isCancelled, saved[id]?.isOpen == true else { return }
 
         await withTaskGroup(of: Void.self) { tasks in
             // Fallback 30s polling only runs while SSE is disconnected.
@@ -97,7 +107,7 @@ final class CompetitionStore {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(30))
                     guard let self, !Task.isCancelled else { return }
-                    guard self.saved[id]?.isOpen != false else { return }
+                    guard self.saved[id]?.isOpen == true else { return }
                     if !self.connectedStreams.contains(id) {
                         await self.refreshForDisplay(id)
                     }
@@ -108,7 +118,7 @@ final class CompetitionStore {
             tasks.addTask { @MainActor [weak self] in
                 var backoffSeconds = 1
                 while !Task.isCancelled {
-                    guard let self, self.saved[id]?.isOpen != false else { return }
+                    guard let self, self.saved[id]?.isOpen == true else { return }
                     do {
                         try await self.client.observe(id) { [weak self] event in
                             await MainActor.run {
@@ -130,9 +140,12 @@ final class CompetitionStore {
                                 }
                             }
                         }
+                    } catch let failure as APIError where failure.status == 404 {
+                        await self.refreshForDisplay(id)
+                        return
                     } catch { }
                     if self.connectedStreams.remove(id) != nil { backoffSeconds = 1 }
-                    guard !Task.isCancelled, self.saved[id]?.isOpen != false else { return }
+                    guard !Task.isCancelled, self.saved[id]?.isOpen == true else { return }
                     try? await Task.sleep(for: .seconds(backoffSeconds))
                     backoffSeconds = min(backoffSeconds * 2, 30)
                 }
@@ -143,12 +156,19 @@ final class CompetitionStore {
     }
 
     func refreshForDisplay(_ id: String, atLeast revision: Int? = nil) async {
+        let viewerId = session.player?.id
         do { try await refresh(id, atLeast: revision); problem = nil }
         catch is CancellationError { }
         catch let failure as APIError where failure.status == 404 || failure.status == 403 {
+            guard session.player?.id == viewerId else { return }
+            for game in saved[id]?.games ?? [] {
+                bridge.forget(GameReference(competitionId: id, gameId: game.id))
+            }
             saved[id] = nil
+            summaries?.removeAll(where: { $0.id == id })
             if pending?.game.competitionId == id { pending = nil }
-            problem = failure.localizedDescription
+            LiveActivityManager.shared.endUnavailable(competitionId: id, visibleGameIDs: [])
+            problem = "This competition is unavailable."
         }
         catch { problem = error.localizedDescription }
     }

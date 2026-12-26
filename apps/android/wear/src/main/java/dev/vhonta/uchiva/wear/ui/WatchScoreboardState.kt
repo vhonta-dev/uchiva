@@ -408,14 +408,20 @@ internal class WatchScoreboardState(
                 reconcilePending(current)
             }
             "missing", "rejected" -> {
-                clearSwitchHands()
-                snapshot = null
-                requestedUndo = null
-                if (pending?.command?.game == game) clearPending()
-                if (queue.dropGame(game) > 0) cues.rollback()
-                connection = reply.optString("message").ifBlank { "This game is unavailable on the watch." }
+                clearUnavailableGame(game, reply.optString("message"))
             }
             else -> handleStatus(reply)
+        }
+    }
+
+    private fun clearUnavailableGame(game: WatchGame, message: String) {
+        if (requestedUndo?.game == game) requestedUndo = null
+        if (pending?.command?.game == game) clearPending()
+        if (queue.dropGame(game) > 0) cues.rollback()
+        if (selected == game) {
+            clearSwitchHands()
+            snapshot = null
+            connection = message.ifBlank { "This game is unavailable on the watch." }
         }
     }
 
@@ -498,10 +504,14 @@ internal class WatchScoreboardState(
             is PointQueueEvent.RolledBack -> {
                 cues.rollback()
                 if (event.game != selected) return
+                if (event.snapshot == null) {
+                    clearUnavailableGame(event.game, "")
+                    return
+                }
                 requestedUndo = null
                 clearSwitchHands()
                 if (snapshot?.scoringMode == ScoringMode.TwoWatch) awaitingClaimSnapshot = event.game
-                event.snapshot?.let { applySnapshot(it, followCue = false) }
+                applySnapshot(event.snapshot, followCue = false)
                 feedback = event.message
                 // Re-arm the cue for the next boundary after the confirmed score.
                 highestViewedPoints = snapshot?.players?.sumOf { it.score } ?: 0L
@@ -727,7 +737,8 @@ internal class WatchScoreboardState(
                             }
                         } else uncertain(automatic)
                     }
-                    "invalid", "missing", "rejected" -> {
+                    "missing" -> clearUnavailableGame(unconfirmed.command.game, reply.optString("message"))
+                    "invalid", "rejected" -> {
                         val command = unconfirmed.command
                         val code = reply.optString("code")
                         if (code == "STALE_GAME_HISTORY" || code == "GAME_HISTORY_LOCKED") {

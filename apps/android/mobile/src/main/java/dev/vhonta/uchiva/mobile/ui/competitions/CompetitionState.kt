@@ -36,6 +36,11 @@ internal class CompetitionState {
         val current = detail ?: return
         if (saved.summary.id == current.summary.id && saved.revision >= current.revision &&
             (current.summary.isOpen || !saved.summary.isOpen)) {
+            val visibleIds = saved.games.mapTo(mutableSetOf()) { it.id }
+            if (selectedGameId?.let { it !in visibleIds } == true) selectGame(null)
+            pendingPoints = pendingPoints.filterKeys { it in visibleIds }
+            pendingCorrections = pendingCorrections.filterKeys { it in visibleIds }
+            rejectedCorrectionVersions = rejectedCorrectionVersions.filterKeys { it in visibleIds }
             followGameNavigation(saved, viewerId)
             if (!saved.summary.isOpen) {
                 detail = saved
@@ -44,7 +49,7 @@ internal class CompetitionState {
             val games = saved.games.associateByTo(linkedMapOf()) { it.id }
             for (known in current.games) {
                 val incoming = games[known.id]
-                if (incoming == null || !incoming.covers(known)) games[known.id] = known
+                if (incoming != null && !incoming.covers(known)) games[known.id] = known
             }
             detail = saved.copy(games = games.values.toList())
         }

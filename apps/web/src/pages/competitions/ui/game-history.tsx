@@ -7,6 +7,7 @@ import {
   gameHistoryQuery,
   ScoreProgression,
 } from "@/entities/competition";
+import { ApiError } from "@/shared/api/request";
 
 export function GameHistory({
   competition,
@@ -27,9 +28,11 @@ export function GameHistory({
     history.data !== undefined &&
     historyVersion !== undefined &&
     history.data.historyVersion > historyVersion;
+  const unavailable =
+    history.error instanceof ApiError && history.error.status === 404;
   useEffect(() => {
-    if (ahead) refresh();
-  }, [ahead, refresh]);
+    if (ahead || unavailable) refresh();
+  }, [ahead, unavailable, refresh]);
   const rallies =
     history.data?.historyVersion === historyVersion
       ? history.data?.rallies

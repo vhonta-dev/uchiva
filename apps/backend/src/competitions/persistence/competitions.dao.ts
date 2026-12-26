@@ -14,6 +14,11 @@ import {
   activeGameQueries,
 } from "./active-games.queries.ts";
 import {
+  type CompetitionViewer,
+  visibleCompetition,
+  visibleGame,
+} from "./competition-visibility.queries.ts";
+import {
   type CorrectionOperation,
   gameHistoryColumns,
   historyQueries,
@@ -71,6 +76,7 @@ export type CompetitionGameRow = {
 export type CompetitionGameHistoryRow = CompetitionGameRow & {
   history_version: number;
   corrections_locked: boolean;
+  visible_rematch_of_id?: string | null;
 };
 
 export type GameProjection = Pick<
@@ -99,27 +105,47 @@ const pairHistory = (first: string, second: string) => sql`
 `;
 
 const competitionQueries = {
-  list: () =>
-    sql<CompetitionRow>`${competitionView} ORDER BY s.created_at DESC, s.id`,
-  find: (id: string) =>
-    sql<CompetitionRow>`${competitionView} WHERE s.id = ${id}`,
-  listRoster: () =>
-    sql<RosterRow>`${rosterView} WHERE ${rosterVisible} ${rosterOrder}`,
+  list: (viewer: CompetitionViewer) =>
+    sql<CompetitionRow>`${competitionView} WHERE ${visibleCompetition(viewer)} ORDER BY s.created_at DESC, s.id`,
+  find: (id: string, viewer?: CompetitionViewer) =>
+    sql<CompetitionRow>`${competitionView} WHERE s.id = ${id}
+      ${viewer ? sql`AND ${visibleCompetition(viewer)}` : sql``}`,
+  listRoster: (viewer: CompetitionViewer) =>
+    sql<RosterRow>`${rosterView} JOIN competitions AS s ON s.id = r.competition_id
+      WHERE ${rosterVisible} AND ${visibleCompetition(viewer)} ${rosterOrder}`,
   revision: (id: string) => sql<{ revision: number }>`
     SELECT revision FROM competitions WHERE id = ${id}`,
   roster: (id: string) =>
     sql<RosterRow>`${rosterView} WHERE r.competition_id = ${id} AND ${rosterVisible} ${rosterOrder}`,
-  games: (id: string) => sql<CompetitionGameHistoryRow>`
-    SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
-    WHERE g.competition_id = ${id} ORDER BY g.created_at DESC, g.id DESC`,
+  games: (
+    id: string,
+    viewer: CompetitionViewer,
+  ) => sql<CompetitionGameHistoryRow>`
+    SELECT g.*, ${gameHistoryColumns}, (
+      SELECT source.id FROM available_competition_games AS source
+      WHERE source.id = g.rematch_of_id AND source.competition_id = g.competition_id
+        AND ${visibleGame(viewer, "source")}
+    ) AS visible_rematch_of_id
+    FROM available_competition_games AS g
+    WHERE g.competition_id = ${id} AND ${visibleGame(viewer, "g")}
+    ORDER BY g.created_at DESC, g.id DESC`,
+  visibleGameId: (
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) => sql<{ id: string }>`
+    SELECT g.id FROM available_competition_games AS g
+    WHERE g.competition_id = ${competitionId} AND g.id = ${gameId} AND ${visibleGame(viewer, "g")}`,
   game: (competitionId: string, gameId: string) => sql<CompetitionGameRow>`
     SELECT * FROM available_competition_games WHERE competition_id = ${competitionId} AND id = ${gameId}`,
   gameWithHistory: (
     competitionId: string,
     gameId: string,
+    viewer?: CompetitionViewer,
   ) => sql<CompetitionGameHistoryRow>`
     SELECT g.*, ${gameHistoryColumns} FROM available_competition_games AS g
-    WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
+    WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}
+      ${viewer ? sql`AND ${visibleGame(viewer, "g")}` : sql``}`,
   gamePlayers: (competitionId: string, gameId: string) =>
     sql<{ id: string; display_name: string; is_guest: boolean }>`
       SELECT r.member_id AS id,
@@ -151,9 +177,11 @@ const competitionQueries = {
         AND r.role IN ('player', 'operator')
         AND r.player_id IS NOT NULL
       WHERE g.competition_id = ${competitionId} AND g.id = ${gameId}`,
-  successor: (competitionId: string, sourceId: string) => sql<
-    CompetitionGameHistoryRow & { source_version: number | null }
-  >`
+  successor: (
+    competitionId: string,
+    sourceId: string,
+    viewer?: CompetitionViewer,
+  ) => sql<CompetitionGameHistoryRow & { source_version: number | null }>`
     SELECT g.*, ${gameHistoryColumns}, (
       SELECT sequence - 1 FROM game_events
       WHERE game_id = ${sourceId} AND kind = 'rematch_started'
@@ -161,6 +189,7 @@ const competitionQueries = {
       ORDER BY sequence LIMIT 1
     ) AS source_version
     FROM available_competition_games AS g WHERE g.competition_id = ${competitionId} AND g.rematch_of_id = ${sourceId}
+    ${viewer ? sql`AND ${visibleGame(viewer, "g")}` : sql``}
     ORDER BY g.created_revision, g.id LIMIT 1`,
   rematchCommand: (gameId: string, actionId: string | null) => sql<{
     kind: string;
@@ -437,26 +466,19 @@ export type { CompetitionRow, RosterRow };
 export class CompetitionsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
 
-  async find(id: string) {
+  async find(id: string, viewer?: CompetitionViewer) {
     const [competition] = await this.database.query(
-      competitionQueries.find(id).compile(queries),
+      competitionQueries.find(id, viewer).compile(queries),
     );
     return competition;
   }
 
-  async revision(id: string) {
-    const [row] = await this.database.query(
-      competitionQueries.revision(id).compile(queries),
-    );
-    return row?.revision;
-  }
-
-  async detail(id: string, viewerId: string | null) {
+  async detail(id: string, viewer: CompetitionViewer) {
     const [[competition], roster, games, targets] = await this.database.batch([
-      competitionQueries.find(id).compile(queries),
+      competitionQueries.find(id, viewer).compile(queries),
       competitionQueries.roster(id).compile(queries),
-      competitionQueries.games(id).compile(queries),
-      historyQueries.correctionTargets(id, viewerId).compile(queries),
+      competitionQueries.games(id, viewer).compile(queries),
+      historyQueries.correctionTargets(id, viewer.playerId).compile(queries),
     ]);
     return { competition, roster, games, targets };
   }
@@ -467,7 +489,12 @@ export class CompetitionsDao {
     );
   }
 
-  async scoreboard(competitionId: string, gameId: string, actorId: string) {
+  async scoreboard(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) {
+    const actorId = viewer.playerId;
     const [
       [competition],
       [game],
@@ -480,7 +507,7 @@ export class CompetitionsDao {
     ] = await this.database.batch([
       competitionQueries.find(competitionId).compile(queries),
       competitionQueries
-        .gameWithHistory(competitionId, gameId)
+        .gameWithHistory(competitionId, gameId, viewer)
         .compile(queries),
       competitionQueries.gamePlayers(competitionId, gameId).compile(queries),
       historyQueries
@@ -490,7 +517,9 @@ export class CompetitionsDao {
         .scoreboardFlags(competitionId, gameId)
         .compile(queries),
       historyQueries.recentPoints(gameId).compile(queries),
-      competitionQueries.successor(competitionId, gameId).compile(queries),
+      competitionQueries
+        .successor(competitionId, gameId, viewer)
+        .compile(queries),
       competitionQueries.memberRole(competitionId, actorId).compile(queries),
     ]);
     return {
@@ -505,20 +534,37 @@ export class CompetitionsDao {
     };
   }
 
-  async gameHistory(competitionId: string, gameId: string) {
+  async gameHistory(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) {
     const [[game], commands] = await this.database.batch([
       competitionQueries
-        .gameWithHistory(competitionId, gameId)
+        .gameWithHistory(competitionId, gameId, viewer)
         .compile(queries),
       historyQueries.rallyCommands(competitionId, gameId).compile(queries),
     ]);
     return { game, commands };
   }
 
-  async list() {
+  async canReadGame(
+    competitionId: string,
+    gameId: string,
+    viewer: CompetitionViewer,
+  ) {
+    const [game] = await this.database.query(
+      competitionQueries
+        .visibleGameId(competitionId, gameId, viewer)
+        .compile(queries),
+    );
+    return Boolean(game);
+  }
+
+  async list(viewer: CompetitionViewer) {
     const [competitions, roster] = await this.database.batch([
-      competitionQueries.list().compile(queries),
-      competitionQueries.listRoster().compile(queries),
+      competitionQueries.list(viewer).compile(queries),
+      competitionQueries.listRoster(viewer).compile(queries),
     ]);
     return { competitions, roster };
   }
@@ -571,13 +617,16 @@ export class CompetitionsDao {
     return (createdRows as { id: string }[] | undefined)?.[0];
   }
 
-  async joinAsOperator(competitionId: string, playerId: string) {
+  async joinAsOperator(competitionId: string, viewer: CompetitionViewer) {
+    const playerId = viewer.playerId;
     return this.database.writeCompetition(
       competitionId,
       async (transaction) => {
         const {
           rows: [competition],
-        } = await competitionQueries.find(competitionId).execute(transaction);
+        } = await competitionQueries
+          .find(competitionId, viewer)
+          .execute(transaction);
         if (!competition)
           return {
             competition: undefined,
@@ -631,13 +680,16 @@ export class CompetitionsDao {
     );
   }
 
-  async leaveOperator(competitionId: string, playerId: string) {
+  async leaveOperator(competitionId: string, viewer: CompetitionViewer) {
+    const playerId = viewer.playerId;
     return this.database.writeCompetition(
       competitionId,
       async (transaction) => {
         const {
           rows: [competition],
-        } = await competitionQueries.find(competitionId).execute(transaction);
+        } = await competitionQueries
+          .find(competitionId, viewer)
+          .execute(transaction);
         if (!competition) {
           return {
             competition: undefined,
@@ -781,9 +833,9 @@ export class CompetitionsDao {
     );
   }
 
-  async findWithRoster(id: string) {
+  async findWithRoster(id: string, viewer: CompetitionViewer) {
     const [[competition], roster] = await this.database.batch([
-      competitionQueries.find(id).compile(queries),
+      competitionQueries.find(id, viewer).compile(queries),
       competitionQueries.roster(id).compile(queries),
     ]);
     return { competition, roster };
@@ -868,17 +920,17 @@ export class CompetitionsDao {
     id: string,
     gameId: string,
     actionId: string | undefined,
-    actorId: string,
+    viewer: CompetitionViewer,
   ) {
     const [[competition], [game], [successor], [command], [member]] =
       await this.database.batch([
         competitionQueries.find(id).compile(queries),
-        competitionQueries.gameWithHistory(id, gameId).compile(queries),
-        competitionQueries.successor(id, gameId).compile(queries),
+        competitionQueries.gameWithHistory(id, gameId, viewer).compile(queries),
+        competitionQueries.successor(id, gameId, viewer).compile(queries),
         competitionQueries
           .rematchCommand(gameId, actionId ?? null)
           .compile(queries),
-        competitionQueries.memberRole(id, actorId).compile(queries),
+        competitionQueries.memberRole(id, viewer.playerId).compile(queries),
       ]);
     return { competition, game, successor, command, memberRole: member?.role };
   }
@@ -952,9 +1004,10 @@ export class CompetitionsDao {
   async abandonGame(
     id: string,
     gameId: string,
-    organizerId: string,
+    viewer: CompetitionViewer,
     endedAt: string,
   ) {
+    const organizerId = viewer.playerId;
     const operation = {
       gameId,
       actionId: randomUUID(),
@@ -962,6 +1015,17 @@ export class CompetitionsDao {
       occurredAt: endedAt,
     };
     return this.database.writeCompetition(id, async (transaction) => {
+      const {
+        rows: [visible],
+      } = await competitionQueries
+        .visibleGameId(id, gameId, viewer)
+        .execute(transaction);
+      if (!visible)
+        return {
+          abandoned: undefined,
+          current: undefined,
+          revision: undefined,
+        };
       const {
         rows: [abandoned],
       } = await competitionQueries
@@ -1056,12 +1120,27 @@ export class CompetitionsDao {
   async takeOverScoring(
     competitionId: string,
     gameId: string,
-    playerId: string,
+    viewer: CompetitionViewer,
     modeVersion: number,
   ) {
+    const playerId = viewer.playerId;
     return this.database.writeCompetition(
       competitionId,
       async (transaction) => {
+        const {
+          rows: [visible],
+        } = await competitionQueries
+          .visibleGameId(competitionId, gameId, viewer)
+          .execute(transaction);
+        if (!visible)
+          return {
+            competition: undefined,
+            game: undefined,
+            players: [],
+            memberRole: undefined,
+            previousCreatorId: undefined,
+            revision: undefined,
+          };
         const {
           rows: [applied],
         } = await orderedWrites

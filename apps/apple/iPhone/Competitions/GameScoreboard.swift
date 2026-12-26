@@ -55,9 +55,11 @@ struct GameScoreboard: View {
             if enteredAtRevision == nil {
                 if let existing = store.saved[reference.competitionId] {
                     enteredAtRevision = existing.revision ?? 0
-                } else if let fresh = try? await store.refresh(reference.competitionId) {
-                    enteredAtRevision = fresh.revision ?? 0
                 }
+            }
+            await store.refreshForDisplay(reference.competitionId)
+            if enteredAtRevision == nil, let fresh = store.saved[reference.competitionId] {
+                enteredAtRevision = fresh.revision ?? 0
             }
             await store.watch(reference.competitionId)
         }
@@ -134,6 +136,8 @@ struct GameScoreboard: View {
                     }
                 } else if let problem = store.problem {
                     ContentUnavailableView("Game unavailable", systemImage: "exclamationmark.circle", description: Text(problem))
+                } else if competition != nil {
+                    ContentUnavailableView("Game unavailable", systemImage: "exclamationmark.circle")
                 } else {
                     ProgressView("Loading scoreboard").frame(maxWidth: .infinity)
                 }
@@ -527,6 +531,10 @@ struct GameScoreboard: View {
                   history.gameId == reference.gameId, history.historyVersion >= (version ?? 0) else { return }
             self.history = history
         } catch is CancellationError { }
+        catch let failure as APIError where failure.status == 404 {
+            history = nil
+            await store.refreshForDisplay(reference.competitionId)
+        }
         catch { historyError = error.localizedDescription }
     }
 

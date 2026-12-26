@@ -132,11 +132,15 @@ internal class WatchScoreboardBridge(
             "$prefix/snapshot" -> {
                 val (game, version) = decode(payload) { WatchGame.read(it) to it.optInt("version", 1) }
                     ?: return reply("invalid")
-                if (game.accountId != accountId) reply("account_changed") else snapshot(nodeId, game, version)
+                if (game.accountId != accountId) reply("account_changed") else gameRequest(game, snapshot = true) {
+                    snapshot(nodeId, game, version)
+                }
             }
             "$prefix/command" -> {
                 val command = decode(payload, WatchCommand::read) ?: return reply("invalid")
-                if (command.game.accountId != accountId) reply("account_changed") else submit(nodeId, command)
+                if (command.game.accountId != accountId) reply("account_changed") else gameRequest(command.game) {
+                    submit(nodeId, command)
+                }
             }
             "$prefix/open_on_phone" -> {
                 val (game, invitationId) = decode(payload) { WatchGame.read(it) to it.uuid("invitationId") }
@@ -145,6 +149,22 @@ internal class WatchScoreboardBridge(
             }
             else -> reply("unavailable")
         }
+    }
+
+    private suspend fun gameRequest(
+        game: WatchGame,
+        snapshot: Boolean = false,
+        request: suspend () -> JSONObject,
+    ): JSONObject = try {
+        request()
+    } catch (error: ApiFailure) {
+        if (error.code != "COMPETITION_GAME_NOT_FOUND" && error.code != "COMPETITION_NOT_FOUND" &&
+            !(snapshot && error.code == "NOT_GAME_PARTICIPANT")) throw error
+        val saved = references.getString(game.accountId, null)
+        if (saved != null && decode(saved.encodeToByteArray(), WatchGame::read) == game) {
+            references.edit().remove(game.accountId).apply()
+        }
+        reply("missing").put("message", "This game is unavailable on the watch.")
     }
 
     private fun <T> decode(payload: ByteArray, read: (JSONObject) -> T): T? = try {
@@ -381,6 +401,10 @@ internal class WatchScoreboardBridge(
                     throw cancelled
                 } catch (error: ApiFailure) {
                     if (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED") break
+                    if (error.status == 404) {
+                        messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
+                        break
+                    }
                 } catch (_: Exception) {
                     // Reconnect with capped exponential backoff while the watch remains active.
                 }

@@ -111,6 +111,38 @@ final class PhoneWatchBridgeTests: XCTestCase {
         XCTAssertEqual(reply.status, .incompatible)
     }
 
+    func testUnavailableGameClearsTheRememberedWatchOffer() async throws {
+        let player = "00000000-0000-0000-0000-000000000101"
+        let game = GameReference(competitionId: UUID().uuidString, gameId: UUID().uuidString)
+        let scope = UUID()
+        let credentials = MemoryCredentials(StoredSession(
+            scope: scope, access: .init(token: "access", expiresAt: 4_102_444_800), refresh: "refresh",
+            player: .init(id: player, displayName: "Maya")
+        ))
+        let session = makeSession(credentials)
+        let bridge = PhoneWatchBridge(session: session, activateConnectivity: false)
+        let account = WatchAccount(scope: scope, playerId: player)
+        let read = try JSONEncoder().encode(WatchRequest(operation: .snapshot, account: account, game: game))
+        let offers = try JSONEncoder().encode(WatchRequest(operation: .offers))
+
+        let recorded = await Exercise.run([
+            .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(player)","displayName":"Maya"}}"#),
+            .init(path: game.path + "/scoreboard", token: "access", reply: #"{"code":"COMPETITION_GAME_NOT_FOUND","message":"The game does not exist in this competition."}"#, status: 404),
+            .init(path: "/api/competitions/active-games", token: "access", reply: "{}", status: 404),
+            .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+        ], ordered: false) {
+            await session.restore()
+            bridge.rememberCreated(game)
+            let missing = await bridge.receive(read)
+            XCTAssertEqual(missing.status, .missing)
+            XCTAssertNil(missing.snapshot)
+            let refreshed = await bridge.receive(offers)
+            XCTAssertEqual(refreshed.status, .ok)
+            XCTAssertNil(refreshed.offers?.created)
+        }
+        XCTAssertNotNil(recorded)
+    }
+
     func testCourtsideSnapshotRejectsPreV4WatchesAndAllowsV4ReadOnly() async throws {
         let maya = "00000000-0000-0000-0000-000000000101"
         let charlie = "00000000-0000-0000-0000-000000000105"
