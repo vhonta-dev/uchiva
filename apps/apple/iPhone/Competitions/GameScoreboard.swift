@@ -615,7 +615,8 @@ struct GameScoreboard: View {
 
             GeometryReader { geo in
                 let sideBySide = geo.size.width >= 560 || geo.size.width > geo.size.height
-                let fontSize: CGFloat = geo.size.width >= 760 ? 132 : (sideBySide ? 92 : 84)
+                let compactHeight = geo.size.height < 300
+                let fontSize: CGFloat = compactHeight ? 68 : (geo.size.width >= 760 ? 132 : (sideBySide ? 92 : 84))
                 let layout = sideBySide
                     ? AnyLayout(HStackLayout(spacing: 12))
                     : AnyLayout(VStackLayout(spacing: 12))

@@ -1078,7 +1078,13 @@ private fun CourtsideScoreboardView(
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val sideBySide = maxWidth >= 560.dp || maxWidth > maxHeight
-            val scoreFontSize = if (maxWidth >= 720.dp) 128.sp else if (sideBySide) 92.sp else 84.sp
+            val compactHeight = maxHeight < 280.dp
+            val scoreFontSize = when {
+                compactHeight -> 68.sp
+                maxWidth >= 720.dp -> 128.sp
+                sideBySide -> 92.sp
+                else -> 84.sp
+            }
             val tileContent: @Composable (CompetitionScore, Int, Modifier) -> Unit = { score, index, tileModifier ->
                 val player = summary.scoringPlayer(score.playerId)
                 val serving = live && game.nextServerId == score.playerId
@@ -1102,7 +1108,9 @@ private fun CourtsideScoreboardView(
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = if (compactHeight) 8.dp else 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -1110,10 +1118,10 @@ private fun CourtsideScoreboardView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            PlayerAvatar(loadAvatar, player, size = 34.dp)
+                            PlayerAvatar(loadAvatar, player, size = if (compactHeight) 28.dp else 34.dp)
                             Text(
                                 if (player.isGuest) "${player.displayName} · Guest" else player.displayName,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = if (compactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1147,11 +1155,14 @@ private fun CourtsideScoreboardView(
                                     "+1 point",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = 18.dp,
+                                        vertical = if (compactHeight) 5.dp else 8.dp,
+                                    ),
                                 )
                             }
                         } else {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(8.dp))
                         }
                     }
                 }
