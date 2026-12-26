@@ -244,10 +244,12 @@ const competitionQueries = {
     scoringMode: ScoringMode;
     rematchActionId?: string | undefined;
     expectedHistoryVersion?: number | undefined;
+    creationActionId?: string | undefined;
   }) => sql<CompetitionGameRow>`
     INSERT INTO competition_games (
       id, competition_id, creator_id, first_player_id, second_player_id, target, created_at,
-      rematch_of_id, created_revision, first_server_id, serve_revision, scoring_mode, scoring_mode_version
+      rematch_of_id, created_revision, first_server_id, serve_revision, scoring_mode, scoring_mode_version,
+      creation_action_id
     )
     SELECT ${game.id}, c.id, ${game.creatorId}, ${game.firstId}, ${game.secondId},
            ${game.target}, ${game.createdAt}, ${game.rematchOfId},
@@ -267,7 +269,8 @@ const competitionQueries = {
              )
            END, ${game.randomFirstServerId}),
            c.revision + 1, ${game.scoringMode},
-           CASE WHEN ${game.scoringMode} <> 'single' THEN 1 ELSE 0 END
+           CASE WHEN ${game.scoringMode} <> 'single' THEN 1 ELSE 0 END,
+           ${game.creationActionId ?? null}::uuid
     FROM competitions AS c
     WHERE c.id = ${game.competitionId} AND c.ended_at IS NULL
       AND EXISTS (
@@ -487,6 +490,97 @@ export class CompetitionsDao {
     return this.database.query(
       activeGameQueries.forPlayer(playerId).compile(queries),
     );
+  }
+
+  async watchSetup(playerId: string, now: number) {
+    const [competitions, roster, [readiness]] = await this.database.batch([
+      sql<{
+        id: string;
+        name: string;
+        viewer_role: "player" | "operator";
+        last_target: 11 | 21 | null;
+        last_opponent_id: string | null;
+      }>`
+        SELECT c.id, c.name, r.role AS viewer_role,
+          (
+            SELECT g.target FROM available_competition_games AS g
+            WHERE g.competition_id = c.id
+              AND ${playerId} IN (g.first_player_id, g.second_player_id)
+            ORDER BY g.created_at DESC, g.id DESC LIMIT 1
+          ) AS last_target,
+          (
+            SELECT CASE WHEN g.first_player_id = ${playerId} THEN g.second_player_id ELSE g.first_player_id END
+            FROM available_competition_games AS g
+            WHERE g.competition_id = c.id
+              AND ${playerId} IN (g.first_player_id, g.second_player_id)
+            ORDER BY g.created_at DESC, g.id DESC LIMIT 1
+          ) AS last_opponent_id,
+          coalesce((
+            SELECT max(g.created_at) FROM available_competition_games AS g
+            WHERE g.competition_id = c.id
+          ), c.created_at) AS activity_at
+        FROM competitions AS c
+        JOIN competition_roster AS r
+          ON r.competition_id = c.id AND r.player_id = ${playerId} AND r.role IN ('player', 'operator')
+        WHERE c.ended_at IS NULL
+        ORDER BY activity_at DESC, c.id
+      `.compile(queries),
+      sql<{
+        competition_id: string;
+        id: string;
+        display_name: string;
+        role: RosterRole;
+        wins: number;
+        in_active_game: boolean;
+        watch_ready: boolean;
+      }>`
+        SELECT r.competition_id,
+          r.member_id AS id,
+          coalesce(p.display_name, r.guest_name, '') AS display_name,
+          r.role,
+          (
+            SELECT count(*)::int FROM available_competition_games AS g
+            WHERE g.competition_id = r.competition_id
+              AND g.status = 'finished' AND g.winner_id = r.member_id
+          ) AS wins,
+          EXISTS (
+            SELECT 1 FROM available_competition_games AS active
+            JOIN competitions AS ac ON ac.id = active.competition_id
+            WHERE active.status = 'in_progress' AND ac.ended_at IS NULL
+              AND (active.first_player_id = r.member_id OR active.second_player_id = r.member_id)
+          ) AS in_active_game,
+          (
+            r.role <> 'guest' AND EXISTS (
+              SELECT 1 FROM application_sessions AS s
+              JOIN watch_readiness AS wr ON wr.session_id = s.id
+              WHERE s.player_id = r.player_id
+                AND s.revoked_at IS NULL AND s.expires_at > ${now} AND wr.expires_at > ${now}
+            )
+          ) AS watch_ready
+        FROM competition_roster AS r
+        JOIN competitions AS c ON c.id = r.competition_id
+        JOIN competition_roster AS viewer_r
+          ON viewer_r.competition_id = c.id AND viewer_r.player_id = ${playerId} AND viewer_r.role IN ('player', 'operator')
+        LEFT JOIN active_players AS p ON p.id = r.player_id
+        WHERE c.ended_at IS NULL
+          AND r.member_id <> ${playerId}
+          AND (r.role = 'guest' OR p.id IS NOT NULL)
+        ORDER BY r.competition_id, coalesce(p.display_name, r.guest_name), r.member_id
+      `.compile(queries),
+      sql<{ caller_ready: boolean }>`
+        SELECT EXISTS (
+          SELECT 1 FROM application_sessions AS s
+          JOIN watch_readiness AS wr ON wr.session_id = s.id
+          WHERE s.player_id = ${playerId}
+            AND s.revoked_at IS NULL AND s.expires_at > ${now} AND wr.expires_at > ${now}
+        ) AS caller_ready
+      `.compile(queries),
+    ]);
+    return {
+      competitions,
+      roster,
+      callerReady: readiness?.caller_ready === true,
+    };
   }
 
   async scoreboard(
@@ -946,6 +1040,30 @@ export class CompetitionsDao {
       input.competitionId,
       [input.firstId, input.secondId],
       async (transaction) => {
+        if (input.creationActionId) {
+          const {
+            rows: [existing],
+          } = await sql<CompetitionGameHistoryRow>`
+            SELECT g.*, ${gameHistoryColumns}
+            FROM competition_games AS g
+            WHERE g.competition_id = ${input.competitionId}
+              AND g.creation_action_id = ${input.creationActionId}::uuid
+            LIMIT 1
+          `.execute(transaction);
+          if (existing) {
+            const {
+              rows: [version],
+            } = await competitionQueries
+              .revision(input.competitionId)
+              .execute(transaction);
+            return {
+              existing,
+              game: undefined,
+              conflict: false,
+              revision: version?.revision,
+            };
+          }
+        }
         const {
           rows: [created],
         } = await competitionQueries.createGame(input).execute(transaction);
@@ -993,6 +1111,7 @@ export class CompetitionsDao {
           transaction,
         );
         return {
+          existing: undefined,
           game,
           conflict: availability?.conflict === true,
           revision: version?.revision,

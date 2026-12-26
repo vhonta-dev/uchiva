@@ -73,6 +73,10 @@ export class NewCompetitionGame extends GamePair {
   @IsOptional()
   @IsIn(scoringModes)
   scoringMode?: ScoringMode;
+
+  @IsOptional()
+  @IsUUID("4")
+  actionId?: string;
 }
 
 export class WatchReadiness {

@@ -19,6 +19,7 @@ public struct WatchOutbox: Codable, Equatable, Sendable {
     public private(set) var points: [QueuedWatchAction] = []
     public var management: QueuedWatchAction?
     public var deferredUndo: QueuedWatchAction?
+    public var pendingCreateGame: WatchCreateGameRequest?
 
     public init(account: WatchAccount? = nil, selected: GameReference? = nil) {
         self.account = account

@@ -11,7 +11,7 @@ internal object WatchScoreboardProtocol {
     const val snapshotPush = "$path/snapshot-push"
     const val liveSnapshotDataPath = "$path/live-snapshot"
     const val twoWatchCapability = "uchiva_two_watch_scoring"
-    const val scoringVersion = 4
+    const val scoringVersion = 5
 }
 
 internal enum class WatchViewerRole(val wireValue: String) {
@@ -254,6 +254,116 @@ internal data class WatchSnapshot(
                 data.optBoolean("canAbandon"),
                 if (data.isNull("winnerId")) null else data.uuid("winnerId"),
                 viewerRole,
+            )
+        }
+    }
+}
+
+internal data class WatchOpponentOption(
+    val id: String,
+    val name: String,
+    val role: String,
+    val wins: Int,
+    val inActiveGame: Boolean,
+    val twoWatchEligible: Boolean,
+) {
+    val isGuest: Boolean get() = role == "guest"
+    val initials: String
+        get() {
+            val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            return if (parts.size >= 2) {
+                "${parts.first().first()}${parts.last().first()}".uppercase()
+            } else {
+                name.trim().take(2).uppercase()
+            }
+        }
+
+    fun json() = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("role", role)
+        .put("wins", wins)
+        .put("inActiveGame", inActiveGame)
+        .put("twoWatchEligible", twoWatchEligible)
+
+    companion object {
+        fun read(data: JSONObject) = WatchOpponentOption(
+            id = data.uuid("id"),
+            name = data.getString("name"),
+            role = data.optString("role", "player"),
+            wins = data.optInt("wins", 0),
+            inActiveGame = data.optBoolean("inActiveGame", false),
+            twoWatchEligible = data.optBoolean("twoWatchEligible", false),
+        )
+    }
+}
+
+internal data class WatchCompetitionSetup(
+    val competitionId: String,
+    val competitionName: String,
+    val defaultTarget: Int,
+    val viewerRole: WatchViewerRole = WatchViewerRole.Player,
+    val lastOpponentId: String? = null,
+    val opponents: List<WatchOpponentOption>,
+) {
+    val availableCount: Int get() = opponents.count { !it.inActiveGame }
+    val leader: WatchOpponentOption? get() = opponents.maxWithOrNull(compareBy<WatchOpponentOption> { it.wins }.thenByDescending { it.name })
+
+    fun json() = JSONObject()
+        .put("competitionId", competitionId)
+        .put("competitionName", competitionName)
+        .put("defaultTarget", defaultTarget)
+        .put("viewerRole", viewerRole.wireValue)
+        .put("lastOpponentId", lastOpponentId)
+        .put("opponents", JSONArray(opponents.map { it.json() }))
+
+    companion object {
+        fun read(data: JSONObject): WatchCompetitionSetup {
+            val rawOpponents = data.getJSONArray("opponents")
+            val opponents = List(rawOpponents.length()) { index ->
+                WatchOpponentOption.read(rawOpponents.getJSONObject(index))
+            }
+            return WatchCompetitionSetup(
+                competitionId = data.uuid("competitionId"),
+                competitionName = data.getString("competitionName"),
+                defaultTarget = data.optInt("defaultTarget", 11).let { if (it == 21) 21 else 11 },
+                viewerRole = WatchViewerRole.read(data.optString("viewerRole", "player")),
+                lastOpponentId = if (data.isNull("lastOpponentId")) null else data.optString("lastOpponentId").takeIf { it.isNotBlank() }?.also { UUID.fromString(it) },
+                opponents = opponents,
+            )
+        }
+    }
+}
+
+internal data class WatchCreateGame(
+    val accountId: String,
+    val actionId: String,
+    val competitionId: String,
+    val opponentId: String,
+    val target: Int,
+    val scoringMode: ScoringMode,
+) {
+    fun json() = JSONObject()
+        .put("accountId", accountId)
+        .put("actionId", actionId)
+        .put("competitionId", competitionId)
+        .put("opponentId", opponentId)
+        .put("target", target)
+        .put("scoringMode", scoringMode.wireValue)
+
+    companion object {
+        fun read(data: JSONObject): WatchCreateGame {
+            val target = data.getInt("target")
+            require(target == 11 || target == 21)
+            val mode = ScoringMode.read(data.getString("scoringMode"))
+            require(mode == ScoringMode.Single || mode == ScoringMode.TwoWatch)
+            return WatchCreateGame(
+                accountId = data.uuid("accountId"),
+                actionId = data.uuid("actionId"),
+                competitionId = data.uuid("competitionId"),
+                opponentId = data.uuid("opponentId"),
+                target = target,
+                scoringMode = mode,
             )
         }
     }

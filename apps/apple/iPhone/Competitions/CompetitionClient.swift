@@ -124,6 +124,39 @@ struct CompetitionClient {
         return result.games
     }
 
+    func watchSetup() async throws -> [WatchCompetitionSetup] {
+        struct Result: Decodable { let competitions: [WatchCompetitionSetup] }
+        let result: Result = try await session.authorized {
+            try await session.api.get("/api/competitions/watch-setup", token: $0)
+        }
+        return result.competitions
+    }
+
+    func createGameScoreboard(_ request: WatchCreateGameRequest, firstPlayerId: String) async throws -> WatchSnapshot {
+        struct Input: Encodable {
+            let firstPlayerId: String
+            let secondPlayerId: String
+            let target: Int
+            let scoringMode: ScoringMode
+            let actionId: String
+        }
+        let input = Input(
+            firstPlayerId: firstPlayerId,
+            secondPlayerId: request.opponentId,
+            target: request.target,
+            scoringMode: request.scoringMode,
+            actionId: request.actionId
+        )
+        return try await session.authorized {
+            try await session.api.post(
+                "/api/competitions/\(request.competitionId)/games",
+                body: input,
+                token: $0,
+                query: [URLQueryItem(name: "view", value: "scoreboard")]
+            )
+        }
+    }
+
     func invitations() async throws -> [GameInvitation] {
         struct Result: Decodable { let invitations: [GameInvitation] }
         let result: Result = try await session.authorized { try await session.api.get("/api/game-invitations", token: $0) }

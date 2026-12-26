@@ -386,7 +386,10 @@ struct WatchGameView: View {
                     .lineLimit(1)
 
                 let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
-                Group {
+                let competitionSetup = store.competitionSetup(for: snapshot.game.competitionId)
+                let canSwitchOpponent = snapshot.competitionOpen && !snapshot.isOperator && otherGames.isEmpty &&
+                    ((competitionSetup?.opponents.count ?? 0) > 1 || competitionSetup == nil)
+                VStack(spacing: 6) {
                     if otherGames.count == 1, let activeGame = otherGames.first {
                         Button("Resume game") { store.select(activeGame.game) }
                             .watchGlassButton(prominent: true)
@@ -400,9 +403,29 @@ struct WatchGameView: View {
                             .watchGlassButton(prominent: true)
                             .tint(wearerCranberry)
                             .disabled(store.pendingAction != nil || !interactive)
-                    } else {
+                    } else if !canSwitchOpponent {
                         Button("Games", action: store.leave)
                             .watchGlassButton(prominent: false)
+                    }
+                    if canSwitchOpponent {
+                        Button {
+                            store.openRoster(for: snapshot.game.competitionId)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("Next opponent")
+                                if let free = competitionSetup?.availableCount, free > 0 {
+                                    Text("\(free) free")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(Color(uchiva: 0x6EE7B7))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1.5)
+                                        .background(Color(uchiva: 0x34D399).opacity(0.18), in: Capsule())
+                                }
+                            }
+                        }
+                        .watchGlassButton(prominent: !(snapshot.canRematch || store.pendingAction == .rematch))
+                        .tint(wearerCranberry)
+                        .disabled(!interactive)
                     }
                 }
                 .padding(.top, 4)

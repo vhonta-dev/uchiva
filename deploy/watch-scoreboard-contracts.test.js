@@ -254,3 +254,187 @@ test("game mutations return competitionRevision, ?view=scoreboard returns compac
   });
   assert.equal(rematchGame.competitionRevision, (await api(compPath)).revision);
 });
+
+test("watch-setup returns open competition rosters with availability/readiness, and createGame supports actionId idempotency + ?view=scoreboard", async (t) => {
+  const database = await postgresTestDatabase(t);
+  testApplicationKeys(t);
+
+  const app = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  database.onCleanup(() => app.close());
+  app.setGlobalPrefix("api");
+  app.useGlobalPipes(apiValidation);
+
+  await app.listen(0, "127.0.0.1");
+  const url = await app.getUrl();
+  const auth = fixtureSessions(app, database);
+
+  const { player: nazar } = await auth.registerApproved(
+    "nazar-party@example.test",
+    "Nazar",
+  );
+  const { player: maya } = await auth.registerApproved(
+    "maya-party@example.test",
+    "Maya",
+  );
+  const { player: liam } = await auth.registerApproved(
+    "liam-party@example.test",
+    "Liam",
+  );
+  await auth.registerApproved("outsider-party@example.test", "Outsider");
+  const nazarToken = await auth.bearer("nazar-party@example.test");
+  const mayaToken = await auth.bearer("maya-party@example.test");
+  const liamToken = await auth.bearer("liam-party@example.test");
+  const outsiderToken = await auth.bearer("outsider-party@example.test");
+
+  const api = async (path, { token = nazarToken, data, status = 200 } = {}) => {
+    const response = await fetch(`${url}/api/${path}`, {
+      method: data === undefined ? "GET" : "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(data !== undefined && { "Content-Type": "application/json" }),
+      },
+      ...(data !== undefined && { body: JSON.stringify(data) }),
+    });
+    const body = await response.json();
+    assert.equal(
+      response.status,
+      status,
+      `${path} expected ${status}, got ${response.status}: ${JSON.stringify(body)}`,
+    );
+    return body;
+  };
+
+  // Report watch readiness for Nazar & Liam (not Maya).
+  await api("competitions/watch-readiness", {
+    token: nazarToken,
+    data: { ready: true },
+  });
+  await api("competitions/watch-readiness", {
+    token: liamToken,
+    data: { ready: true },
+  });
+
+  const party = await api("competitions", {
+    data: {
+      name: "Saturday Party",
+      playerIds: [nazar.id, maya.id, liam.id],
+      guests: [{ name: "Chloe" }],
+    },
+    status: 201,
+  });
+  const chloe = party.roster.find((m) => m.role === "guest");
+  assert.ok(chloe);
+
+  // Outsider sees no open competitions in watch-setup.
+  const outsiderSetup = await api("competitions/watch-setup", {
+    token: outsiderToken,
+  });
+  assert.deepEqual(outsiderSetup, { competitions: [] });
+
+  // Nazar starts a game against Maya using actionId + ?view=scoreboard in 1 RTT.
+  const actionId = randomUUID();
+  const createdScoreboard = await api(
+    `competitions/${party.id}/games?view=scoreboard`,
+    {
+      data: {
+        firstPlayerId: nazar.id,
+        secondPlayerId: maya.id,
+        target: 21,
+        scoringMode: "single",
+        actionId,
+      },
+      status: 201,
+    },
+  );
+  assert.equal(createdScoreboard.target, 21);
+  assert.equal(createdScoreboard.players[0].score, 0);
+  assert.equal(createdScoreboard.players[1].score, 0);
+  assert.equal(createdScoreboard.canScore, true);
+
+  // Retrying the exact same actionId returns the exact same game idempotently.
+  const retriedScoreboard = await api(
+    `competitions/${party.id}/games?view=scoreboard`,
+    {
+      data: {
+        firstPlayerId: nazar.id,
+        secondPlayerId: maya.id,
+        target: 21,
+        scoringMode: "single",
+        actionId,
+      },
+      status: 201,
+    },
+  );
+  assert.equal(retriedScoreboard.game.gameId, createdScoreboard.game.gameId);
+
+  // Reusing the same actionId with a different opponent or target fails with 409.
+  const conflict = await api(`competitions/${party.id}/games`, {
+    data: {
+      firstPlayerId: nazar.id,
+      secondPlayerId: liam.id,
+      target: 11,
+      scoringMode: "single",
+      actionId,
+    },
+    status: 409,
+  });
+  assert.equal(conflict.code, "GAME_CREATION_ACTION_CONFLICT");
+
+  // Liam checks watch-setup while Nazar & Maya are busy playing each other.
+  const liamSetup = await api("competitions/watch-setup", { token: liamToken });
+  assert.equal(liamSetup.competitions.length, 1);
+  const compSetup = liamSetup.competitions[0];
+  assert.equal(compSetup.competitionId, party.id);
+  assert.equal(compSetup.defaultTarget, 11);
+  // Available opponent (Chloe) sorts before busy players (Maya, Nazar).
+  assert.equal(compSetup.opponents[0].id, chloe.id);
+  assert.equal(compSetup.opponents[0].inActiveGame, false);
+  assert.equal(compSetup.opponents[0].twoWatchEligible, false);
+  const nazarOption = compSetup.opponents.find((o) => o.id === nazar.id);
+  const mayaOption = compSetup.opponents.find((o) => o.id === maya.id);
+  assert.equal(nazarOption.inActiveGame, true);
+  assert.equal(nazarOption.twoWatchEligible, true);
+  assert.equal(mayaOption.inActiveGame, true);
+  assert.equal(mayaOption.twoWatchEligible, false);
+
+  // Attempting to start a match against busy Maya fails with PLAYER_ALREADY_IN_GAME.
+  const busyErr = await api(`competitions/${party.id}/games`, {
+    token: liamToken,
+    data: {
+      firstPlayerId: liam.id,
+      secondPlayerId: maya.id,
+      target: 11,
+      actionId: randomUUID(),
+    },
+    status: 409,
+  });
+  assert.equal(busyErr.code, "PLAYER_ALREADY_IN_GAME");
+
+  // Finish Nazar vs Maya (Maya wins), then check Nazar's watch-setup defaults and ordering.
+  for (let i = 0; i < 21; i++) {
+    await api(
+      `competitions/${party.id}/games/${createdScoreboard.game.gameId}/points`,
+      {
+        data: { playerId: maya.id, actionId: randomUUID() },
+      },
+    );
+  }
+  const nazarSetup = await api("competitions/watch-setup");
+  const nazarComp = nazarSetup.competitions[0];
+  assert.equal(nazarComp.defaultTarget, 21);
+  assert.equal(nazarComp.lastOpponentId, maya.id);
+  // Non-last opponents (Chloe, Liam) sort before last opponent Maya; Maya has 1 win.
+  assert.equal(nazarComp.opponents[nazarComp.opponents.length - 1].id, maya.id);
+  assert.equal(nazarComp.opponents[nazarComp.opponents.length - 1].wins, 1);
+  const liamOption = nazarComp.opponents.find((o) => o.id === liam.id);
+  assert.equal(liamOption.twoWatchEligible, true);
+
+  // Ending the competition removes it from watch-setup.
+  await api(`competitions/${party.id}/end`, { data: {} });
+  const endedSetup = await api("competitions/watch-setup");
+  assert.deepEqual(endedSetup, { competitions: [] });
+  assert.ok(mayaToken);
+});
