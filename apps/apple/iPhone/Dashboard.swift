@@ -131,6 +131,18 @@ struct Dashboard: View {
         Menu {
             Text(player.displayName)
             Divider()
+            Picker(
+                "Live Activities",
+                selection: Binding(
+                    get: { LiveActivityManager.shared.mode },
+                    set: { LiveActivityManager.shared.setMode($0) }
+                )
+            ) {
+                ForEach(LiveActivityMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            Divider()
             if let privacy = try? session.api.url("/privacy") { Link("Privacy policy", destination: privacy) }
             if let deletion = try? session.api.url("/delete-account") { Link("Delete account", destination: deletion) }
             Divider()
