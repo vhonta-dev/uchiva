@@ -365,7 +365,13 @@ struct WatchGameView: View {
                 .accessibilityHidden(true)
             }
 
-            VStack(spacing: 6) {
+            let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
+            let competitionSetup = store.competitionSetup(for: snapshot.game.competitionId)
+            let canSwitchOpponent = snapshot.competitionOpen && !snapshot.isOperator && otherGames.isEmpty &&
+                ((competitionSetup?.opponents.count ?? 0) > 1 || competitionSetup == nil)
+            let dualActions = canSwitchOpponent && (snapshot.canRematch || store.pendingAction == .rematch)
+
+            VStack(spacing: dualActions ? 4 : 6) {
                 Text(result)
                     .font(UchivaFont.heading(15, relativeTo: .headline))
                     .multilineTextAlignment(.center)
@@ -373,7 +379,7 @@ struct WatchGameView: View {
                     .lineLimit(2)
 
                 Text(ordered.map { String($0.score) }.joined(separator: " – "))
-                    .font(UchivaFont.score(58, relativeTo: .largeTitle))
+                    .font(UchivaFont.score(dualActions ? 52 : 58, relativeTo: .largeTitle))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
@@ -385,11 +391,7 @@ struct WatchGameView: View {
                     .foregroundStyle(mutedInk)
                     .lineLimit(1)
 
-                let otherGames = store.offers?.activeGames?.filter { $0.game != snapshot.game.reference } ?? []
-                let competitionSetup = store.competitionSetup(for: snapshot.game.competitionId)
-                let canSwitchOpponent = snapshot.competitionOpen && !snapshot.isOperator && otherGames.isEmpty &&
-                    ((competitionSetup?.opponents.count ?? 0) > 1 || competitionSetup == nil)
-                VStack(spacing: 6) {
+                VStack(spacing: 5) {
                     if otherGames.count == 1, let activeGame = otherGames.first {
                         Button("Resume game") { store.select(activeGame.game) }
                             .watchGlassButton(prominent: true)

@@ -117,12 +117,13 @@ struct WatchMatchSetupView: View {
             Button {
                 autoTwoWatch.toggle()
             } label: {
-                Text(autoTwoWatch ? "Auto 2-Watch" : "One scorer")
+                Text(autoTwoWatch ? "Auto 2W" : "1 Scorer")
                     .font(.caption2.weight(.bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
+                    .padding(.horizontal, 4)
                     .background(Color(uchiva: 0x1C2E50), in: Capsule())
             }
             .buttonStyle(.plain)
@@ -139,10 +140,10 @@ struct WatchMatchSetupView: View {
     ) -> some View {
         let isLast = opponent.id == competition.lastOpponentId
         let subtitle: String = {
-            if opponent.inActiveGame { return "Currently playing" }
-            if isLast { return "Last opponent · tap to play" }
-            if autoTwoWatch && opponent.twoWatchEligible { return "Watch ready · tap to play" }
-            return "One scorer · tap to play"
+            if opponent.inActiveGame { return "Playing now" }
+            if isLast { return "Last opponent" }
+            if autoTwoWatch && opponent.twoWatchEligible { return "Watch ready" }
+            return "One scorer"
         }()
 
         return Button {

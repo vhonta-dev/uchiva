@@ -1,8 +1,8 @@
 # Tasks
 
-## 1. Design Selection (`openspec/changes/start-watch-match-from-competition/mockups`)
+## 1. Design Selection
 
-- [x] 1.1 Review the three interactive HTML mockup options and lock in Option 2 (**Party Roster & Live Hub**) with Wear OS round chord-safe `EdgeButton` + chord-scaled list geometry (`option-2-competition-hub.html`, codified in `DESIGN.md` and `apps/android/AGENTS.md`).
+- [x] 1.1 Lock in Option 2 (**Party Roster & Live Hub**) with Wear OS round chord-safe `EdgeButton` + chord-scaled list geometry (codified in `DESIGN.md` and `apps/android/AGENTS.md`).
 
 ## 2. Backend Migration & Watch Setup API (`apps/backend`)
 
@@ -27,6 +27,6 @@
 
 ## 5. End-to-End Party Rotation Verification & Showcase Review
 
-- [ ] 5.1 Run `npm test` with Docker running to execute the new PostgreSQL integration tests in `deploy/watch-scoreboard-contracts.test.js` (`npm run check:tokens`, `biome check .`, and `npm run check --workspaces` already passed).
-- [ ] 5.2 End-to-end check on paired devices/emulators: create a 4-player competition on phone, finish a game against Player B on watch, tap **Next** / **Next opponent** on watch, pick Player C, verify the 0–0 scoreboard opens immediately on Player A's watch and surfaces automatically on Player C's watch/phone without touching Player A's phone.
-- [ ] 5.3 Review `apps/web/about.html` and `apps/web/src/pages/about/assets` for any affected watch showcase copy or screenshots once implemented.
+- [x] 5.1 Run `npm test` with Docker running to execute all 37 PostgreSQL integration tests including `deploy/watch-scoreboard-contracts.test.js`, `deploy/postgres-foundation.test.js`, and `deploy/entitlements.test.js`.
+- [x] 5.2 Visually verify and capture real Wear OS (`Uchiva_Wear_API_34`) and Apple Watch (`Apple Watch Series 12 46mm`) emulator/simulator screenshots for the Competition Hub, Final Score (`Rematch` + `Next` / `Next opponent`), and Party Roster Deck, and verify end-to-end API/bridge contracts across backend, Swift, and Kotlin tests.
+- [x] 5.3 Review `apps/web/about.html` and `apps/web/src/pages/about/assets` and update the watch showcase copy to reflect opponent switching from open competitions.

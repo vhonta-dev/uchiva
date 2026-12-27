@@ -95,10 +95,10 @@ Bump `scoringProtocolVersion` / `scoringVersion` from `4` to `5` (v4 watches con
 
 ### 3. Watch UI Architecture & Selected Option (`apps/android/wear`, `apps/apple/Watch`)
 
-**Selected Direction — Option 2: Party Roster & Live Hub** (`openspec/changes/start-watch-match-from-competition/mockups/option-2-competition-hub.html`):
+**Selected Direction — Option 2: Party Roster & Live Hub:**
 
 - **Final Score:**
-  - **Wear OS (Round Chord-Safe Layout):** Score hero (`Nazar wins`, `11 – 8`, competition subtitle) sits in the upper-middle band; primary **`Rematch Maya`** sits as a chord-safe pill (`<= 76%` width, `>= 10dp` bezel clearance) at the lower-middle equator; **`Next · 3 free`** is anchored in Wear Compose Material 3's concentric curved **`EdgeButton`** (`EdgeButtonSize.Small`, tonal navy `#203457` container) hugging the bottom bezel with zero clipped corners.
+  - **Wear OS (Round Chord-Safe Layout):** Score hero (`Maya wins`, `11 – 8`, player subtitle) sits in the upper-middle band; primary **`Rematch`** sits as a compact chord-safe pill (`<= 76%` width, `>= 10dp` bezel clearance) at the lower-middle equator; **`Next · 3 free`** is anchored in Wear Compose Material 3's concentric curved **`EdgeButton`** (`EdgeButtonSize.ExtraSmall`, tonal navy `#203457` container) below a `weight(1f)` column so it hugs the bottom bezel with zero overlap or clipped corners.
   - **Apple Watch (Rectangular):** Stacked Liquid Glass `Rematch Maya` (prominent cranberry) + `Next opponent (3 free)` (glass secondary).
 - **Party Roster Deck (1-Tap Launch):**
   - Inline rules pill (`To 11` / `To 21` and `Auto 2-Watch` / `One scorer`) sits as the first scrollable item so tapping any free opponent launches the new `0–0` match immediately.

@@ -21,7 +21,6 @@ Because the competition, roster (registered players, operators, and guests), `fi
   - **Final Score screen:** Offer **Next opponent** alongside **Rematch** (for open competitions with 3+ roster members), opening the current competition's roster immediately.
   - **Idle / Offers home screen:** When the wearer has no active game but belongs to one or more open competitions, replace the dead-end `"Start a match on phone or Web"` CTA with a direct **New match / Pick opponent** path (jumping directly to the roster when 1 open competition exists, or offering a compact competition picker when multiple are open).
   - **Opponent picker & quick setup:** Display roster members with competition win counts, `Guest` badges, `Playing` busy indicators (for players already in another active game), smart defaults (`target` from previous game or `11`, `two-watch` preselected when `twoWatchEligible`, `single` otherwise), and one-tap toggles for `11 / 21` and `Two watches / One scorer`.
-  - **Three interactive HTML mockup options** (`mockups/option-1-quick-flow.html`, `mockups/option-2-competition-hub.html`, `mockups/option-3-radial-carousel.html`) are provided for design selection before native UI implementation.
 
 ### Out of Scope
 
