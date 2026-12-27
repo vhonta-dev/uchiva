@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -96,7 +98,9 @@ import dev.vhonta.uchiva.shared.scoreboard.GameRules
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.ServeTurn
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import dev.vhonta.uchiva.shared.scoreboard.WatchCompetitionSetup
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
+import dev.vhonta.uchiva.shared.scoreboard.WatchOpponentOption
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
@@ -121,8 +125,18 @@ private val LinkedGreenInk = Color(0xFF6EE7B7)
 
 @Composable
 internal fun WatchScoreboard(state: WatchScoreboardState) {
+    val rosterCompetitionId = state.rosterCompetitionId
     val game = state.selected
     val activity = LocalActivity.current
+    if (rosterCompetitionId != null) {
+        key(rosterCompetitionId) {
+            SwipeBack(enabled = !state.startingMatch, onBack = state::closeRoster) {
+                BackHandler(enabled = !state.startingMatch) { state.closeRoster() }
+                PartyRosterDeck(rosterCompetitionId, state)
+            }
+        }
+        return
+    }
     key(game) {
         if (game == null) {
             SwipeBack(enabled = true, onBack = { activity?.finish() }) { WatchGameOffers(state) }
@@ -144,11 +158,14 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
     val connection = state.connection
     val created = state.created
     val activeGames = state.activeGames
+    val openCompetitions = state.openCompetitions
     val pending = state.pendingGame
     val invitation = state.invitation
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val primaryActive = activeGames?.firstOrNull().takeIf { connection == null }
+    val primaryCompetition = openCompetitions.firstOrNull().takeIf { connection == null && primaryActive == null }
     val hasActiveItems = primaryActive != null ||
+        primaryCompetition != null ||
         (connection == null && (created != null || pending != null)) ||
         (activeGames == null && invitation != null && (connection == null || invitation.game == null))
 
@@ -171,14 +188,29 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
             contentPadding = PaddingValues(
                 start = 18.dp,
                 end = 18.dp,
-                top = if (hasActiveItems) 28.dp else 22.dp,
-                bottom = if (primaryActive != null) 48.dp else 26.dp,
+                top = if (primaryCompetition != null) 26.dp else if (hasActiveItems) 28.dp else 22.dp,
+                bottom = if (primaryActive != null || primaryCompetition != null) 58.dp else 26.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!hasActiveItems) {
                 item {
                     CourtsideReadyHero(connection = connection)
+                }
+            } else if (primaryCompetition != null) {
+                item {
+                    CompetitionHubHero(primaryCompetition)
+                }
+                if (openCompetitions.size > 1) {
+                    openCompetitions.drop(1).forEach { other ->
+                        item {
+                            ScoreButton(
+                                label = other.competitionName,
+                                enabled = !state.busy,
+                                detail = "${other.availableCount} free",
+                            ) { state.openRoster(other.competitionId) }
+                        }
+                    }
                 }
             } else {
                 item {
@@ -294,18 +326,333 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
             }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
+        if (primaryActive != null || primaryCompetition != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, WatchCanvas.copy(alpha = 0.86f), WatchCanvas),
+                        ),
+                    ),
+            )
+        }
         if (primaryActive != null) {
             EdgeButton(
                 onClick = { state.select(primaryActive.game) },
                 enabled = !state.busy,
-                buttonSize = EdgeButtonSize.Small,
+                buttonSize = EdgeButtonSize.ExtraSmall,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(UchivaTokens.Dark.action),
                     contentColor = Color(UchivaTokens.Dark.actionText),
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Text("Resume", fontWeight = FontWeight.Bold)
+                Text("Resume", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+        } else if (primaryCompetition != null) {
+            EdgeButton(
+                onClick = { state.openRoster(primaryCompetition.competitionId) },
+                enabled = !state.busy,
+                buttonSize = EdgeButtonSize.ExtraSmall,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(UchivaTokens.Dark.action),
+                    contentColor = Color(UchivaTokens.Dark.actionText),
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Text("Pick player", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+private val RosterAvatarPalette = listOf(
+    Color(0xFF2B4A82),
+    Color(0xFF7A2540),
+    Color(0xFF234A3C),
+    Color(0xFF453166),
+    Color(0xFF39465C),
+)
+
+@Composable
+private fun CompetitionHubHero(competition: WatchCompetitionSetup) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 22.dp, start = 4.dp, end = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                "OPEN COMPETITION",
+                color = MatchPointGold,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+            )
+            Box(
+                Modifier
+                    .background(LinkedGreen.copy(alpha = 0.18f), CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    "${competition.availableCount} free",
+                    color = LinkedGreenInk,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Text(
+            competition.competitionName,
+            color = ScoreInk,
+            fontFamily = WatchPlusJakartaSans,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            Modifier.padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy((-5).dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            competition.opponents.take(3).forEachIndexed { index, opponent ->
+                Box(
+                    Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .background(RosterAvatarPalette[index % RosterAvatarPalette.size])
+                        .border(1.5.dp, Color(0xFF0C1528), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(opponent.initials, color = ScoreInk, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            if (competition.opponents.size > 3) {
+                Box(
+                    Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .background(RosterAvatarPalette[3])
+                        .border(1.5.dp, Color(0xFF0C1528), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("+${competition.opponents.size - 3}", color = ScoreInk, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+        val statusLine = competition.leader?.takeIf { it.wins > 0 }?.let { "${it.name} leads · ${it.wins}W" } ?: "Phone linked"
+        Text(
+            statusLine,
+            color = MutedInk,
+            fontSize = 10.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PartyRosterDeck(competitionId: String, state: WatchScoreboardState) {
+    val competition = state.competitionSetup(competitionId)
+    var target by remember(competitionId, competition?.defaultTarget) {
+        mutableIntStateOf(if (competition?.defaultTarget == 21) 21 else 11)
+    }
+    var autoTwoWatch by remember(competitionId) { mutableStateOf(true) }
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF101D35), WatchCanvas),
+                ),
+            ),
+    ) {
+        WatchList(
+            listState,
+            // Generous >= 20% top/bottom padding ensures top rules pill and last card scroll to the wide equator.
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 42.dp, bottom = 58.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (competition != null) {
+                item {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(Color(0xFF101B31))
+                            .border(1.dp, ScoreInk.copy(alpha = 0.12f), CircleShape)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1C2E50))
+                                .clickable { target = if (target == 11) 21 else 11 }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("To $target", color = ScoreInk, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1C2E50))
+                                .clickable { autoTwoWatch = !autoTwoWatch }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (autoTwoWatch) "Auto 2W" else "1 Scorer",
+                                color = ScoreInk,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (state.startingMatch) {
+                    item { StatusText("Starting match…", color = MutedInk) }
+                }
+                state.feedback?.let { feedback ->
+                    item { StatusText(feedback, color = MatchPointGold) }
+                }
+                competition.opponents.forEachIndexed { index, opponent ->
+                    item {
+                        RosterOpponentCard(
+                            opponent = opponent,
+                            isLastOpponent = opponent.id == competition.lastOpponentId,
+                            autoTwoWatch = autoTwoWatch,
+                            avatarColor = RosterAvatarPalette[index % RosterAvatarPalette.size],
+                            enabled = !opponent.inActiveGame && !state.startingMatch,
+                        ) {
+                            state.startMatch(competition.competitionId, opponent, target, autoTwoWatch)
+                        }
+                    }
+                }
+            } else if (state.loadingSetup) {
+                item { StatusText("Loading roster…") }
+            } else {
+                item { StatusText("Competition unavailable", color = MutedInk) }
+            }
+            item {
+                ScoreButton("Back", enabled = !state.startingMatch, onClick = state::closeRoster)
+            }
+        }
+        TimeText(modifier = Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun RosterOpponentCard(
+    opponent: WatchOpponentOption,
+    isLastOpponent: Boolean,
+    autoTwoWatch: Boolean,
+    avatarColor: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val subtitle = when {
+        opponent.inActiveGame -> "Playing now"
+        isLastOpponent -> "Last opponent"
+        autoTwoWatch && opponent.twoWatchEligible -> "Watch ready"
+        else -> "One scorer"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (opponent.inActiveGame) 0.48f else 1f)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (opponent.inActiveGame) Color(0xFF0E182B) else Color(0xFF14223D))
+            .border(1.dp, ScoreInk.copy(alpha = if (opponent.inActiveGame) 0.06f else 0.12f), RoundedCornerShape(22.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).background(avatarColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(opponent.initials, color = ScoreInk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    opponent.name,
+                    color = ScoreInk,
+                    fontFamily = WatchPlusJakartaSans,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (opponent.isGuest) {
+                    Text(
+                        "Guest",
+                        color = MutedInk,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(MutedInk.copy(alpha = 0.16f), CircleShape)
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            Text(
+                subtitle,
+                color = MutedInk,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "${opponent.wins}W",
+                color = ScoreInk,
+                fontFamily = WatchBarlowCondensed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            )
+            if (opponent.inActiveGame) {
+                Text(
+                    "Live",
+                    color = MatchPointGold,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(MatchPointGold.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            } else if (opponent.twoWatchEligible) {
+                Text(
+                    "2W",
+                    color = LinkedGreenInk,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(LinkedGreen.copy(alpha = 0.18f), CircleShape)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
             }
         }
     }
@@ -518,6 +865,14 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
         label = "victoryScoreStamp",
     )
 
+    val otherGames = state.activeGames.orEmpty().filter { it.game != snapshot.game }
+    val competitionSetup = state.competitionSetup(snapshot.game.competitionId)
+    val canSwitchOpponent = !snapshot.isOperator && otherGames.isEmpty() &&
+        ((competitionSetup?.opponents?.size ?: 0) > 1 || competitionSetup == null)
+    val showRematchPrimary = otherGames.isEmpty() && (snapshot.canRematch || state.rematchPending)
+
+    val dualActions = showRematchPrimary && canSwitchOpponent
+
     Box(
         Modifier
             .fillMaxSize()
@@ -525,86 +880,149 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
             .background(WatchCanvas)
             .victoryAura(confirmedWin = confirmedWin, animate = state.victoryVisible),
     ) {
+        if (!state.ambient) {
+            TimeText(modifier = Modifier.align(Alignment.TopCenter))
+        }
         Column(
-            Modifier.align(Alignment.Center).fillMaxWidth(0.74f).padding(vertical = 14.dp),
+            Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                snapshot.result.orEmpty(),
-                color = if (snapshot.confirmedWearerWin) Color(0xFFFFD1DA) else ScoreInk,
-                textAlign = TextAlign.Center,
-                fontFamily = WatchPlusJakartaSans,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 17.sp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                scores.joinToString(" – "),
-                color = ScoreInk,
-                maxLines = 1,
-                fontFamily = WatchBarlowCondensed,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scoreScale
-                    scaleY = scoreScale
-                },
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (scores.all { it.length <= 2 }) 50.sp else 38.sp,
-                    lineHeight = 50.sp,
-                    letterSpacing = 0.sp,
-                    fontFeatureSettings = "tnum",
-                ),
-            )
-            Text(
-                players.joinToString(" · ") { it.name },
-                color = MutedInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontFamily = WatchPlusJakartaSans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-            )
-            val otherGames = state.activeGames.orEmpty().filter { it.game != snapshot.game }
-            if (otherGames.size == 1) {
-                ScoreButton("Resume game", enabled = !state.busy && state.connection == null, prominent = true) {
-                    state.select(otherGames.single().game)
-                }
-            } else if (otherGames.isNotEmpty()) {
-                ScoreButton("Games", enabled = !state.busy, prominent = true, onClick = state::showOffers)
-            } else if (snapshot.canRematch || state.rematchPending) {
-                RematchButton(
-                    pending = state.rematchPending,
-                    enabled = state.canWrite && snapshot.canRematch,
-                ) { state.rematch(snapshot) }
-            } else {
-                ScoreButton("Games", enabled = !state.busy, prominent = true, onClick = state::showOffers)
-            }
-            Canvas(
-                Modifier.padding(top = 5.dp).size(12.dp, 7.dp)
-                    .semantics { contentDescription = "Swipe up for game actions" },
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(0.76f)
+                    .padding(top = 24.dp, bottom = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                val chevron = Path().apply {
-                    moveTo(size.width * 0.15f, size.height * 0.78f)
-                    lineTo(center.x, size.height * 0.22f)
-                    lineTo(size.width * 0.85f, size.height * 0.78f)
-                }
-                drawPath(
-                    chevron,
-                    ScoreInk.copy(alpha = 0.62f),
-                    style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                Text(
+                    snapshot.result.orEmpty(),
+                    color = if (snapshot.confirmedWearerWin) Color(0xFFFFD1DA) else ScoreInk,
+                    textAlign = TextAlign.Center,
+                    fontFamily = WatchPlusJakartaSans,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp, lineHeight = 15.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    scores.joinToString(" – "),
+                    color = ScoreInk,
+                    maxLines = 1,
+                    fontFamily = WatchBarlowCondensed,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scoreScale
+                        scaleY = scoreScale
+                    },
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = when {
+                            !scores.all { it.length <= 2 } -> 34.sp
+                            dualActions -> 40.sp
+                            else -> 46.sp
+                        },
+                        lineHeight = when {
+                            !scores.all { it.length <= 2 } -> 34.sp
+                            dualActions -> 38.sp
+                            else -> 44.sp
+                        },
+                        letterSpacing = 0.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                )
+                Text(
+                    players.joinToString(" · ") { it.name },
+                    color = MutedInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontFamily = WatchPlusJakartaSans,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                )
+                if (otherGames.size == 1) {
+                    Spacer(Modifier.height(5.dp))
+                    ScoreButton("Resume game", enabled = !state.busy && state.connection == null, prominent = true) {
+                        state.select(otherGames.single().game)
+                    }
+                } else if (showRematchPrimary) {
+                    RematchButton(
+                        pending = state.rematchPending,
+                        enabled = state.canWrite && snapshot.canRematch,
+                        compact = dualActions,
+                    ) { state.rematch(snapshot) }
+                }
+            }
+            // Concentric bottom EdgeButton keeps the lower action curved safely inside the round bezel with zero overlap.
+            if (otherGames.size > 1) {
+                EdgeButton(
+                    onClick = state::showOffers,
+                    enabled = !state.busy,
+                    buttonSize = EdgeButtonSize.ExtraSmall,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(UchivaTokens.Dark.action),
+                        contentColor = ScoreInk,
+                    ),
+                ) {
+                    Text("Games", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            } else if (canSwitchOpponent) {
+                val freeCount = competitionSetup?.availableCount
+                EdgeButton(
+                    onClick = { state.openRoster(snapshot.game.competitionId) },
+                    enabled = !state.busy && state.connection == null,
+                    buttonSize = EdgeButtonSize.ExtraSmall,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (showRematchPrimary) Color(UchivaTokens.Dark.watchContainer) else Color(UchivaTokens.Dark.action),
+                        contentColor = ScoreInk,
+                    ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text("Next", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                        if (freeCount != null && freeCount > 0) {
+                            Text(
+                                "$freeCount free",
+                                color = LinkedGreenInk,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .background(LinkedGreen.copy(alpha = 0.20f), CircleShape)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            } else if (!showRematchPrimary && otherGames.isEmpty()) {
+                EdgeButton(
+                    onClick = state::showOffers,
+                    enabled = !state.busy,
+                    buttonSize = EdgeButtonSize.ExtraSmall,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(UchivaTokens.Dark.watchContainer),
+                        contentColor = ScoreInk,
+                    ),
+                ) {
+                    Text("Games", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RematchButton(pending: Boolean, enabled: Boolean, compact: Boolean = false, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.padding(top = 8.dp).widthIn(min = 112.dp)
+        modifier = Modifier
+            .padding(top = if (compact) 4.dp else 8.dp)
+            .then(if (compact) Modifier.height(32.dp) else Modifier)
+            .widthIn(min = if (compact) 104.dp else 112.dp)
             .border(1.dp, ServeRose.copy(alpha = if (enabled) 0.55f else 0.22f), CircleShape),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
@@ -613,7 +1031,7 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, onClick: () -> Uni
             disabledContainerColor = ServeCranberry.copy(alpha = 0.35f),
             disabledContentColor = ScoreInk.copy(alpha = 0.64f),
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 0.dp else 5.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

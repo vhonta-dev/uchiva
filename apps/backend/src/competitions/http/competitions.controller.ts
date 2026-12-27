@@ -110,6 +110,12 @@ export class CompetitionsController {
     return this.competitions.activeGames(viewer.playerId);
   }
 
+  @Get("watch-setup")
+  async watchSetup(@Req() request: ApplicationSessionRequest) {
+    const viewer = competitionViewer(request);
+    return this.competitions.watchSetup(viewer.playerId);
+  }
+
   @Get(":id")
   async detail(
     @Req() request: ApplicationSessionRequest,
@@ -244,9 +250,14 @@ export class CompetitionsController {
     @Req() request: ApplicationSessionRequest,
     @Param("id", competitionIdParam) id: string,
     @Body() input: NewCompetitionGame,
+    @Query() query: GameMutationView,
   ) {
     const viewer = competitionViewer(request);
-    return (await this.competitions.createGame(viewer, id, input)).body;
+    const { body } = await this.competitions.createGame(viewer, id, input);
+    if (query.view === "scoreboard") {
+      return this.competitions.scoreboard(viewer, id, body.id);
+    }
+    return body;
   }
 
   @Post(":id/games/:gameId/rematch")

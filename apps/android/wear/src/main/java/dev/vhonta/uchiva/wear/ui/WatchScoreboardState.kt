@@ -10,7 +10,10 @@ import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import dev.vhonta.uchiva.shared.scoreboard.WatchCompetitionSetup
+import dev.vhonta.uchiva.shared.scoreboard.WatchCreateGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
+import dev.vhonta.uchiva.shared.scoreboard.WatchOpponentOption
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.scoreboard.uuid
@@ -45,6 +48,14 @@ internal class WatchScoreboardState(
     private val gesturePreferences: SharedPreferences? = null,
 ) {
     var activeGames by mutableStateOf<List<WatchActiveGame>?>(null)
+        private set
+    var openCompetitions by mutableStateOf<List<WatchCompetitionSetup>>(emptyList())
+        private set
+    var rosterCompetitionId by mutableStateOf<String?>(null)
+        private set
+    var loadingSetup by mutableStateOf(false)
+        private set
+    var startingMatch by mutableStateOf(false)
         private set
     var created by mutableStateOf<WatchGame?>(null)
         private set
@@ -84,10 +95,46 @@ internal class WatchScoreboardState(
     private var awaitingClaimSnapshot by mutableStateOf<WatchGame?>(null)
     private var phoneId: String? = null
     private var lastFreshSyncAt: Long? = null
+    private var pendingCreateGame: WatchCreateGame? = commandStore.loadCreateGame()
     private var bufferedWakeExpectedSequence: Long? = null
     private var wakeGuardJob: Job? = null
     private var ambientGlintJob: Job? = null
     private var pushedCollector: Job? = null
+
+    fun competitionSetup(competitionId: String): WatchCompetitionSetup? =
+        openCompetitions.firstOrNull { it.competitionId == competitionId }
+
+    fun openRoster(competitionId: String) {
+        rosterCompetitionId = competitionId
+        feedback = null
+        refreshWatchSetup()
+    }
+
+    fun closeRoster() {
+        rosterCompetitionId = null
+    }
+
+    fun startMatch(
+        competitionId: String,
+        opponent: WatchOpponentOption,
+        target: Int,
+        autoTwoWatch: Boolean,
+    ) {
+        val owner = accountId ?: return
+        if (startingMatch || opponent.inActiveGame) return
+        val mode = if (autoTwoWatch && opponent.twoWatchEligible) ScoringMode.TwoWatch else ScoringMode.Single
+        val request = WatchCreateGame(
+            accountId = owner,
+            actionId = UUID.randomUUID().toString(),
+            competitionId = competitionId,
+            opponentId = opponent.id,
+            target = if (target == 21) 21 else 11,
+            scoringMode = mode,
+        )
+        pendingCreateGame = request
+        feedback = null
+        deliverPendingCreateGame(persistFirst = true)
+    }
 
     fun toggleSwapSides() {
         swappedSides = !swappedSides
@@ -419,6 +466,7 @@ internal class WatchScoreboardState(
 
     fun select(game: WatchGame) {
         if (busy || game.accountId != accountId || connection != null) return
+        rosterCompetitionId = null
         generation++
         reading?.cancel()
         clearSwitchHands()
@@ -439,6 +487,7 @@ internal class WatchScoreboardState(
 
     fun showOffers() {
         if (busy) return
+        rosterCompetitionId = null
         generation++
         reading?.cancel()
         clearSwitchHands()
@@ -485,6 +534,10 @@ internal class WatchScoreboardState(
         if (previousPhone != null && previousPhone != current) clearAccount()
         phoneId = current
         phoneReachable = true
+        if (pendingCreateGame != null && !startingMatch) {
+            deliverPendingCreateGame(persistFirst = false)
+            return
+        }
         val game = selected
         if (game == null) {
             val reply = phone.request(current, "offers")
@@ -513,6 +566,98 @@ internal class WatchScoreboardState(
             else -> {
                 endWakeGuard(snapshotSettled = false)
                 handleStatus(reply)
+            }
+        }
+    }
+
+    private fun refreshWatchSetup() {
+        val current = phoneId ?: return
+        if (loadingSetup) return
+        loadingSetup = true
+        scope.launch {
+            try {
+                val reply = phone.request(current, "watch_setup")
+                if (reply.getString("status") == "ok") {
+                    val owner = reply.uuid("accountId")
+                    if (accountId == null || accountId == owner) {
+                        accountId = owner
+                        reply.optJSONArray("competitions")?.let { list ->
+                            openCompetitions = List(list.length()) { index ->
+                                WatchCompetitionSetup.read(list.getJSONObject(index))
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep previously loaded open competitions if refresh fails transiently.
+            } finally {
+                loadingSetup = false
+            }
+        }
+    }
+
+    private fun deliverPendingCreateGame(persistFirst: Boolean) {
+        val request = pendingCreateGame ?: return
+        val device = phoneId
+        if (device == null || startingMatch) {
+            if (device == null) feedback = "Waiting for phone to start match…"
+            return
+        }
+        startingMatch = true
+        scope.launch {
+            try {
+                if (persistFirst && !commandStore.commitCreateGame(request)) {
+                    pendingCreateGame = null
+                    feedback = "Could not save match request. Try again."
+                    return@launch
+                }
+                val reply = phone.request(device, "create_game", request.json())
+                if (pendingCreateGame?.actionId != request.actionId) return@launch
+                when (reply.getString("status")) {
+                    "saved" -> {
+                        val saved = reply.savedWatchSnapshot()
+                        if (saved != null) {
+                            pendingCreateGame = null
+                            commandStore.clearCreateGame()
+                            rosterCompetitionId = null
+                            selected = saved.game
+                            snapshot = null
+                            viewRevision = null
+                            highestViewedPoints = 0L
+                            swappedSides = false
+                            lastPointAt = null
+                            feedback = null
+                            connection = null
+                            lastFreshSyncAt = clock()
+                            applySnapshot(saved, followCue = false)
+                        } else {
+                            feedback = "Match start unconfirmed. Reconnecting…"
+                        }
+                    }
+                    "rejected", "missing", "invalid" -> {
+                        pendingCreateGame = null
+                        commandStore.clearCreateGame()
+                        cues.rollback()
+                        feedback = reply.optString("message").ifBlank { "Could not start match." }
+                        refreshWatchSetup()
+                    }
+                    "account_changed", "signed_out" -> {
+                        pendingCreateGame = null
+                        commandStore.clearCreateGame()
+                        handleStatus(reply)
+                    }
+                    else -> {
+                        feedback = "Match start unconfirmed. Reconnecting…"
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                feedback = "Match start unconfirmed. Reconnecting…"
+            } finally {
+                startingMatch = false
             }
         }
     }
@@ -581,6 +726,7 @@ internal class WatchScoreboardState(
         }
         if (saved.result != null) {
             clearSwitchHands()
+            if (previous?.result == null && !ambient) refreshWatchSetup()
             if (!saved.confirmedWearerWin) clearVictory()
             else if (followingGame && previous?.result == null && !ambient && followCue) showVictory()
         } else {
@@ -637,6 +783,11 @@ internal class WatchScoreboardState(
         accountId = owner
         activeGames = reply.optJSONArray("activeGames")?.let { games ->
             List(games.length()) { index -> WatchActiveGame.read(owner, games.getJSONObject(index)) }
+        }
+        reply.optJSONArray("openCompetitions")?.let { competitions ->
+            openCompetitions = List(competitions.length()) { index ->
+                WatchCompetitionSetup.read(competitions.getJSONObject(index))
+            }
         }
         created = if (activeGames == null) {
             reply.optJSONObject("created")?.let(WatchGame::read)?.takeIf { it.accountId == owner }
@@ -922,6 +1073,10 @@ internal class WatchScoreboardState(
         requestedUndo = null
         accountId = null
         selected = null
+        rosterCompetitionId = null
+        openCompetitions = emptyList()
+        pendingCreateGame = null
+        commandStore.clearCreateGame()
         snapshot = null
         viewRevision = null
         lastFreshSyncAt = null

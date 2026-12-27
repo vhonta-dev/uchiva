@@ -6,10 +6,7 @@ import { sql } from "kysely";
 import { apiValidation } from "../apps/backend/dist/api-errors.js";
 import { AppModule } from "../apps/backend/dist/app.module.js";
 import { EntitlementsDao } from "../apps/backend/dist/entitlements/persistence/entitlements.dao.js";
-import {
-  migrateToLatest,
-  migrationRunner,
-} from "../apps/backend/dist/infrastructure/database/migrate.js";
+import { migrationRunner } from "../apps/backend/dist/infrastructure/database/migrate.js";
 import { createPostgresDatabase } from "../apps/backend/dist/infrastructure/database/postgres.js";
 import {
   firebaseProof,
@@ -44,10 +41,11 @@ test("entitlement migration preserves existing accounts and competitions without
     runtime,
   );
 
+  const applied =
+    await migrationRunner(migration).migrateTo("0009-entitlements");
+  assert.ifError(applied.error);
   assert.deepEqual(
-    (await migrateToLatest(migration)).map(
-      ({ migrationName }) => migrationName,
-    ),
+    (applied.results ?? []).map(({ migrationName }) => migrationName),
     ["0009-entitlements"],
   );
   assert.deepEqual(

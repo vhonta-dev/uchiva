@@ -89,8 +89,10 @@ final class PhoneWatchBridgeTests: XCTestCase {
             .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(maya)","displayName":"Maya"}}"#),
             .init(path: "/api/competitions/active-games", token: "access", reply: active),
             .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+            .init(path: "/api/competitions/watch-setup", token: "access", reply: #"{"competitions":[]}"#),
             .init(path: "/api/competitions/active-games", token: "access", reply: #"{"games":[]}"#),
             .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+            .init(path: "/api/competitions/watch-setup", token: "access", reply: #"{"competitions":[]}"#),
         ], ordered: false) {
             let first = await bridge.receive(request)
             XCTAssertEqual(first.status, .ok)
@@ -130,6 +132,7 @@ final class PhoneWatchBridgeTests: XCTestCase {
             .init(path: game.path + "/scoreboard", token: "access", reply: #"{"code":"COMPETITION_GAME_NOT_FOUND","message":"The game does not exist in this competition."}"#, status: 404),
             .init(path: "/api/competitions/active-games", token: "access", reply: "{}", status: 404),
             .init(path: "/api/game-invitations", token: "access", reply: #"{"invitations":[]}"#),
+            .init(path: "/api/competitions/watch-setup", token: "access", reply: "{}", status: 404),
         ], ordered: false) {
             await session.restore()
             bridge.rememberCreated(game)
@@ -188,5 +191,58 @@ final class PhoneWatchBridgeTests: XCTestCase {
             XCTAssertEqual(v4Reply.snapshot?.canScore, false)
         }
         XCTAssertNotNil(recorded)
+    }
+
+    func testWatchSetupAndCreateGameReturnScoreboardAndSuppressLiveActivity() async throws {
+        let nazar = "00000000-0000-0000-0000-000000000101"
+        let liam = "00000000-0000-0000-0000-000000000102"
+        let competitionId = "00000000-0000-0000-0000-000000000103"
+        let createdGameId = "00000000-0000-0000-0000-000000000108"
+        let actionId = "00000000-0000-0000-0000-000000000109"
+        let credentials = MemoryCredentials(StoredSession(
+            scope: UUID(), access: .init(token: "access", expiresAt: 4_102_444_800), refresh: "refresh",
+            player: .init(id: nazar, displayName: "Nazar")
+        ))
+        let scope = try XCTUnwrap(credentials.value?.scope)
+        let account = WatchAccount(scope: scope, playerId: nazar)
+        let bridge = PhoneWatchBridge(session: makeSession(credentials), activateConnectivity: false)
+
+        let setupJSON = """
+        {"competitions":[{"competitionId":"\(competitionId)","competitionName":"Saturday Party","defaultTarget":11,
+        "opponents":[{"id":"\(liam)","name":"Liam","role":"player","wins":2,"inActiveGame":false,"twoWatchEligible":true}]}]}
+        """
+        let createdSnapshotJSON = """
+        {"game":{"accountId":"\(nazar)","competitionId":"\(competitionId)","gameId":"\(createdGameId)"},
+        "revision":4,"competitionOpen":true,"target":11,
+        "players":[{"id":"\(nazar)","name":"Nazar","score":0},{"id":"\(liam)","name":"Liam","score":0}],
+        "organizerId":"\(nazar)","canScore":true,"canTakeOver":false,"recentActionIds":[],
+        "historyVersion":1,"canFinish":false,"canRematch":false,"scoringMode":"two-watch","modeVersion":1}
+        """
+        let setupReq = try JSONEncoder().encode(WatchRequest(operation: .watchSetup, account: account))
+        let createReq = try JSONEncoder().encode(WatchRequest(
+            operation: .createGame,
+            account: account,
+            createGame: .init(actionId: actionId, competitionId: competitionId, opponentId: liam, target: 11, scoringMode: .twoWatch)
+        ))
+
+        let recorded = await Exercise.run([
+            .init(path: "/api/me", token: "access", reply: #"{"player":{"id":"\#(nazar)","displayName":"Nazar"}}"#),
+            .init(path: "/api/competitions/watch-setup", token: "access", reply: setupJSON),
+            .init(path: "/api/competitions/\(competitionId)/games", query: "view=scoreboard", token: "access", reply: createdSnapshotJSON),
+        ]) {
+            let setupReply = await bridge.receive(setupReq)
+            XCTAssertEqual(setupReply.status, .ok)
+            XCTAssertEqual(setupReply.competitions?.first?.competitionName, "Saturday Party")
+            XCTAssertEqual(setupReply.competitions?.first?.opponents.first?.twoWatchEligible, true)
+
+            let createdReply = await bridge.receive(createReq)
+            XCTAssertEqual(createdReply.status, .saved)
+            XCTAssertEqual(createdReply.actionId, actionId)
+            XCTAssertEqual(createdReply.snapshot?.game.gameId, createdGameId)
+            XCTAssertEqual(createdReply.snapshot?.scoringMode, .twoWatch)
+            XCTAssertTrue(LiveActivityManager.shared.isSuppressed(GameReference(competitionId: competitionId, gameId: createdGameId)))
+        }
+        XCTAssertNotNil(recorded)
+        LiveActivityManager.shared.clearWatchActive(for: nil)
     }
 }

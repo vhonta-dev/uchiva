@@ -170,7 +170,7 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         }
         let protocolVersion = request.scoringProtocol ?? 0
         let modeAware = protocolVersion >= 2
-        if modeAware && (request.operation == .offers || request.account == account) {
+        if modeAware && (request.operation == .offers || request.operation == .watchSetup || request.account == account) {
             compatibleWatchSeen = .now
             Task { await reportWatchReadiness() }
         }
@@ -179,28 +179,63 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 LiveActivityManager.shared.clearWatchActive(for: nil)
                 async let activeGamesTask = fetchOptionalActiveGames()
                 async let invitationsTask = client.invitations()
-                let (activeGames, invitations) = try await (activeGamesTask, invitationsTask)
+                async let setupTask = protocolVersion >= 5 ? fetchOptionalWatchSetup() : nil
+                let (activeGames, invitations, openCompetitions) = try await (activeGamesTask, invitationsTask, setupTask)
                 let game = activeGames == nil
                     ? (created?.account == account ? created?.game : nil)
                     : activeGames?.first?.game
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
                 var response = WatchReply(status: .ok, account: account)
-                response.offers = WatchOffers(created: game, invitations: invitations, activeGames: activeGames)
+                response.offers = WatchOffers(
+                    created: game,
+                    invitations: invitations,
+                    activeGames: activeGames,
+                    openCompetitions: openCompetitions
+                )
+                return response
+            }
+
+            if request.operation == .watchSetup {
+                guard request.account == nil || request.account == account else {
+                    return WatchReply(status: .differentAccount, account: account)
+                }
+                let competitions = try await fetchOptionalWatchSetup() ?? []
+                guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
+                var response = WatchReply(status: .ok, account: account)
+                response.competitions = competitions
                 return response
             }
 
             guard request.account == account else { return WatchReply(status: .differentAccount, account: account) }
+
+            if request.operation == .createGame {
+                guard let createRequest = request.createGame, createRequest.valid else {
+                    return WatchReply(status: .rejected, account: account, message: "Choose a valid opponent and target.")
+                }
+                let saved = try await client.createGameScoreboard(createRequest, firstPlayerId: account.playerId)
+                guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
+                let createdGame = saved.game.reference
+                LiveActivityManager.shared.markWatchActive(for: createdGame)
+                rememberCreated(createdGame)
+                if saved.competitionOpen { observe(createdGame, for: account) }
+                publish(createdGame, revision: saved.revision, snapshot: saved)
+                var response = WatchReply(status: .saved, account: account)
+                response.actionId = createRequest.actionId
+                response.snapshot = saved
+                return response
+            }
+
             guard let game = request.game, game.hasValidIDs else {
                 return WatchReply(status: .rejected, account: account, message: "This game is unavailable.")
             }
 
             switch request.operation {
-            case .offers:
+            case .offers, .watchSetup, .createGame:
                 return WatchReply(status: .rejected, account: account)
             case .snapshot:
                 let saved = try await snapshot(game, for: account)
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
-                if saved.isCourtside, protocolVersion < WatchRequest.scoringProtocolVersion {
+                if saved.isCourtside, protocolVersion < 4 {
                     return WatchReply(status: .rejected, account: account, message: "This game is scored on a courtside device.")
                 }
                 if saved.isOperator, protocolVersion < 3 {
@@ -261,6 +296,14 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             return try await client.activeGames()
         } catch let error as APIError where error.status == 404 {
             return nil // Older backend without active-game discovery.
+        }
+    }
+
+    private func fetchOptionalWatchSetup() async throws -> [WatchCompetitionSetup]? {
+        do {
+            return try await client.watchSetup()
+        } catch let error as APIError where error.status == 404 {
+            return nil // Older backend without watch-setup endpoint.
         }
     }
 

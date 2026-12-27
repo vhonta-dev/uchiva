@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
+import dev.vhonta.uchiva.shared.scoreboard.WatchCreateGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,6 +88,16 @@ internal class PendingWatchCommandStore(private val preferences: CommandPreferen
         preferences.write(mapOf(PENDING to null))
     }
 
+    fun loadCreateGame(): WatchCreateGame? =
+        preferences.read(CREATE_GAME)?.let { runCatching { WatchCreateGame.read(JSONObject(it)) }.getOrNull() }
+
+    suspend fun commitCreateGame(request: WatchCreateGame): Boolean =
+        preferences.commit(mapOf(CREATE_GAME to request.json().toString()))
+
+    fun clearCreateGame() {
+        preferences.write(mapOf(CREATE_GAME to null))
+    }
+
     private fun readQueue(value: String): List<PendingWatchCommand> = runCatching {
         val entries = JSONArray(value)
         List(entries.length()) { index -> readEntry(entries.getJSONObject(index)) }.filterNotNull()
@@ -107,5 +118,6 @@ internal class PendingWatchCommandStore(private val preferences: CommandPreferen
     private companion object {
         const val QUEUE = "queue"
         const val PENDING = "pending"
+        const val CREATE_GAME = "create_game"
     }
 }

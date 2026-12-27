@@ -21,6 +21,7 @@ import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCorrection
+import dev.vhonta.uchiva.shared.scoreboard.WatchCreateGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
@@ -148,11 +149,19 @@ internal class WatchScoreboardBridge(
         session.loadProfile(onlyIfMissing = true)
         val accountId = session.account?.player?.id ?: return reply("signed_out")
         val prefix = WatchScoreboardProtocol.path
-        if (path == "$prefix/offers" || path == "$prefix/snapshot") {
+        if (path == "$prefix/offers" || path == "$prefix/snapshot" || path == "$prefix/watch_setup") {
             scope.launch { reportReadiness() }
         }
         return when (path) {
-            "$prefix/offers" -> offers(accountId)
+            "$prefix/offers" -> {
+                val version = decode(payload) { it.optInt("version", 1) } ?: 1
+                offers(accountId, version)
+            }
+            "$prefix/watch_setup" -> watchSetup(accountId)
+            "$prefix/create_game" -> {
+                val create = decode(payload, WatchCreateGame::read) ?: return reply("invalid")
+                if (create.accountId != accountId) reply("account_changed") else createGame(nodeId, create)
+            }
             "$prefix/snapshot" -> {
                 val (game, version) = decode(payload) { WatchGame.read(it) to it.optInt("version", 1) }
                     ?: return reply("invalid")
@@ -206,7 +215,7 @@ internal class WatchScoreboardBridge(
         return reply(openInvitation(game.accountId, invitation))
     }
 
-    private suspend fun offers(accountId: String): JSONObject = coroutineScope {
+    private suspend fun offers(accountId: String, version: Int): JSONObject = coroutineScope {
         val remembered = references.getString(accountId, null)?.let {
             WatchGame.read(JSONObject(it)).takeIf { game -> game.accountId == accountId }
         }
@@ -218,8 +227,17 @@ internal class WatchScoreboardBridge(
                 null // Older backends only offer phone-created games and invitations.
             }
         }
+        val setupDeferred = async {
+            if (version < 5) null else try {
+                session.authenticated { token -> WatchScoreboardApiClient(token).watchSetup() }
+            } catch (error: ApiFailure) {
+                if (error.status != 404) throw error
+                null
+            }
+        }
         val invitationsDeferred = async { session.authenticated(invitations::list) }
         val active = activeDeferred.await()
+        val openCompetitions = setupDeferred.await()
         val invitation = invitationsDeferred.await().firstOrNull()
         if (session.account?.player?.id != accountId) return@coroutineScope reply("account_changed")
         val created = if (active == null) remembered else if (active.length() > 0) {
@@ -228,10 +246,38 @@ internal class WatchScoreboardBridge(
         } else null
         reply("ok").put("accountId", accountId).put("created", created?.json())
             .put("activeGames", active)
+            .put("openCompetitions", openCompetitions)
             .put("invited", invitation?.let {
                 WatchGame(accountId, it.competitionId, it.gameId).json()
                     .put("invitationId", it.id).put("competitionName", it.competitionName)
             })
+    }
+
+    private suspend fun watchSetup(accountId: String): JSONObject {
+        val competitions = try {
+            session.authenticated { token -> WatchScoreboardApiClient(token).watchSetup() }
+        } catch (error: ApiFailure) {
+            if (error.status != 404) throw error
+            org.json.JSONArray()
+        }
+        if (session.account?.player?.id != accountId) return reply("account_changed")
+        return reply("ok").put("accountId", accountId).put("competitions", competitions)
+    }
+
+    private suspend fun createGame(nodeId: String, create: WatchCreateGame): JSONObject {
+        val read = session.authenticated { token ->
+            WatchScoreboardApiClient(token).createGameScoreboard(create)
+        }
+        if (session.account?.player?.id != create.accountId) return reply("account_changed")
+        val saved = read.snapshot
+        references.edit().putString(create.accountId, saved.game.json().toString()).apply()
+        if (read.competitionOpen) {
+            subscribe(nodeId, saved.game, saved.revision)
+        }
+        pushSnapshot(nodeId, saved)
+        return reply("saved")
+            .put("actionId", create.actionId)
+            .put("snapshot", saved.json())
     }
 
     private suspend fun snapshot(nodeId: String, reference: WatchGame, version: Int): JSONObject {
@@ -246,7 +292,7 @@ internal class WatchScoreboardBridge(
         if (compact != null) {
             if (compact.competitionOpen) subscribe(nodeId, reference, compact.snapshot.revision)
             val saved = compact.snapshot
-            if (saved.isCourtside && version < WatchScoreboardProtocol.scoringVersion) {
+            if (saved.isCourtside && version < 4) {
                 return reply("rejected").put("message", "This game is scored on a courtside device.")
             }
             if (saved.isOperator && version < 3) {
@@ -267,7 +313,7 @@ internal class WatchScoreboardBridge(
             WatchPlayer(score.playerId, member.displayName, score.points, member.isGuest)
         }
         val viewerRole = if (players.any { it.id == reference.accountId }) WatchViewerRole.Player else WatchViewerRole.Operator
-        if (game.scoringMode == ScoringMode.Courtside && version < WatchScoreboardProtocol.scoringVersion) {
+        if (game.scoringMode == ScoringMode.Courtside && version < 4) {
             return reply("rejected").put("message", "This game is scored on a courtside device.")
         }
         if (viewerRole == WatchViewerRole.Operator && version < 3) {
@@ -460,6 +506,7 @@ internal class WatchScoreboardBridge(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            // Fall back to lightweight changed hint if snapshot fetch fails transiently.
             messages.sendMessage(nodeId, WatchScoreboardProtocol.changed, byteArrayOf())
         }
     }

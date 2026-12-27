@@ -205,7 +205,7 @@ private func snapshot(
     let operatorPlayer = Player(id: "op-1", displayName: "Maya", role: .operatorRole)
     #expect(operatorPlayer.isCompetitor)
     #expect(operatorPlayer.isOperator)
-    #expect(WatchRequest.scoringProtocolVersion == 4)
+    #expect(WatchRequest.scoringProtocolVersion == 5)
 
     let json: [String: Any] = [
         "game": ["accountId": "op-1", "competitionId": game.competitionId, "gameId": game.gameId],
@@ -235,15 +235,50 @@ private func snapshot(
     #expect(!decoded.canScore)
 }
 
-@Test func watchHintSupportsEmbeddedSnapshotAndLegacyPayload() throws {
+@Test func watchHintSupportsEmbeddedSnapshotAndCreateGameValidation() throws {
     let snap = try snapshot(6, 5, mode: .twoWatch, modeVersion: 1)
     let hint = WatchHint(account: account, game: game, revision: 7, snapshot: snap)
     let decodedHint = try JSONDecoder().decode(WatchHint.self, from: JSONEncoder().encode(hint))
     #expect(decodedHint.snapshot?.revision == 7)
     #expect(decodedHint.snapshot?.players.map(\.score) == [6, 5])
 
+    // Legacy hint JSON without snapshot still decodes cleanly.
     let legacyData = Data(#"{"version":1,"revision":3}"#.utf8)
     let legacyHint = try JSONDecoder().decode(WatchHint.self, from: legacyData)
     #expect(legacyHint.snapshot == nil)
     #expect(legacyHint.revision == 3)
+
+    let validCreate = WatchCreateGameRequest(
+        actionId: ids[0],
+        competitionId: game.competitionId,
+        opponentId: ids[1],
+        target: 11,
+        scoringMode: .twoWatch
+    )
+    #expect(validCreate.valid)
+
+    let invalidTarget = WatchCreateGameRequest(
+        actionId: ids[0],
+        competitionId: game.competitionId,
+        opponentId: ids[1],
+        target: 15,
+        scoringMode: .single
+    )
+    #expect(!invalidTarget.valid)
+
+    let invalidMode = WatchCreateGameRequest(
+        actionId: ids[0],
+        competitionId: game.competitionId,
+        opponentId: ids[1],
+        target: 21,
+        scoringMode: .courtside
+    )
+    #expect(!invalidMode.valid)
+
+    var outbox = WatchOutbox(account: account)
+    outbox.pendingCreateGame = validCreate
+    let restoredOutbox = try JSONDecoder().decode(WatchOutbox.self, from: JSONEncoder().encode(outbox))
+    #expect(restoredOutbox.pendingCreateGame == validCreate)
+    outbox.scope(to: WatchAccount(scope: UUID(), playerId: account.playerId))
+    #expect(outbox.pendingCreateGame == nil)
 }

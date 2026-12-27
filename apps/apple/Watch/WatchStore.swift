@@ -16,6 +16,10 @@ final class WatchStore {
     private(set) var outbox = WatchOutbox()
     private(set) var snapshot: WatchSnapshot?
     private(set) var offers: WatchOffers?
+    private(set) var openCompetitions: [WatchCompetitionSetup] = []
+    var rosterCompetitionId: String?
+    private(set) var loadingSetup = false
+    private(set) var startingMatch = false
     private(set) var status: String?
     private(set) var feedback: String?
     private(set) var switchCue = false
@@ -61,6 +65,41 @@ final class WatchStore {
         } else {
             point(wearer: !swipe, beganAt: beganAt)
         }
+    }
+
+    func competitionSetup(for competitionId: String) -> WatchCompetitionSetup? {
+        openCompetitions.first { $0.competitionId == competitionId }
+    }
+
+    func openRoster(for competitionId: String) {
+        rosterCompetitionId = competitionId
+        feedback = nil
+        Task { await refreshWatchSetup() }
+    }
+
+    func closeRoster() {
+        rosterCompetitionId = nil
+    }
+
+    func startMatch(
+        competitionId: String,
+        opponent: WatchOpponentOption,
+        target: Int,
+        autoTwoWatch: Bool
+    ) {
+        guard !startingMatch, !opponent.inActiveGame, outbox.account != nil else { return }
+        let mode: ScoringMode = (autoTwoWatch && opponent.twoWatchEligible) ? .twoWatch : .single
+        let request = WatchCreateGameRequest(
+            competitionId: competitionId,
+            opponentId: opponent.id,
+            target: target,
+            scoringMode: mode
+        )
+        var state = outbox
+        state.pendingCreateGame = request
+        persist(state)
+        feedback = nil
+        Task { await deliverPendingCreateGame() }
     }
 
     @ObservationIgnored private var deliveringOutbox = false
@@ -119,13 +158,16 @@ final class WatchStore {
 
     private func handleHint(_ hint: WatchHint) {
         if hint.account != outbox.account {
+            // A context can be delayed. Confirm the scope with the live phone before replacing account state.
             snapshot = nil
             offers = nil
+            openCompetitions = []
             if active { kickRefresh() }
             return
         }
         if let account = outbox.account, let pushed = hint.snapshot, let selected,
            pushed.matches(selected, account: account) {
+            // Apply pushed snapshots even while dimmed/wrist-down so Always-On & historyVersion stay fresh.
             apply(pushed, account: account, silent: !active)
             lastFreshSyncAt = Date()
             reachable = true
@@ -154,10 +196,11 @@ final class WatchStore {
             beginWakeGuard()
         }
         while !Task.isCancelled {
+            await deliverPendingCreateGame()
             await refreshState()
             endWakeGuard(snapshotSettled: true)
             await deliverOutbox()
-            // Rely on iPhone WatchHint snapshot pushes during active play; poll offers only on the game-selection screen.
+            // Rely on iPhone WatchHint snapshot pushes during active play; poll offers only on game selection.
             let interval: Duration = selected == nil ? .seconds(5) : .seconds(20)
             try? await Task.sleep(for: interval)
         }
@@ -172,6 +215,7 @@ final class WatchStore {
     }
 
     func select(_ game: GameReference) {
+        rosterCompetitionId = nil
         guard selected != game else { kickRefresh(); return }
         var state = outbox
         state.selected = game
@@ -346,6 +390,7 @@ final class WatchStore {
     private func kickRefresh() {
         guard active else { return }
         Task {
+            await deliverPendingCreateGame()
             await refreshState()
             await deliverOutbox()
         }
@@ -359,6 +404,77 @@ final class WatchStore {
         persist(state)
         feedback = nil
         kickOutbox()
+    }
+
+    private func refreshWatchSetup() async {
+        guard active, link.ready else { return }
+        loadingSetup = true
+        defer { loadingSetup = false }
+        do {
+            let reply = try await link.request(WatchRequest(operation: .watchSetup, account: outbox.account))
+            guard reply.status == .ok, let account = reply.account else {
+                handleAccount(reply)
+                return
+            }
+            setAccount(account)
+            if let comps = reply.competitions {
+                openCompetitions = comps
+            }
+        } catch { }
+    }
+
+    private func deliverPendingCreateGame() async {
+        guard active, !startingMatch, let request = outbox.pendingCreateGame else { return }
+        guard link.ready else {
+            status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
+            return
+        }
+        if outbox.account == nil { await refreshState() }
+        guard let account = outbox.account else { return }
+        startingMatch = true
+        defer { startingMatch = false }
+        do {
+            guard await waitForPersistence() else { return }
+            let reply = try await link.request(WatchRequest(operation: .createGame, account: account, createGame: request))
+            guard outbox.account == account, outbox.pendingCreateGame?.actionId == request.actionId else {
+                handleAccount(reply)
+                return
+            }
+            switch reply.status {
+            case .saved:
+                guard let saved = reply.snapshot else { return }
+                var state = outbox
+                state.pendingCreateGame = nil
+                state.selected = saved.game.reference
+                persist(state)
+                rosterCompetitionId = nil
+                swappedPlayers = false
+                resetDisplay()
+                apply(saved, account: account, silent: false)
+                lastFreshSyncAt = Date()
+                haptic(.start)
+            case .rejected, .missing:
+                var state = outbox
+                state.pendingCreateGame = nil
+                persist(state)
+                haptic(.failure)
+                feedback = reply.message ?? "Could not start the match."
+                await refreshWatchSetup()
+            default:
+                handleAccount(reply)
+                status = reply.message ?? "Checking match creation…"
+            }
+        } catch WatchLink.LinkError.incompatible {
+            var state = outbox
+            state.pendingCreateGame = nil
+            persist(state)
+            status = "Update Uchiva on both devices."
+        } catch {
+            if active {
+                status = "Waiting for iPhone"
+                feedback = "Match start unconfirmed. Reconnecting…"
+            }
+        }
     }
 
     private func refreshState() async {
@@ -394,6 +510,7 @@ final class WatchStore {
         } catch WatchLink.LinkError.incompatible {
             snapshot = nil
             offers = nil
+            openCompetitions = []
             status = "Update Uchiva on both devices."
         } catch {
             if active {
@@ -413,6 +530,9 @@ final class WatchStore {
         }
         setAccount(account)
         self.offers = offers
+        if let open = offers.openCompetitions {
+            openCompetitions = open
+        }
         reachable = true
     }
 
@@ -454,6 +574,7 @@ final class WatchStore {
         } catch WatchLink.LinkError.incompatible {
             snapshot = nil
             offers = nil
+            openCompetitions = []
             status = "Update Uchiva on both devices."
         } catch {
             if active {
@@ -651,11 +772,17 @@ final class WatchStore {
                 return
             }
         }
-        if saved.result != nil || !saved.competitionOpen { clearCue() }
+        if saved.result != nil || !saved.competitionOpen {
+            clearCue()
+            if active && previous?.result == nil && saved.competitionOpen {
+                Task { await refreshWatchSetup() }
+            }
+        }
         let changed = score.map(\.score)
         if silent {
             clearVictory()
             clearCue()
+            // Keep boundary tracking synced with silently applied scores so wrist-raise never replays old cues.
             if ScoringRules.switchHands(changed, target: saved.target) {
                 boundaryKeys.insert(changed)
             }
@@ -702,6 +829,8 @@ final class WatchStore {
         state.scope(to: account)
         persist(state)
         offers = nil
+        openCompetitions = []
+        rosterCompetitionId = nil
         resetDisplay()
     }
 
