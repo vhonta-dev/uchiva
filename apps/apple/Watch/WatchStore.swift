@@ -6,6 +6,11 @@ import WatchKit
 @MainActor
 @Observable
 final class WatchStore {
+    private struct BufferedWakeTap {
+        let beganAt: ContinuousClock.Instant
+        let expectedHistoryVersion: Int
+    }
+
     private let link = WatchLink()
     private let storage = WatchStorage()
     private(set) var outbox = WatchOutbox()
@@ -19,6 +24,8 @@ final class WatchStore {
     private(set) var victoryHaptics = UserDefaults.standard.object(forKey: "victoryHaptics") as? Bool ?? true
     private(set) var lastPointAt: ContinuousClock.Instant?
     private(set) var active = false
+    private(set) var reconcilingOnWake = false
+    private(set) var lastFreshSyncAt: Date?
     private(set) var swipeForPoint = UserDefaults.standard.bool(forKey: "swipeForPoint")
     private(set) var swappedPlayers = false
 
@@ -65,6 +72,8 @@ final class WatchStore {
     @ObservationIgnored private var boundaryKeys = Set<[Int]>()
     @ObservationIgnored private var cueTask: Task<Void, Never>?
     @ObservationIgnored private var victoryTask: Task<Void, Never>?
+    @ObservationIgnored private var wakeGuardTask: Task<Void, Never>?
+    @ObservationIgnored private var bufferedWakeTap: BufferedWakeTap?
     @ObservationIgnored private var persistTask: Task<Bool, Never>?
 
     var selected: GameReference? { outbox.selected }
@@ -95,17 +104,7 @@ final class WatchStore {
 
         link.onHint = { [weak self] hint in
             guard let self else { return }
-            if hint.account != self.outbox.account {
-                // A context can be delayed. Confirm the scope with the live phone before replacing account state.
-                self.snapshot = nil
-                self.offers = nil
-            } else if let changed = hint.game, let selected = self.selected,
-                      changed.competitionId == selected.competitionId,
-                      let hintRevision = hint.revision,
-                      hintRevision <= (self.snapshot?.revision ?? -1) {
-                return
-            }
-            self.kickRefresh()
+            self.handleHint(hint)
         }
         link.onReachability = { [weak self] in
             guard let self else { return }
@@ -118,13 +117,47 @@ final class WatchStore {
         link.activate()
     }
 
+    private func handleHint(_ hint: WatchHint) {
+        if hint.account != outbox.account {
+            snapshot = nil
+            offers = nil
+            if active { kickRefresh() }
+            return
+        }
+        if let account = outbox.account, let pushed = hint.snapshot, let selected,
+           pushed.matches(selected, account: account) {
+            apply(pushed, account: account, silent: !active)
+            lastFreshSyncAt = Date()
+            reachable = true
+            status = nil
+            if active, outbox.management != nil || !outbox.points.isEmpty {
+                kickOutbox()
+            }
+            return
+        }
+        if let changed = hint.game, let selected,
+           changed.competitionId == selected.competitionId,
+           let hintRevision = hint.revision,
+           hintRevision <= (snapshot?.revision ?? -1) {
+            return
+        }
+        if active { kickRefresh() }
+    }
+
     func run() async {
         active = true
         discardEffectsOnRefresh = true
+        let needsWakeGuard = selected != nil && snapshot?.result == nil && (
+            !reachable || lastFreshSyncAt.map { Date().timeIntervalSince($0) > 10 } ?? true
+        )
+        if needsWakeGuard {
+            beginWakeGuard()
+        }
         while !Task.isCancelled {
             await refreshState()
+            endWakeGuard(snapshotSettled: true)
             await deliverOutbox()
-            // Rely on iPhone WatchHint pushes during active play; poll offers only on the game-selection screen.
+            // Rely on iPhone WatchHint snapshot pushes during active play; poll offers only on the game-selection screen.
             let interval: Duration = selected == nil ? .seconds(5) : .seconds(20)
             try? await Task.sleep(for: interval)
         }
@@ -133,6 +166,7 @@ final class WatchStore {
     func deactivate() {
         active = false
         discardEffectsOnRefresh = true
+        cancelWakeGuard()
         clearCue()
         clearVictory()
     }
@@ -161,6 +195,11 @@ final class WatchStore {
               let player = snapshot.players.first(where: { ($0.id == account.playerId) == wearer })
         else { return }
         if snapshot.twoWatch && !wearer { return }
+        if snapshot.twoWatch && reconcilingOnWake && canInput {
+            bufferedWakeTap = BufferedWakeTap(beganAt: beganAt, expectedHistoryVersion: snapshot.historyVersion)
+            feedback = "Checking latest score…"
+            return
+        }
         recordPoint(playerId: player.id, upwardHaptic: wearer, beganAt: beganAt)
     }
 
@@ -264,6 +303,41 @@ final class WatchStore {
         kickRefresh()
     }
 
+    private func beginWakeGuard() {
+        wakeGuardTask?.cancel()
+        reconcilingOnWake = true
+        bufferedWakeTap = nil
+        wakeGuardTask = Task {
+            try? await Task.sleep(for: .milliseconds(1_200))
+            if !Task.isCancelled {
+                endWakeGuard(snapshotSettled: false)
+            }
+        }
+    }
+
+    private func endWakeGuard(snapshotSettled: Bool) {
+        wakeGuardTask?.cancel()
+        wakeGuardTask = nil
+        let pendingTap = bufferedWakeTap
+        bufferedWakeTap = nil
+        reconcilingOnWake = false
+        guard let pendingTap, active, let snapshot, snapshot.twoWatch else { return }
+        if snapshotSettled && snapshot.historyVersion != pendingTap.expectedHistoryVersion {
+            haptic(.click)
+            feedback = "Score updated"
+        } else if let account = outbox.account,
+                  let player = snapshot.players.first(where: { $0.id == account.playerId }) {
+            recordPoint(playerId: player.id, upwardHaptic: true, beganAt: pendingTap.beganAt)
+        }
+    }
+
+    private func cancelWakeGuard() {
+        wakeGuardTask?.cancel()
+        wakeGuardTask = nil
+        bufferedWakeTap = nil
+        reconcilingOnWake = false
+    }
+
     private func kickOutbox() {
         guard active else { return }
         Task { await deliverOutbox() }
@@ -344,7 +418,9 @@ final class WatchStore {
 
     private func refreshSnapshot(_ selected: GameReference, account: WatchAccount) async throws {
         let reply = try await link.request(WatchRequest(operation: .snapshot, account: account, game: selected))
-        _ = applyRead(reply, selected: selected, account: account)
+        if applyRead(reply, selected: selected, account: account) {
+            lastFreshSyncAt = Date()
+        }
     }
 
     private func deliverOutbox() async {
@@ -393,7 +469,7 @@ final class WatchStore {
         case .ok:
             guard let saved = reply.snapshot, reply.account == account, saved.matches(selected, account: account),
                   outbox.account == account else { return false }
-            apply(saved, account: account)
+            apply(saved, account: account, silent: !active)
             return true
         case .missing, .rejected:
             guard reply.account == account, outbox.account == account else { return false }
@@ -435,7 +511,8 @@ final class WatchStore {
             var state = outbox
             state.confirm(game: head.game, ids: [head.command.id])
             persist(state)
-            apply(saved, account: account)
+            apply(saved, account: account, silent: false)
+            lastFreshSyncAt = Date()
             return true
         case .missing:
             discardUnavailable(head.game, message: reply.message)
@@ -447,11 +524,11 @@ final class WatchStore {
             guard outbox.account == account else { return false }
             if let saved = read.snapshot, saved.matches(head.game, account: account), read.account == account {
                 if saved.recentActionIds.contains(head.command.id) {
-                    apply(saved, account: account)
+                    apply(saved, account: account, silent: false)
                     return outbox.points.first?.command.id != head.command.id
                 }
                 rollback(head.game, message: message)
-                apply(saved, account: account)
+                apply(saved, account: account, silent: false)
             } else if read.status == .missing || read.status == .rejected {
                 discardUnavailable(head.game, message: read.message ?? message)
             } else {
@@ -476,7 +553,7 @@ final class WatchStore {
             guard let snapshot = read.snapshot, read.account == account, snapshot.matches(pending.game, account: account),
                   outbox.account == account else { handleAccount(read); return }
             completeManagement(pending, message: snapshot.organizerId == account.playerId && !snapshot.twoWatch ? "Scoring from this watch" : "Takeover was unconfirmed. Try again.")
-            apply(snapshot, account: account)
+            apply(snapshot, account: account, silent: false)
             return
         }
 
@@ -496,12 +573,12 @@ final class WatchStore {
                 guard let saved = reply.snapshot, saved.matches(pending.game, account: account) else { return }
                 let message = saved.scoringMode == .single ? "Check any pending rally with the other player before scoring." : nil
                 completeManagement(pending, message: message)
-                apply(saved, account: account)
+                apply(saved, account: account, silent: false)
                 return
             }
             completeManagement(pending, message: nil)
             if let saved = reply.snapshot, saved.matches(pending.game, account: account) {
-                apply(saved, account: account)
+                apply(saved, account: account, silent: false)
             }
             if pending.game == selected, pending.command.action == .rematch,
                let successor = reply.successor, successor.gameId != pending.game.gameId,
@@ -533,7 +610,7 @@ final class WatchStore {
         }
     }
 
-    private func apply(_ saved: WatchSnapshot, account: WatchAccount) {
+    private func apply(_ saved: WatchSnapshot, account: WatchAccount, silent: Bool) {
         let reference = saved.game.reference
         guard outbox.account == account, saved.matches(reference, account: account) else { return }
         if selected == reference, let current = snapshot, saved.revision < current.revision { return }
@@ -555,7 +632,7 @@ final class WatchStore {
         }
         if state != outbox {
             persist(state)
-            if state.management != nil { kickOutbox() }
+            if state.management != nil && active { kickOutbox() }
         }
         guard selected == reference else { return }
 
@@ -575,13 +652,21 @@ final class WatchStore {
             }
         }
         if saved.result != nil || !saved.competitionOpen { clearCue() }
+        let changed = score.map(\.score)
+        if silent {
+            clearVictory()
+            clearCue()
+            if ScoringRules.switchHands(changed, target: saved.target) {
+                boundaryKeys.insert(changed)
+            }
+            return
+        }
         if !saved.confirmedWearerWin {
             clearVictory()
         } else if active, !discardEffectsOnRefresh, let previous, previous.result == nil,
                   saved.revision > previous.revision, saved.confirmedWearerWin {
             showVictory()
         }
-        let changed = score.map(\.score)
         if changed.reduce(0, +) < before.reduce(0, +) {
             clearCue()
             rearmBoundary()
@@ -624,9 +709,11 @@ final class WatchStore {
         snapshot = nil
         enteredRevision = nil
         lastPointAt = nil
+        lastFreshSyncAt = nil
         feedback = nil
         boundaryKeys.removeAll()
         discardEffectsOnRefresh = true
+        cancelWakeGuard()
         clearCue()
         clearVictory()
     }

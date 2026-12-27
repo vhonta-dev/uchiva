@@ -8,6 +8,8 @@ internal object WatchScoreboardProtocol {
     const val capability = "ping_pong_scoreboard_phone_v1"
     const val path = "/ping-pong/scoreboard/v1"
     const val changed = "$path/changed"
+    const val snapshotPush = "$path/snapshot-push"
+    const val liveSnapshotDataPath = "$path/live-snapshot"
     const val twoWatchCapability = "uchiva_two_watch_scoring"
     const val scoringVersion = 4
 }

@@ -339,6 +339,7 @@ struct WatchGameView: View {
 
     private var statusPillText: String? {
         if let feedback = store.feedback { return feedback }
+        if store.reconcilingOnWake { return "Syncing…" }
         if store.pendingAction != nil { return "Checking…" }
         if store.switchCue { return "Switch hands" }
         if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }

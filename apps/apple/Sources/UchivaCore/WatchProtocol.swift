@@ -274,11 +274,18 @@ public struct WatchHint: Codable, Sendable {
     public let account: WatchAccount?
     public let game: GameReference?
     public let revision: Int?
+    public let snapshot: WatchSnapshot?
 
-    public init(account: WatchAccount?, game: GameReference? = nil, revision: Int? = nil) {
+    public init(
+        account: WatchAccount?,
+        game: GameReference? = nil,
+        revision: Int? = nil,
+        snapshot: WatchSnapshot? = nil
+    ) {
         version = WatchRequest.currentVersion
         self.account = account
         self.game = game
         self.revision = revision
+        self.snapshot = snapshot
     }
 }

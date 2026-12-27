@@ -17,6 +17,8 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     private let link: WCSession?
     @ObservationIgnored private var observing: Task<Void, Never>?
     @ObservationIgnored private var observedGame: GameReference?
+    @ObservationIgnored private var pushTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingPushRevision: Int?
     @ObservationIgnored private var lastPublishedRevision: [GameReference: Int] = [:]
     @ObservationIgnored private var compatibleWatchSeen: Date?
     @ObservationIgnored private var lastReadinessReport: (account: WatchAccount, ready: Bool, when: Date)?
@@ -52,6 +54,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         if observedGame == game {
             observing?.cancel()
             observing = nil
+            pushTask?.cancel()
+            pushTask = nil
+            pendingPushRevision = nil
             observedGame = nil
         }
     }
@@ -59,6 +64,9 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     func accountChanged() {
         observing?.cancel()
         observing = nil
+        pushTask?.cancel()
+        pushTask = nil
+        pendingPushRevision = nil
         observedGame = nil
         lastPublishedRevision.removeAll()
         handoff = nil
@@ -70,15 +78,18 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
         publish(nil, revision: nil)
     }
 
-    func publish(_ game: GameReference?, revision: Int?) {
+    func publish(_ game: GameReference?, revision: Int?, snapshot: WatchSnapshot? = nil) {
         if let game, let revision {
             lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, revision)
         }
         guard let link, session.hasRestored || account != nil,
               link.activationState == .activated, link.isPaired, link.isWatchAppInstalled,
-              let data = try? JSONEncoder().encode(WatchHint(account: account, game: game, revision: revision))
+              let data = try? JSONEncoder().encode(WatchHint(account: account, game: game, revision: revision, snapshot: snapshot))
         else { return }
         try? link.updateApplicationContext([WatchHint.contextKey: data])
+        if snapshot != nil, link.isReachable {
+            link.sendMessageData(data, replyHandler: nil, errorHandler: nil)
+        }
     }
 
     func reportWatchReadiness() async {
@@ -303,14 +314,40 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             guard saved.matches(game, account: account) else { throw URLError(.badServerResponse) }
             response.snapshot = saved
             LiveActivityManager.shared.sync(snapshot: saved)
-            publish(game, revision: saved.revision)
+            publish(game, revision: saved.revision, snapshot: saved)
         }
         return response
+    }
+
+    private func scheduleSnapshotPush(for game: GameReference, account: WatchAccount, revision: Int?) {
+        if let revision {
+            pendingPushRevision = max(pendingPushRevision ?? -1, revision)
+        }
+        guard pushTask == nil else { return }
+        pushTask = Task { [weak self] in
+            defer { self?.pushTask = nil }
+            while let self, !Task.isCancelled, self.account == account, self.observedGame == game {
+                let targetRevision = self.pendingPushRevision
+                self.pendingPushRevision = nil
+                do {
+                    let saved = try await self.snapshot(game, for: account)
+                    guard self.account == account, self.observedGame == game else { return }
+                    LiveActivityManager.shared.sync(snapshot: saved)
+                    self.publish(game, revision: saved.revision, snapshot: saved)
+                } catch {
+                    self.publish(game, revision: targetRevision)
+                }
+                if self.pendingPushRevision == nil { break }
+            }
+        }
     }
 
     private func observe(_ game: GameReference, for account: WatchAccount) {
         guard link != nil, observedGame != game || observing == nil else { return }
         observing?.cancel()
+        pushTask?.cancel()
+        pushTask = nil
+        pendingPushRevision = nil
         observedGame = game
         let client = self.client
         observing = Task { [weak self] in
@@ -326,15 +363,15 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                     switch event {
                     case .changed(let revision):
                         if revision > (self.lastPublishedRevision[game] ?? -1) {
-                            self.publish(game, revision: revision)
+                            self.scheduleSnapshotPush(for: game, account: account, revision: revision)
                         }
                     case .ready(let revision):
                         if let revision {
                             if revision > (self.lastPublishedRevision[game] ?? -1) {
-                                self.publish(game, revision: revision)
+                                self.scheduleSnapshotPush(for: game, account: account, revision: revision)
                             }
                         } else {
-                            self.publish(game, revision: nil)
+                            self.scheduleSnapshotPush(for: game, account: account, revision: nil)
                         }
                     case .heartbeat:
                         break
