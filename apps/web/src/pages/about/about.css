@@ -69,20 +69,6 @@
   padding-block: clamp(2.75rem, 6vw, 5.25rem) clamp(2.75rem, 5vw, 4.5rem);
 }
 
-.about-eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 1.15rem;
-}
-
-.about-eyebrow-meta {
-  color: var(--uchiva-muted-text);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
 .about-intro h1 {
   max-width: 13ch;
   font-size: clamp(2.4rem, 4.8vw, 4rem);
@@ -137,6 +123,7 @@
   line-height: 1.55;
 }
 
+.about-access-summary a,
 .about-source-note a,
 .about-footer a,
 .about-plate-figure figcaption a,
@@ -146,6 +133,7 @@
   text-underline-offset: 0.18em;
 }
 
+.about-access-summary a:hover,
 .about-source-note a:hover,
 .about-footer a:hover,
 .about-plate-figure figcaption a:hover,
@@ -191,15 +179,6 @@
   border-top: 1px solid var(--uchiva-border);
 }
 
-.about-kicker {
-  margin-bottom: 0.5rem;
-  color: var(--uchiva-action);
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 .about-band h2 {
   font-size: clamp(1.6rem, 2.9vw, 2.25rem);
   font-weight: 700;
@@ -227,10 +206,6 @@
   display: grid;
   align-content: start;
   gap: 0.9rem;
-}
-
-.about-band-copy .about-kicker {
-  margin-bottom: -0.35rem;
 }
 
 .about-band-copy p {

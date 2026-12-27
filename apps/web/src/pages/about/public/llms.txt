@@ -4,24 +4,25 @@
 
 ## Status & Access
 
-Uchiva is currently in **internal testing**. New accounts require manual approval before joining competitions.
+Uchiva is in active development and is available for iPhone and Apple Watch on the App Store. New accounts require manual approval before joining competitions.
 
-How to request a seat:
-1. Open [https://uchiva.vhonta.dev/](https://uchiva.vhonta.dev/) and sign in with **Google** or **Apple** so your player profile is created.
-2. Email **Vitalii Honta** at `info@vhonta.dev` with the address you signed in with to ask for an internal testing seat.
+How to request access:
+1. Open the [web app](https://uchiva.vhonta.dev/) or [download Uchiva from the App Store](https://apps.apple.com/gb/app/uchiva/id6848638737). Sign in with **Google** or **Apple** to create your player profile.
+2. Email **Vitalii Honta** at `info@vhonta.dev` with the address you signed in with to request approval.
 
 ## Key Features
 
 - **Live scoreboard**: Track scores and next-server order across web, phones, and paired watches.
 - **Two-watch scoring**: With two paired Apple Watch or Wear OS devices, each player scores their own points using tap or swipe controls. The organizer can take over if a player disconnects.
 - **Competitions**: Create competitions, manage rosters, and play games to 11 or 21 while followers watch live scores from a browser.
-- **Watch cues and rematch**: Perimeter wave cue for switching hands, brief celebration with optional haptics for the winner, and one-tap rematch from the wrist.
+- **Watch cues and next match**: Get a perimeter wave cue for switching hands and a brief winner celebration with optional haptics. Rematch or pick the next opponent from an open competition right from your wrist.
 - **Head-to-head stats**: Weekly and monthly wins on web and phone, plus rally-by-rally lead margins and key moments.
 
 ## Links
 
 - Public overview: https://uchiva.vhonta.dev/about
 - Web app (sign-in): https://uchiva.vhonta.dev/
+- App Store (iPhone and Apple Watch): https://apps.apple.com/gb/app/uchiva/id6848638737
 - Source code (web, backend, Android, Wear OS, iOS, watchOS): https://github.com/vhonta-dev/uchiva
 - Apple app build instructions: https://github.com/vhonta-dev/uchiva/tree/main/apps/apple
 - Privacy policy: https://uchiva.vhonta.dev/privacy

@@ -1448,106 +1448,6 @@ function renderWatchSwitchHandsHtml() {
 </body></html>`;
 }
 
-function renderWatchRematchHtml() {
-  const cx = 208;
-  const cy = 248;
-  const r = 152;
-  const rays = Array.from({ length: 12 }, (_, idx) => {
-    const angle = ((idx * 30 + 15) * Math.PI) / 180;
-    const x1 = (cx + Math.cos(angle) * r).toFixed(1);
-    const y1 = (cy + Math.sin(angle) * r).toFixed(1);
-    const x2 = (cx + Math.cos(angle) * (r + 16)).toFixed(1);
-    const y2 = (cy + Math.sin(angle) * (r + 16)).toFixed(1);
-    const stroke = idx % 3 === 0 ? colors.headerText : colors.rose;
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-opacity="0.48" stroke-width="4" stroke-linecap="round"/>`;
-  }).join("");
-
-  return `<!doctype html>
-<html><head><meta charset="utf-8"><style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 416px;
-    height: 496px;
-    overflow: hidden;
-    background: ${colors.header};
-    color: ${colors.headerText};
-    font-family: -apple-system, "SF Compact", "SF Pro Display", sans-serif;
-    -webkit-font-smoothing: antialiased;
-    font-variant-numeric: tabular-nums;
-    position: relative;
-  }
-  .burst { position: absolute; inset: 0; pointer-events: none; }
-  .clock {
-    position: absolute;
-    top: 32px;
-    right: 42px;
-    font-size: 32px;
-    font-weight: 600;
-    color: ${colors.headerText};
-  }
-  .wrap {
-    position: absolute;
-    inset: 92px 24px 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    text-align: center;
-  }
-  .result {
-    font-size: 38px;
-    font-weight: 700;
-    color: ${colors.rose};
-    letter-spacing: -0.015em;
-  }
-  .score {
-    font-family: ui-rounded, "SF Compact Rounded", "SF Pro Rounded", sans-serif;
-    font-size: 86px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.02em;
-  }
-  .players {
-    font-size: 27px;
-    font-weight: 500;
-    color: rgba(247, 249, 255, 0.84);
-  }
-  .rematch-btn {
-    width: 288px;
-    height: 86px;
-    border-radius: 999px;
-    background: ${colors.action};
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 34px;
-    font-weight: 600;
-    margin-top: 8px;
-  }
-  .chevron-up {
-    opacity: 0.72;
-    margin-bottom: 4px;
-  }
-</style></head>
-<body>
-  <svg class="burst" width="416" height="496" viewBox="0 0 416 496" fill="none">
-    <circle cx="${cx}" cy="${cy}" r="${r}" stroke="${colors.rose}" stroke-opacity="0.34" stroke-width="3"/>
-    ${rays}
-  </svg>
-  <div class="clock">13:51</div>
-  <div class="wrap">
-    <div class="result">Maya won</div>
-    <div class="score">11 – 6</div>
-    <div class="players">Maya · Alex</div>
-    <div class="rematch-btn">Rematch</div>
-    <svg class="chevron-up" width="32" height="18" viewBox="0 0 18 10" fill="none">
-      <path d="M2 8L9 2L16 8" stroke="${colors.headerText}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </div>
-</body></html>`;
-}
-
 // ---------------------------------------------------------------------------
 // Store Showcase Slide Builder (App Store iPhone & Google Play Phone)
 // ---------------------------------------------------------------------------
@@ -2136,16 +2036,11 @@ async function main() {
       ),
     });
 
-    const watchRematchBuf = await renderer.render(
-      renderWatchRematchHtml(),
-      416,
-      496,
-    );
     report.push({
       file: "app-store/watch/03-rematch.png",
       ...writeNormalizedPng(
         join(outBase, "app-store/watch/03-rematch.png"),
-        watchRematchBuf,
+        readFileSync(join(aboutAssetsDir, "apple-watch-rematch.png")),
         { withAlpha: false },
       ),
     });

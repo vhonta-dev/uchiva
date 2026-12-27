@@ -57,8 +57,8 @@ Dimensions: **`384 × 384` px** (1:1 square, 24-bit RGB PNG without alpha — st
 
 1. [Live scoreboard](assets/google-play/wear/01-live-scoreboard.png)
    - Alt text: `Wear OS live scoreboard showing Maya serving at 8 to 6 with touch scoring prompt.`
-2. [Rematch](assets/google-play/wear/02-rematch.png)
-   - Alt text: `Wear OS finished match screen showing Maya wins 11 to 6 and a Rematch button.`
+2. [Rematch or pick the next opponent](assets/google-play/wear/02-rematch.png)
+   - Alt text: `Wear OS final score showing Maya’s 11–8 win and the Rematch and Next (3 free) buttons.`
 
 Raw unframed emulator captures remain in `apps/web/src/pages/about/public/google-play/` (also published under `/google-play/` with the public site). [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
 
