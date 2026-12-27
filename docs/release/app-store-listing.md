@@ -48,7 +48,7 @@ Dimensions: **`416 × 496` px** (portrait, 24-bit RGB PNG, no alpha, UI-only wit
 
 1. [Live scoreboard](assets/app-store/watch/01-live-scoreboard.png) — Active match (`Maya 8 – 6 Alex`) with cranberry next-server highlight and touch scoring cue
 2. [Switch hands cue](assets/app-store/watch/02-switch-hands.png) — Perimeter wave cue signaling players to switch hands
-3. [Victory and rematch](assets/app-store/watch/03-rematch.png) — Confirmed win state (`11 – 6`) with one-tap `Rematch` action
+3. [Victory and next match](assets/app-store/watch/03-rematch.png) — Maya wins `11 – 8` with `Rematch` and `Next opponent` actions
 
 ## Regenerating assets
 
@@ -60,8 +60,8 @@ node design/uchiva/store-visuals.mjs
 
 ### Capture provenance & simulator recapture
 
-- `01-live-scoreboard.png` (iPhone) and `01-live-scoreboard.png` (Apple Watch) use direct Xcode simulator captures (`apps/web/src/pages/about/assets/iphone-scoreboard.png` and `apple-watch-scoreboard.png`), flattened to opaque 24-bit RGB.
-- The iPhone Competitions, Head-to-head stats, and Rally progression screens and the Apple Watch Switch-hands and Rematch screens are SwiftUI-faithful renders matching `apps/apple/iPhone/` and `apps/apple/Watch/` using the same fictional 28-game Maya & Alex fixture.
+- The iPhone and Apple Watch live scoreboards and the Apple Watch final score use direct Xcode simulator captures (`iphone-scoreboard.png`, `apple-watch-scoreboard.png`, and `apple-watch-rematch.png` in `apps/web/src/pages/about/assets/`), flattened to opaque 24-bit RGB.
+- The iPhone Competitions, Head-to-head stats, and Rally progression screens and the Apple Watch Switch-hands screen are SwiftUI-faithful renders matching `apps/apple/iPhone/` and `apps/apple/Watch/` using the same fictional 28-game Maya & Alex fixture.
 - If you want to swap in direct Xcode simulator captures later, boot paired iPhone 16 Pro (`1206 × 2622`) and Apple Watch Series 10 (`416 × 496`) simulators with fictional players and run:
 
 ```sh
@@ -69,4 +69,4 @@ xcrun simctl io booted screenshot iphone-scoreboard.png
 xcrun simctl io <WATCH_UDID> screenshot apple-watch-scoreboard.png
 ```
 
-Then rerun `node design/uchiva/store-visuals.mjs` to rebuild all framed slides and RGB exports.
+Capture the finished watch match as `apple-watch-rematch.png` with `Rematch` and `Next opponent` visible. Place the captures in `apps/web/src/pages/about/assets/` and rerun `node design/uchiva/store-visuals.mjs` to rebuild all framed slides and RGB exports.
