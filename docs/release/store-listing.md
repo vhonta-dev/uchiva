@@ -51,6 +51,31 @@ Dimensions: **`1080 × 1920` px** (9:16 portrait, 24-bit RGB PNG without alpha, 
 5. [Rally progression](assets/google-play/phone/05-rally-progression.png)
    - Alt text: `Game progression chart scrubbing rally 17 of 19 with lead margins and key turning points.`
 
+### 7-inch tablet screenshots (upload order)
+
+Dimensions: **`1920 × 1080` px** (16:9 landscape, 24-bit RGB PNG without alpha, 5 slides — satisfies Play Console's `≥ 1080 px` per side and 4+ slide large-screen promotion requirements).
+
+1. [Live scoreboard](assets/google-play/tablet-7/01-live-scoreboard.png)
+   - Alt text: `Android tablet live table tennis scoreboard showing Maya leading Alex 8 to 6 with next-server indicator and undo controls.`
+2. [Courtside mode](assets/google-play/tablet-7/02-courtside-mode.png)
+   - Alt text: `Android tablet in full-screen landscape Courtside mode with Maya leading Alex 8 to 6, screen lock, and quick swap and undo bar.`
+3. [Competitions](assets/google-play/tablet-7/03-competitions.png)
+   - Alt text: `Friday Table Tennis competition screen on Android tablet showing a live match, roster standings, and match history.`
+4. [Head-to-head trends](assets/google-play/tablet-7/04-head-to-head-stats.png)
+   - Alt text: `Head-to-head stats screen on Android tablet comparing weekly wins between Maya and Alex with recent form and finished match results.`
+5. [Rally progression](assets/google-play/tablet-7/05-rally-progression.png)
+   - Alt text: `Game progression chart on Android tablet scrubbing rally 17 of 19 with lead margins and key turning points.`
+
+### 10-inch tablet screenshots (upload order)
+
+Dimensions: **`2560 × 1440` px** (16:9 landscape, 24-bit RGB PNG without alpha, 5 slides — matches the 7-inch set at QHD resolution for 10-inch tablets).
+
+1. [Live scoreboard](assets/google-play/tablet-10/01-live-scoreboard.png)
+2. [Courtside mode](assets/google-play/tablet-10/02-courtside-mode.png)
+3. [Competitions](assets/google-play/tablet-10/03-competitions.png)
+4. [Head-to-head trends](assets/google-play/tablet-10/04-head-to-head-stats.png)
+5. [Rally progression](assets/google-play/tablet-10/05-rally-progression.png)
+
 ### Wear OS screenshots (upload order)
 
 Dimensions: **`384 × 384` px** (1:1 square, 24-bit RGB PNG without alpha — strictly UI-only with no device frames, circular masking, or promotional text).
@@ -61,8 +86,6 @@ Dimensions: **`384 × 384` px** (1:1 square, 24-bit RGB PNG without alpha — st
    - Alt text: `Wear OS final score showing Maya’s 11–8 win and the Rematch and Next (3 free) buttons.`
 
 Raw unframed emulator captures remain in `apps/web/src/pages/about/public/google-play/` (also published under `/google-play/` with the public site). [Play asset rules](https://support.google.com/googleplay/android-developer/answer/9866151) · [Wear screenshot guidance](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
-
-> **Note on tablet screenshots:** Play Console does not require 7-inch or 10-inch tablet screenshots to publish a phone + Wear OS app. If you opt into large-screen promotion later, capture unframed native tablet screenshots (`≥ 1080 px` per side, 16:9 or 9:16) rather than stretching phone captures.
 
 ## Regenerating assets
 
