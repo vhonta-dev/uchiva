@@ -1,6 +1,6 @@
 # First Play release checklist
 
-Use the [build and signing runbook](google-play-release.md), [store listing](store-listing.md) and [Data Safety worksheet](data-safety.md). The hosted app requires owner approval before a new player can access private data, including during testing.
+Use the [build and signing runbook](google-play-release.md), [Google Play listing](google-play-listing.md) and [Data Safety worksheet](data-safety.md). The hosted app requires owner approval before a new player can access private data, including during testing.
 
 The Play requirements were rechecked on 16 December 2026. Phone submissions require API 36 and Wear submissions require API 35. Both Uchiva bundles target API 36. Supply access instructions for the restricted app and an accurate square Wear screenshot. [Target API levels](https://support.google.com/googleplay/android-developer/answer/11926878) · [App access](https://support.google.com/googleplay/android-developer/answer/9859455) · [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
 

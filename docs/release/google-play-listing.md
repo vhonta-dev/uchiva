@@ -15,13 +15,21 @@ Use the same support address on the two public pages and verify both URLs before
 
 ## Full description
 
-Uchiva keeps score and saves match history for table tennis. Create a competition, invite players, and play games to 11 or 21 points. See who serves next, correct a point when needed, and start a rematch when the game ends.
+Uchiva keeps live score and match history for table tennis on Android phones, tablets, and Wear OS.
 
-Follow live scores on your Android phone or the web. Look up head-to-head results and review past games and rallies.
+Run competitions with friends, guest players, and operators. Play games to 11 or 21 points, track the next server, undo or redo anytime, and start a rematch or pick your next opponent right away.
 
-With the Wear OS companion, you can score from your wrist while your phone is paired and signed in. Tap for your point, swipe left for your opponent’s, or hold to undo.
+Wear OS:
+• Tap for your point, swipe left for your opponent’s, or hold to undo
+• Start matches and switch opponents straight from your wrist
+• Ambient wrist-down score sync, two-watch scoring, and switch-hands prompts
 
-Uchiva is free and open source. The hosted service currently requires an invitation.
+Android phone & tablet:
+• Full-screen Courtside mode with screen lock and quick undo
+• Friends-only live scoreboards, head-to-head stats, weekly trends, and rally-by-rally charts
+• Light and Dark Mode support
+
+Uchiva is free and open source. Sign in with Google or Apple to request your player profile and start playing.
 
 ## Initial release notes
 
