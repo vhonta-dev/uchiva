@@ -6,7 +6,7 @@ React, Android Compose, and SwiftUI currently own separate English strings. The 
 
 ## Goals / Non-Goals
 
-Make each runtime responsible for its own presentation. A single glossary should give translators context for terms such as *serve*, *rally*, *switch hands*, *courtside*, and *rematch*. Catalogs should be reviewable and checked for missing keys and mismatched parameters. Account, match, and protocol values remain language-neutral.
+Make each runtime responsible for its own presentation. A single glossary should give translators context for terms such as _serve_, _rally_, _switch hands_, _courtside_, and _rematch_. Catalogs should be reviewable and checked for missing keys and mismatched parameters. Account, match, and protocol values remain language-neutral.
 
 ## Decisions
 

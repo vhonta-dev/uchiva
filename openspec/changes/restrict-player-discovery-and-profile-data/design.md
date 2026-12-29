@@ -47,6 +47,6 @@ Web and native phones construct image requests from player IDs for their own pro
 
 ## Migration Plan
 
-Archive or sync `auto-approve-new-players` before applying this change's player-registration deltas. They build on the approval behavior already deployed in code. Keep the separate game-visibility change's rules for participants, spectators, and organizers.
+The player-registration deltas build on the current automatic-approval contract. Apply the existing competition visibility rules for participants, spectators, and organizers independently of player photo authorization.
 
 Apply the quota migration before the new API reaches production. Add search, roster suggestions, self-contained friendship data, and the authorized image route so updated web and native builds can be exercised on a trusted staging origin. Apply the same photo authorization to the previous versioned image route for any overlap, with non-storable responses and no conditional validation. When the updated web build and native releases are ready, remove sensitive response fields and retire the global directory and legacy versioned image route. Verify that denied reads and retired routes never serve image data, including on conditional requests. Preserve existing photos and game, identity, and relationship records throughout.

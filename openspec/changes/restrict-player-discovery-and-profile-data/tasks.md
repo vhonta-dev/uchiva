@@ -31,7 +31,3 @@
 
 - [ ] 5.1 Verify the cutover on a trusted staging origin. Discover a player by name, verify fallback initials before acceptance, then accept the request on another client and verify both players can see each other's photos. Create a competition with a different non-friend, verify their photo stays hidden, finish a match through a paired watch, and confirm the opponent can appear in the next roster's scoped suggestions. Check old and new clients during the contract transition.
 - [ ] 5.2 Run `npm run check` and the PostgreSQL integration suite from the root. Verify pre-cutover migration, sanitized responses, old-route rejection, and the cutover rollback plan. Review the privacy policy, public deletion copy, and release data-disclosure documentation for any claims about photos or directory visibility that need updating.
-
-## Workflow follow-up
-
-- Sync or archive `auto-approve-new-players` before applying these registration spec deltas so they build on the current automatic-approval contract.

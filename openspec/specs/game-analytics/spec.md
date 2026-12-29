@@ -8,11 +8,17 @@ Give players a private head-to-head view of their results against one opponent a
 
 ### Requirement: Scope analytics to a player pair
 
-The system SHALL require a registered viewer and use only games between that viewer and the selected opponent. The web opponent picker SHALL list only players with at least one finished game against the viewer. Pair analytics SHALL include only finished games and return the count of in-progress and abandoned games for the exact pair.
+The system SHALL require a registered viewer and use only finished games between that viewer and the selected opponent for pair analytics. Stats pickers SHALL list registered opponents with at least one finished game against the viewer and omit competition guests. Finished guest scoreboards retain their rally history and progression. Pair analytics SHALL also return the count of in-progress and abandoned games for the exact pair.
+
+#### Scenario: Viewer has finished games against a registered player and a guest
+
+- **WHEN** a registered player finishes games against both another registered player and a competition `guest` and opens Stats
+- **THEN** only the registered opponent appears in the Stats opponent picker
+- **AND** opening the finished guest game from its competition still displays its full rally history and score progression chart
 
 #### Scenario: Reverse the player order
 
-- **WHEN** a pair played in both saved player orders and also played other opponents
+- **WHEN** a registered pair played in both saved player orders and also played other opponents
 - **THEN** both orders are included and other pairings are excluded
 
 #### Scenario: No shared games
@@ -157,3 +163,12 @@ The iPhone app SHALL show up to ten finished games per page for the selected pai
 
 - **WHEN** the player selects a different opponent
 - **THEN** Stats opens at the first page for the new pair and shows only that pair's record and games
+
+### Requirement: Serve head-to-head analytics from synchronized per-game summaries
+
+The backend SHALL maintain per-game summary metrics synchronized with game completion and undo/redo corrections so head-to-head analytics aggregate compact game summaries instead of replaying all historical rally commands across every match on every request.
+
+#### Scenario: A finished game is recorded or corrected
+
+- **WHEN** a game finishes, is corrected via undo/redo, or is reopened by undoing its winning point
+- **THEN** the backend updates or removes that game's summary metrics atomically with the game state so head-to-head analytics reflect exact saved scores, durations, streaks, and clutch metrics without stale values

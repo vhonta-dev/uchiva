@@ -8,7 +8,7 @@ Let approved friends establish a player profile and find each other across the m
 
 ### Requirement: Private sign-in
 
-The system SHALL verify identity through Uchiva's dedicated Firebase project using Google or Apple. Access to private player and game data SHALL require an approved registered player and a valid Uchiva session. New identities can request registration without an invitation. Approval is controlled by Uchiva's owner.
+The system SHALL verify identity through Uchiva's dedicated Firebase project using Google or Apple. Access to private player and game data SHALL require an approved registered player and a valid Uchiva session. Verified new identities SHALL be able to register without an invitation. The owner SHALL retain control of later approval decisions.
 
 #### Scenario: Approved tester signs in
 
@@ -38,23 +38,22 @@ The system SHALL verify identity through Uchiva's dedicated Firebase project usi
 
 ### Requirement: Register one player profile
 
-A verified new Firebase identity SHALL be able to request one player profile with a nonblank display name and its verified email through web, Android or iPhone. The system SHALL assign a server-generated unique UUID, privately store the verified email, enforce unique normalized email and Firebase UID, and mark the request pending until the owner approves it. The applicant's own request SHALL include that email.
+A verified new Firebase identity SHALL be able to register one player profile with a nonblank display name and its verified email through web, Android or iPhone. The system SHALL assign a server-generated unique UUID, privately store the verified email, enforce unique normalized email and Firebase UID, and approve the new profile automatically. The player's own registration flow SHALL include that email.
 
 #### Scenario: Registration succeeds
 
-- **WHEN** an authenticated new applicant submits a valid display name
-- **THEN** the system saves the pending profile with its verified email and returns pending status
-- **AND** approval enables the existing registered-player experience without requiring the profile to be recreated
+- **WHEN** a verified new player submits a valid display name
+- **THEN** the system saves an approved profile with its verified email and establishes a registered-player session in the registration response
 
 #### Scenario: Submitted email differs from sign-in
 
-- **WHEN** an authenticated applicant submits a different email from the verified sign-in email after normalization
-- **THEN** the system rejects the request without creating a player profile
+- **WHEN** a caller with a valid registration grant sends a display name and supplies a different email in the request body
+- **THEN** the system uses the verified identity from the grant for registration and creates no profile for the supplied email
 
 #### Scenario: Registration is repeated on another client
 
-- **WHEN** the same Firebase identity signs in on another client or repeats registration
-- **THEN** the system returns the existing profile and approval state and creates no duplicate
+- **WHEN** the same Firebase identity signs in on another client or repeats registration with a valid grant
+- **THEN** the system uses the existing profile and its saved approval state and creates no duplicate
 
 ### Requirement: Shared player directory
 
@@ -72,12 +71,12 @@ The web app and native phone apps SHALL let every signed-in, approved registered
 
 ### Requirement: Mobile web registration
 
-The web app SHALL support completing sign-in, requesting registration, viewing approval status, and browsing the player directory after approval in Safari on iPhone.
+The web app SHALL support completing sign-in, registering an approved profile, viewing the status of an existing unapproved profile, and browsing the player directory as an approved player in Safari on iPhone.
 
 #### Scenario: Tester registers in Safari
 
-- **WHEN** a new player opens the web app in Safari on iPhone, completes registration and receives owner approval
-- **THEN** the player can open the directory using the mobile layout
+- **WHEN** a new player opens the web app in Safari on iPhone and completes verified registration
+- **THEN** the player can immediately open the directory using the mobile layout
 
 ### Requirement: Manage a persistent player avatar
 
@@ -134,12 +133,12 @@ A registered player SHALL be able to change their own display name on web and An
 
 ### Requirement: Register and manage a player profile on iPhone
 
-The iPhone app SHALL let a verified new player request registration with the verified sign-in identity and view approval status. Approved registered players SHALL be able to browse the shared directory, edit their own display name, and choose, crop, replace, or remove their profile photo.
+The iPhone app SHALL let a verified new player register an approved profile with the verified sign-in identity and let returning unapproved players view their account status. Approved registered players SHALL be able to browse the shared directory, edit their own display name, and choose, crop, replace, or remove their profile photo.
 
 #### Scenario: An approved player registers
 
-- **WHEN** a signed-in iPhone user with no profile completes registration and the owner approves it
-- **THEN** the service makes one Uchiva player visible in the shared directory
+- **WHEN** a verified iPhone user with no profile completes registration
+- **THEN** the app opens the registered-player experience and the service makes one Uchiva player visible in the shared directory
 - **AND** opening another client with the same verified identity loads that player
 
 #### Scenario: Edit and reload a profile
@@ -180,16 +179,16 @@ Uchiva SHALL use the dedicated Firebase UID as the stable external identity for 
 
 ### Requirement: Administer player approval
 
-Uchiva SHALL provide an authenticated web administration page restricted to the explicitly authorized owner identity. It SHALL show pending profile requests with the verified email and display name, and let the owner approve, reject, suspend and re-approve accounts. The backend SHALL enforce every administration action and retain attributable approval decisions.
+Uchiva SHALL provide an authenticated web administration page restricted to the explicitly authorized owner identity. It SHALL show registered accounts, including any existing pending profiles, with verified emails and display names. The owner SHALL be able to approve or reject pending accounts, suspend approved accounts, and reinstate suspended or rejected accounts. The backend SHALL enforce every administration action and retain attributable approval decisions.
 
 #### Scenario: Owner approves a pending player
 
-- **WHEN** the authenticated owner approves a pending request
+- **WHEN** the authenticated owner approves an existing pending profile
 - **THEN** the approval is persisted and the player can establish an application session from each supported client
 
 #### Scenario: Owner rejects or suspends an account
 
-- **WHEN** the authenticated owner rejects a pending request or suspends an existing player
+- **WHEN** the authenticated owner rejects a pending request or suspends an approved player, including an automatically approved player
 - **THEN** that account is denied private access until explicitly approved again
 - **AND** existing saved game records remain intact
 
@@ -200,5 +199,5 @@ Uchiva SHALL provide an authenticated web administration page restricted to the 
 
 #### Scenario: An applicant tries to bypass approval
 
-- **WHEN** a pending or rejected applicant re-registers, changes provider, signs in from a different client or presents an old grant
+- **WHEN** a pending, rejected or suspended account repeats registration, changes provider for the same Firebase identity, signs in from a different client or presents an old grant
 - **THEN** the stored account approval status remains authoritative and private access remains denied

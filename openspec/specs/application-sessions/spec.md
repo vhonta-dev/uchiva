@@ -150,12 +150,18 @@ The migrated service SHALL require one fresh Firebase sign-in before establishin
 
 ### Requirement: Restrict session establishment and renewal to approved accounts
 
-Uchiva SHALL check its current account approval and deletion state when issuing, renewing or authorizing application credentials. A verified identity awaiting approval SHALL have access to its own registration, approval status and account deletion flow.
+Uchiva SHALL check its current account approval and deletion state when issuing, renewing or authorizing application credentials. A verified identity without a profile or with an unapproved profile SHALL have access to its own registration, account status and account deletion flow.
+
+#### Scenario: A new player completes registration
+
+- **WHEN** a verified new player registers with a valid registration grant and display name
+- **THEN** the service consumes that grant and returns an application session with secure cookies for web or bearer credentials for Android and iPhone
+- **AND** the session authorizes normal registered-player requests
 
 #### Scenario: An applicant awaits approval
 
-- **WHEN** an authenticated new applicant attempts to establish a registered-player session
-- **THEN** the service returns the applicant's approval status and grants no player or game access
+- **WHEN** the verified identity of an existing pending, rejected or suspended account attempts to establish a registered-player session
+- **THEN** the service returns the account's saved approval status and grants no player or game access
 
 #### Scenario: Approval is revoked after sign-in
 
@@ -168,3 +174,12 @@ Uchiva SHALL check its current account approval and deletion state when issuing,
 - **WHEN** the player successfully signs out of a device or browser
 - **THEN** the Uchiva session is revoked and the client clears the Firebase sign-in state used to establish it
 - **AND** independently signed-in devices retain their own sessions
+
+### Requirement: Prune expired session and readiness records during housekeeping
+
+Uchiva SHALL prune expired or revoked application sessions, consumed refresh tokens, expired registration grants, expired session recovery challenges, expired deletion tombstones, and expired watch readiness rows during scheduled housekeeping while preserving active sessions and recent replay-detection windows.
+
+#### Scenario: Scheduled housekeeping runs with expired credentials
+
+- **WHEN** the daily housekeeping worker runs after sessions, registration grants, recovery challenges, or tombstones have passed their expiry and retention grace windows
+- **THEN** the worker removes those expired records in bounded batches without interrupting active user sessions or revoking valid refresh chains
