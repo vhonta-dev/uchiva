@@ -8,13 +8,14 @@ Give players one recognizable identity across the website, installed apps, and n
 
 ### Requirement: Present the Uchiva identity across platforms
 
-The web app, Android phone app, and Wear OS app SHALL identify the product as Uchiva in product titles, labels, and copy. They SHALL preserve the original paddle artwork and apply the Uchiva Design System with its existing visual values.
+The web, Android, Wear OS, iPhone, and Apple Watch apps SHALL identify the product as Uchiva in product titles, labels, and copy. They SHALL preserve the original paddle artwork and apply the Uchiva Design System across Light and Dark appearances on native phones and dark navy surfaces on watches, using native platform controls, Barlow Condensed tabular scores, and Plus Jakarta Sans display headings.
 
 #### Scenario: Open the dashboard and native apps
 
-- **WHEN** a player opens the web dashboard or launches the phone or watch app
-- **THEN** the product-facing names and accessibility labels use Uchiva wherever they identify the product
-- **AND** the app retains its existing paddle branding, palette, typography, and layout
+- **WHEN** a player opens the web dashboard or launches a phone or watch app in Light or Dark Mode
+- **THEN** product-facing names and accessibility labels use Uchiva and retain its paddle branding, navy/cranberry/rose palette, and legible contrast
+- **AND** native apps apply Material 3 on Android and Wear OS and SwiftUI with iOS 26 / watchOS 26 Liquid Glass (with iOS 18 / watchOS 11 fallbacks) on Apple devices
+- **AND** winner celebrations use a card-border sweep on phones and web and a glow behind the final score on watches, with a steady highlight when reduced motion is enabled
 
 ### Requirement: Describe the supported sport on the public showcase
 

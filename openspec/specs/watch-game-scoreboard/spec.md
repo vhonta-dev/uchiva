@@ -130,7 +130,7 @@ The Android phone and Wear OS apps SHALL use the same `dev.vhonta.uchiva` applic
 
 ### Requirement: Offer rematch on the final-score face
 
-Wear OS SHALL show **Rematch** beneath a confirmed winning result for the eligible organizer. The watch SHALL submit through the paired phone and open the exact saved successor at its confirmed score. Swiping up SHALL still open the management page and its available **Finish** action.
+Wear OS SHALL show **Rematch** beneath a confirmed winning result for the eligible game organizer, including an `operator` who scored the game. The watch SHALL submit through the paired phone and open the exact saved successor at its confirmed score. Swiping up SHALL still open the management page and its available **Finish** action.
 
 #### Scenario: The winning point is still saving
 
@@ -141,6 +141,11 @@ Wear OS SHALL show **Rematch** beneath a confirmed winning result for the eligib
 
 - **WHEN** the organizer taps Rematch on an eligible confirmed result and creation succeeds
 - **THEN** the initiating watch opens the new scoreboard immediately using its saved game reference
+
+#### Scenario: Operator starts a rematch from Wear OS final score
+
+- **WHEN** an operator taps Rematch on a confirmed winning result of an operated game on Wear OS
+- **THEN** the watch submits the rematch through the paired phone and opens the saved successor in operator mode at 0–0
 
 #### Scenario: Use Finish from the second page
 
@@ -175,7 +180,7 @@ Wear OS SHALL make the whole first page of a live game one scoring surface for a
 #### Scenario: Swipe between points and game actions
 
 - **WHEN** either player opens a game on a round watch
-- **THEN** the first page shows the wearer's name and score in the top row and the opponent's in the bottom row
+- **THEN** the first page shows the wearer's name and score on the left and the opponent's on the right
 - **AND** swiping up opens the available management actions, game result and connection status on the second page, and swiping down returns to the points
 
 #### Scenario: Score without looking
@@ -283,7 +288,7 @@ Wear OS SHALL present the two players on one continuous Uchiva navy scoreboard. 
 #### Scenario: Open a game on a round watch
 
 - **WHEN** a player opens a game on Wear OS
-- **THEN** the scoreboard shows the wearer in the top row and the opponent in the bottom row
+- **THEN** the scoreboard shows the wearer on the left and the opponent on the right
 - **AND** swiping up opens the management page and swiping down returns to the points
 
 #### Scenario: Touch either row or the surrounding face
@@ -332,11 +337,11 @@ The Apple Watch app SHALL use the paired iPhone's registered player to offer tha
 
 ### Requirement: Use one accessible Apple Watch scoring surface
 
-Apple Watch SHALL show the wearer's name and score above the opponent's on one continuous live face. In one-scorer mode, the scorer SHALL be able to tap anywhere for their own point or swipe right to left for the opponent. The wearer SHALL be able to navigate up to management and down to the score. Scores, serve state, and available actions SHALL be accessible with VoiceOver.
+Apple Watch SHALL stack full-width player cards on one continuous live face, with the wearer above the opponent and serve pips identifying the active server. In one-scorer mode when the wearer is playing, a tap anywhere SHALL score for the wearer and a right-to-left swipe SHALL score for the opponent. Vertical paging SHALL move between score and management, and scores, serve state, and actions SHALL be VoiceOver-accessible.
 
 #### Scenario: Score without aiming at a row
 
-- **WHEN** the single scorer taps either row or its surrounding space, then swipes right to left after the point lockout
+- **WHEN** the playing single scorer taps either card or its surrounding space, then swipes right to left after the point lockout
 - **THEN** the watch awards one point to the wearer and one to the opponent, with distinct tactile confirmation
 
 #### Scenario: Reject accidental input
@@ -353,7 +358,7 @@ Apple Watch SHALL show the wearer's name and score above the opponent's on one c
 #### Scenario: View as a non-scorer
 
 - **WHEN** the player opens a game they can view but cannot currently score
-- **THEN** taps and scoring swipes are ignored and the management page offers one-scorer takeover only to an eligible participant
+- **THEN** taps and scoring swipes are ignored and the management page offers one-scorer takeover only to an eligible scorer
 
 ### Requirement: Undo the exact last rally on Apple Watch
 
@@ -408,7 +413,7 @@ The watch SHALL indicate the next server from the displayed score when the saved
 
 ### Requirement: Recover the Apple Watch scoreboard after wrist-down
 
-Apple Watch SHALL preserve the selected live scoreboard across wrist-down or temporary suspension. On a device showing the app in its Always On state, the watch SHALL display a dimmed score and ignore scoring during inactive transitions. When active again, it SHALL restore the playable face and reconcile any missed updates.
+Apple Watch SHALL preserve the selected live scoreboard across wrist-down or temporary suspension. While dimmed (`isLuminanceReduced`) or inactive in Always On mode, the watch SHALL continue receiving and silently applying pushed snapshots from the paired iPhone without playing haptics or accepting scoring input. When active again, it SHALL immediately show the current score, reconcile missed updates, and avoid firing stale two-watch claims during initial wake reconciliation.
 
 #### Scenario: Return between rallies
 
@@ -416,18 +421,41 @@ Apple Watch SHALL preserve the selected live scoreboard across wrist-down or tem
 - **THEN** the watch restores the same game and accepts the first eligible gesture when interactive
 - **AND** missed remote changes are reconciled on the next available connection
 
+#### Scenario: Opponent scores while the wearer's wrist is lowered
+
+- **WHEN** the wearer lowers their wrist on Apple Watch (Always On dimmed state) and the opponent saves a point while the paired iPhone receives live updates
+- **THEN** the paired iPhone pushes the updated compact snapshot to the watch
+- **AND** the watch updates its displayed dimmed score and confirmed history version silently without haptic feedback
+- **AND** raising the wrist immediately shows the opponent's point so the wearer's next tap submits against the current revision
+
+#### Scenario: Return after phone suspension or temporary disconnect
+
+- **WHEN** the wearer raises their wrist after the iPhone was temporarily suspended or disconnected and missed remote updates
+- **THEN** the watch shows a brief syncing indicator while reconciling the latest snapshot
+- **AND** if a two-watch wearer taps during that brief wake reconciliation, the watch waits for the wake snapshot (up to a short bounded timeout): applying the tap immediately if the confirmed score is unchanged, or updating to the newer remote score without firing a doomed stale claim if the opponent already scored
+
+#### Scenario: Dimmed face rejects accidental input
+
+- **WHEN** the Apple Watch display is dimmed (`isLuminanceReduced`) during a live game and receives a pushed snapshot or touch
+- **THEN** the watch ignores all scoring and undo gestures until active and un-dimmed
+
 ### Requirement: Finish or follow a rematch on Apple Watch
 
-Apple Watch SHALL offer Rematch beneath an eligible confirmed winning result and Finish on the management page when authorized. Participants viewing the source game SHALL follow a direct successor saved after they opened it. A deliberately reopened historical result SHALL keep its own identity.
+Apple Watch SHALL offer Rematch beneath an eligible confirmed winning result and Finish on the management page when authorized, including for an `operator` who scored the game. Registered playing participants and the game's `operator` viewing the source game SHALL follow a direct successor or dismissal saved after they opened it. A deliberately reopened historical result SHALL keep its own identity.
 
 #### Scenario: Rematch after a lost reply
 
 - **WHEN** an organizer requests a rematch and reconnects after losing the reply
 - **THEN** the watch reconciles that same request and opens only the confirmed direct successor at its current saved score
 
+#### Scenario: Operator finishes or rematches from Apple Watch
+
+- **WHEN** an operator taps Rematch on the final-score face or Finish on the management page of an eligible completed game on Apple Watch
+- **THEN** the watch submits the action through the paired iPhone and either opens the saved successor in operator mode or returns to game offers upon confirmed dismissal
+
 #### Scenario: Another client finishes or rematches
 
-- **WHEN** another device saves a dismissal or starts a direct rematch while a participant is viewing the source result
+- **WHEN** another device saves a dismissal or starts a direct rematch while a participant or the game's operator is viewing the source result
 - **THEN** the watch follows the confirmed dismissal or successor when it reconciles
 - **AND** a spectator or a player reviewing an already known result can continue viewing that result
 
@@ -553,6 +581,11 @@ Both paired watch platforms SHALL discover the signed-in wearer's authorized non
 - **WHEN** the watch discovers a different active game while an action for a prior game is uncertain
 - **THEN** pending actions retain their original game and account identities and are reconciled independently
 
+#### Scenario: Wearer has a player game against a guest
+
+- **WHEN** a signed-in player starts a `single` game against a `guest` competitor and opens their paired watch
+- **THEN** the watch offers the active game with the guest's display name and opens the normal player one-scorer scorecard
+
 ### Requirement: Choose a watch scoring gesture comfortably
 
 Both watches SHALL present Tap to score and Swipe left to score as large selectable rows with a recognizable selected state during two-watch scoring. Choosing a preference SHALL save it immediately with no scoring side effect. Automatic navigation to the scoring face SHALL pause during deliberate selection.
@@ -564,13 +597,13 @@ Both watches SHALL present Tap to score and Swipe left to score as large selecta
 
 ### Requirement: Maintain a consistent watch scoreboard
 
-Both watches SHALL show the wearer in the top row and the opponent in the bottom row in either scoring mode. When serve or scoring permission changes, names and scores SHALL keep their positions. The score face SHALL communicate when scoring is controlled by the opponent and prioritize important reconciliation feedback.
+Wear OS SHALL place the wearer on the left and the opponent on the right, with matching bezel progress arcs. Apple Watch SHALL stack full-width scorecards with the wearer above the opponent. In player mode, both watches SHALL keep those positions fixed across serve or permission changes and prioritize reconciliation feedback.
 
 #### Scenario: Another player takes over scoring
 
 - **WHEN** a saved scoring change makes the watch read-only
 - **THEN** the score face identifies that the opponent is scoring and ignores point gestures
-- **AND** changing who scores does not rearrange player rows
+- **AND** changing who scores does not rearrange player positions
 
 #### Scenario: A queued point is rejected or a switch-hands cue occurs
 
@@ -597,3 +630,164 @@ Paired Android and iPhone bridges SHALL NOT publish watch hints or remember `cou
 - **WHEN** a watch running protocol below `v4` requests a snapshot for a `courtside` game
 - **THEN** the paired phone rejects the snapshot with `"This game is scored on a courtside device."` without crashing watch decoding
 - **AND** `single` and `two-watch` games remain accessible on older watches
+
+### Requirement: Minimize watch scoring round trips and idle polling
+
+Both Wear OS and Apple Watch SHALL deliver queued point, correction, and mode mutations directly through their paired phone without blocking behind unrelated game-offer or full-snapshot reads, and their paired phones SHALL confirm each watch mutation in a single backend HTTP request via the compact scoreboard mutation view. Watches SHALL persist outbox state off the UI thread and SHALL avoid redundant polling or Bluetooth refresh storms during active live-hint delivery or on finished games.
+
+#### Scenario: Scorer taps a point on Apple Watch during an active game
+
+- **WHEN** the wearer records a point on Apple Watch while a game is selected
+- **THEN** the watch persists the pending point off `@MainActor` and sends the command immediately to iPhone without waiting for an `.offers` or `.snapshot` round trip
+- **AND** iPhone submits the mutation with `?view=scoreboard` and returns the confirmed snapshot in a single backend HTTP call
+
+#### Scenario: Wear OS receives a live connection ready event
+
+- **WHEN** the Android phone bridge establishes or renews a competition event stream for Wear OS and the competition revision has not changed
+- **THEN** the phone bridge does not push a spurious `changed` Bluetooth wake-up to the watch
+- **AND** Wear OS persists pending commands on a background I/O dispatcher and confirms points in a single backend HTTP round trip without firing periodic `/api/health` warm-up calls
+
+#### Scenario: A watch displays a finished game
+
+- **WHEN** a watch shows a confirmed finished game result
+- **THEN** it stops rapid active-game polling and does not repeatedly fetch active game offers while staying on the result view
+
+### Requirement: Operate a match from a paired watch
+
+When the signed-in wearer operates a live game (`viewerRole: "operator"`), Wear OS and Apple Watch SHALL present a dedicated operator scorecard using direct spatial taps with distinct per-side haptics instead of player-relative tap/swipe gestures. Horizontal swipes SHALL NOT score, holding anywhere SHALL undo the last eligible rally, accidental-input guards SHALL remain active, and management SHALL offer a local side-swap toggle while omitting two-watch controls.
+
+#### Scenario: Operator scores both players on Wear OS
+
+- **WHEN** an operator opens a live game they are scoring on Wear OS and taps the left court half, waits past the lockout, and taps the right court half
+- **THEN** the watch awards one point to the left player with one short pulse, then awards one point to the right player with two short pulses
+- **AND** a horizontal swipe across the live face or a tap in the center seam deadzone records no point
+
+#### Scenario: Operator scores both players on Apple Watch
+
+- **WHEN** an operator opens a live game they are scoring on Apple Watch and taps the top card, waits past the lockout, and taps the bottom card
+- **THEN** the watch awards one point to the top player with upward tactile feedback and then one point to the bottom player with downward tactile feedback
+- **AND** a horizontal swipe across the live face records no point
+
+#### Scenario: Operator swaps table sides locally on watch
+
+- **WHEN** an operator selects Swap sides (Wear OS) or Swap players (Apple Watch) on the management page
+- **THEN** the two player halves/cards swap positions locally on the watch without a server write
+- **AND** subsequent taps on each half/card credit the player currently displayed in that half/card
+
+#### Scenario: Operator undoes the last point by holding on watch
+
+- **WHEN** an operator holds and releases one finger on the live watch face with an eligible point displayed
+- **THEN** the watch undoes that exact latest point (locally if unsent, or via server correction if saved) without awarding a point
+
+#### Scenario: Older watch opens an operator game
+
+- **WHEN** a watch running an earlier scoring protocol (below protocol v3) requests a snapshot for an operator-scored game
+- **THEN** the paired phone rejects the snapshot with a clear message instructing the user to update Uchiva on their watch
+- **AND** player-mode games remain accessible on older watches
+
+#### Scenario: Operator views a completed match on watch
+
+- **WHEN** an operated game finishes with a confirmed winner on Wear OS or Apple Watch
+- **THEN** the watch shows the confirmed winner result and final score without triggering a personal wearer-win celebration aura, and offers Rematch on the final-score face and Finish on the management page when eligible
+
+### Requirement: Recheck game visibility through the paired phone
+
+Wear OS and Apple Watch SHALL use the paired phone's signed-in viewer for game visibility and continue applying watch eligibility rules. The phone SHALL relay only authorized game offers, snapshots, and handoffs. When the phone confirms a game is unavailable to the viewer, both devices SHALL clear the watch's remembered snapshot for that game and stop displaying or replaying actions for it.
+
+#### Scenario: Non-friends play a watch-eligible game
+
+- **WHEN** a signed-in participant plays a watch-eligible game against a registered competitor who is not their friend
+- **THEN** the paired watch can discover and open their own game and use their eligible scoring controls
+
+#### Scenario: A remembered game becomes unavailable
+
+- **WHEN** a paired phone confirms that the last selected watch scoreboard is hidden or missing
+- **THEN** the watch stops displaying that scoreboard, discards pending actions for it, and offers an unavailable state or another authorized game
+
+#### Scenario: The connection drops during authorized scoring
+
+- **WHEN** the watch temporarily loses its phone connection without receiving a confirmed denial
+- **THEN** it retains authorized scoring and retry state under the existing offline scoring rules
+- **AND** the phone rechecks access before relaying actions or sending a new snapshot on reconnect
+
+### Requirement: Keep Apple Watch scoring free from mirrored iPhone Live Activities
+
+Under the default iPhone Live Activity policy, the paired iPhone app SHALL immediately end and suppress any iOS Live Activity for a game while the paired Apple Watch is actively viewing or scoring that game, so watchOS does not mirror a Smart Stack Live Activity panel over the native Apple Watch scoreboard. The iPhone app SHALL expose a persisted Live Activity preference allowing the user to choose **Off while using Apple Watch** (default), **Always on**, or **Off**.
+
+#### Scenario: Player starts a game on iPhone and switches to Apple Watch
+
+- **WHEN** a player starts a live game on iPhone (starting an iPhone Live Activity) and then opens that game on their paired Apple Watch under the default policy
+- **THEN** the paired iPhone ends that game's Live Activity immediately
+- **AND** subsequent live score updates from watch, phone, or server do not restart the Live Activity while the watch remains on that game
+
+#### Scenario: Player plays strictly on iPhone without opening the watch app
+
+- **WHEN** a player views or scores a live non-courtside game on iPhone without opening that game on a paired Apple Watch under the default policy
+- **THEN** the iPhone displays and updates its Lock Screen and Dynamic Island Live Activity normally
+
+#### Scenario: Player disables Live Activities completely on iPhone
+
+- **WHEN** a player selects **Off** for Live Activities in the iPhone account menu
+- **THEN** the iPhone ends any active Uchiva Live Activity immediately and starts no new Live Activities until the user changes the setting
+
+#### Scenario: Player opts into keeping Live Activities on during watch play
+
+- **WHEN** a player selects **Always on** for Live Activities in the iPhone account menu
+- **THEN** the iPhone starts and updates its Live Activity during live non-courtside games even while the paired Apple Watch is open on that game
+
+#### Scenario: Player leaves the game on Apple Watch and returns to iPhone
+
+- **WHEN** the player leaves the game on Apple Watch (returning to Offers/Games) or signs out and later views a live game on iPhone
+- **THEN** the iPhone clears watch suppression for the left game so iPhone-only viewing can display a Live Activity again under the default policy
+
+### Requirement: Sync Wear OS live scores during ambient and wrist-down states
+
+While a live game is selected on Wear OS, the paired Android phone SHALL push authoritative compact snapshots over immediate and durable Wear OS Data Layer channels whenever the competition revision advances. Wear OS SHALL receive and silently apply pushed snapshots during ambient mode or while the live-game service keeps the session active, without playing haptics or accepting scoring input while ambient.
+
+#### Scenario: Opponent scores while Wear OS is in ambient mode
+
+- **WHEN** Wear OS enters ambient mode during a live game and the opponent saves a point
+- **THEN** the paired Android phone fetches and pushes the updated compact snapshot over the Data Layer
+- **AND** Wear OS applies the snapshot silently while ambient so the ambient score and history version reflect the saved point before the wearer wakes the screen
+
+#### Scenario: Wearer wakes Wear OS after a missed update in two-watch mode
+
+- **WHEN** Wear OS wakes from ambient mode after a temporary link pause and initiates wake reconciliation
+- **THEN** Wear OS shows a brief syncing status while confirming the latest snapshot
+- **AND** a two-watch tap during that brief wake reconciliation waits for the wake snapshot to settle before dispatching, avoiding a stale-revision rejection when the opponent already scored
+
+### Requirement: Start a match against another competition opponent from the watch
+
+When the signed-in wearer belongs to an open competition as a roster `player` or `operator` and has no blocking active game, Wear OS and Apple Watch SHALL let the wearer pick an eligible roster opponent, adjust point target (`11` or `21`) and eligible scoring mode (`single` or `two-watch`), and start the game through the paired phone, opening the saved 0–0 scoreboard on confirmation.
+
+#### Scenario: Switch opponents right after finishing a game
+
+- **WHEN** a game finishes in an open competition with three or more roster members and the wearer views the final-score face on Wear OS or Apple Watch
+- **THEN** the watch offers **Next opponent** alongside any eligible **Rematch** action
+- **AND** selecting **Next opponent** opens that competition's roster so the wearer can pick a different opponent and start a new 0–0 game without using the phone
+
+#### Scenario: Start a new match from the idle watch home screen
+
+- **WHEN** the wearer has no active game on Wear OS or Apple Watch and belongs to exactly one open competition
+- **THEN** the watch offers a direct action to pick an opponent from that competition's roster instead of only directing the user to phone or web
+
+#### Scenario: Choose among multiple open competitions
+
+- **WHEN** the wearer has no active game and belongs to multiple open competitions
+- **THEN** the watch lets the wearer select an open competition (ordered by most recent activity) before picking an opponent from its roster
+
+#### Scenario: Roster shows availability, guests, and smart scoring defaults
+
+- **WHEN** the wearer views a competition roster on Wear OS or Apple Watch
+- **THEN** each eligible opponent displays their name, competition win count, a `Guest` badge when applicable, and a `Playing` state when currently in another live game
+- **AND** selecting a registered opponent with `twoWatchEligible: true` preselects two-watch scoring while selecting a guest or unready opponent defaults to one-scorer mode, with one-tap toggles for `11` / `21` and eligible scoring mode
+
+#### Scenario: Lost watch reply during match creation
+
+- **WHEN** the paired phone disconnects before the watch receives confirmation of a watch-initiated game creation
+- **THEN** the watch shows that game creation is unconfirmed and retries the exact same `actionId` on reconnect without creating duplicate games
+
+#### Scenario: Chosen opponent starts another game simultaneously
+
+- **WHEN** another player starts a game with the chosen opponent before the watch request commits
+- **THEN** the backend rejects the request with a busy-player error, no duplicate game is created, and the watch refreshes roster availability and explains why the match could not start
