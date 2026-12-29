@@ -67,8 +67,14 @@ export class PlayersService {
     return { player: privatePlayer(saved) };
   }
 
-  async list(identity: string | PlayerRow | undefined) {
-    await this.resolvePlayer(identity);
-    return { players: (await this.dao.list()).map(publicPlayer) };
+  async search(identity: PlayerRow | undefined, query: string) {
+    const player = await this.resolvePlayer(identity);
+    const quota = await this.dao.takeSearchQuota(player.id);
+    if (!quota) {
+      return null;
+    }
+    return {
+      players: (await this.dao.search(player.id, query)).map(publicPlayer),
+    };
   }
 }

@@ -18,6 +18,7 @@ import {
   visibleCompetition,
   visibleGame,
 } from "./competition-visibility.queries.ts";
+import { completedOpponents } from "./completed-opponents.queries.ts";
 import {
   type CorrectionOperation,
   gameHistoryColumns,
@@ -35,7 +36,6 @@ type CompetitionRow = {
   first_serve_strategy: FirstServeStrategy;
   organizer_id: string | null;
   organizer_name: string | null;
-  organizer_avatar_key: string | null;
   created_at: string;
   ended_at: string | null;
 };
@@ -47,7 +47,6 @@ type RosterRow = {
   id: string;
   role: RosterRole;
   display_name: string;
-  avatar_key: string | null;
 };
 
 export type CompetitionGameRow = {
@@ -85,13 +84,12 @@ export type GameProjection = Pick<
 >;
 
 const competitionView = sql`
-  SELECT s.*, p.display_name AS organizer_name, p.avatar_key AS organizer_avatar_key
+  SELECT s.*, p.display_name AS organizer_name
   FROM competitions AS s LEFT JOIN active_players AS p ON p.id = s.organizer_id`;
 
 const rosterView = sql`
   SELECT r.competition_id, r.member_id AS id, r.role,
-    coalesce(p.display_name, r.guest_name) AS display_name,
-    p.avatar_key
+    coalesce(p.display_name, r.guest_name) AS display_name
   FROM competition_roster AS r LEFT JOIN active_players AS p ON p.id = r.player_id`;
 
 const rosterVisible = sql`(r.role = 'guest' OR p.id IS NOT NULL)`;
@@ -468,6 +466,20 @@ export type { CompetitionRow, RosterRow };
 @Injectable()
 export class CompetitionsDao {
   constructor(@Inject(Database) private readonly database: Database) {}
+
+  rosterSuggestions(viewerId: string) {
+    return this.database.query(
+      sql<{ id: string; display_name: string }>`
+        WITH opponents AS (${completedOpponents(viewerId)})
+        SELECT p.id, p.display_name
+        FROM opponents AS o JOIN active_players AS p ON p.id = o.id
+        WHERE p.approval_status = 'approved' AND p.id <> ${viewerId}
+        GROUP BY p.id, p.display_name
+        ORDER BY count(*) DESC, max(o.created_at) DESC, p.id
+        LIMIT 3
+      `.compile(queries),
+    );
+  }
 
   async find(id: string, viewer?: CompetitionViewer) {
     const [competition] = await this.database.query(

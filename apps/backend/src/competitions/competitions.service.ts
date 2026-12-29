@@ -44,7 +44,6 @@ function competitionView(row: CompetitionRow, roster: RosterRow[]) {
         ? publicPlayer({
             id: row.organizer_id,
             display_name: row.organizer_name,
-            avatar_key: row.organizer_avatar_key,
           })
         : null,
     roster: roster.map((member) => ({
@@ -236,6 +235,12 @@ export class CompetitionsService {
 
   async activeGames(actorId: string) {
     return { games: await this.dao.activeGames(actorId) };
+  }
+
+  async rosterSuggestions(viewerId: string) {
+    return {
+      players: (await this.dao.rosterSuggestions(viewerId)).map(publicPlayer),
+    };
   }
 
   async watchSetup(actorId: string) {

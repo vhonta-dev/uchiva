@@ -26,7 +26,7 @@ import {
 } from "./avatar-store.test-support.js";
 import { postgresTestDatabase } from "./postgres.test-support.js";
 
-test("avatar endpoint serves immutable Cache-Control, ETag 304, and bounded LRU cache hits without GCS reads", async (t) => {
+test("photo authorization precedes the server byte cache and ignores conditional requests", async (t) => {
   const database = await postgresTestDatabase(t);
   const bucket = memoryObjectStore();
   testApplicationKeys(t);
@@ -79,74 +79,103 @@ test("avatar endpoint serves immutable Cache-Control, ETag 304, and bounded LRU 
     body: png,
   });
   assert.equal(upload.status, 201);
-  const avatarUrl = (await upload.json()).player.avatarUrl;
-
+  assert.deepEqual(await upload.json(), alice);
+  const photo = `/api/players/${alice.player.id}/avatar`;
+  const key = await database
+    .prepare("SELECT avatar_key FROM players WHERE id = ?")
+    .bind(alice.player.id)
+    .first("avatar_key");
+  const versioned = `${photo}/${key.split("/").at(-1)}`;
+  const aliceToken = await auth.bearer("alice-cache@example.test");
   const bobToken = await auth.bearer("bob-cache@example.test");
-  // First read hits the cache populated on upload -> 0 GCS reads.
-  const first = await fetch(`${url}${avatarUrl}`, {
-    headers: { Authorization: `Bearer ${bobToken}` },
-  });
-  assert.equal(first.status, 200);
+  const read = (token, path = photo) =>
+    fetch(url + path, {
+      headers: { Authorization: `Bearer ${token}`, "If-None-Match": "*" },
+    });
+  const action = (token, playerId, operation) =>
+    fetch(`${url}/api/me/friendships/${playerId}/${operation}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+  const assertPrivate = (result, status) => {
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    if (status !== 200)
+      assert.ok(!result.headers.get("content-type")?.startsWith("image/"));
+    if (status === 200) assert.equal(result.headers.get("etag"), null);
+  };
+  assertPrivate(await read(aliceToken), 200);
+  assertPrivate(await read(bobToken), 404);
   assert.equal(
-    first.headers.get("cache-control"),
-    "private, max-age=31536000, immutable",
+    (await action(aliceToken, bob.player.id, "request")).status,
+    200,
   );
-  const etag = first.headers.get("etag");
-  assert.ok(etag?.startsWith('"') && etag.endsWith('"'));
+  assertPrivate(await read(bobToken), 404);
   assert.equal(gcsReads, 0);
 
-  // Evict LRU entry and verify cold miss fetches once from GCS, then warms cache.
-  const avatars = app.get(AvatarsService);
-  avatars.cache.delete(
-    avatarUrl.replace("/api/players/", "").replace("/avatar/", "/"),
+  const moderatorEmail = "moderator-cache@example.test";
+  await auth.registerApproved(moderatorEmail, "Moderator");
+  const moderatorToken = await auth.bearer(moderatorEmail);
+  const previousOwner = process.env.UCHIVA_OWNER_FIREBASE_UID;
+  process.env.UCHIVA_OWNER_FIREBASE_UID = testIdentity(moderatorEmail).uid;
+  t.after(() => {
+    if (previousOwner === undefined)
+      delete process.env.UCHIVA_OWNER_FIREBASE_UID;
+    else process.env.UCHIVA_OWNER_FIREBASE_UID = previousOwner;
+  });
+  const moderation = await fetch(`${url}/api/admin/players`, {
+    headers: { Authorization: `Bearer ${moderatorToken}` },
+  });
+  assert.ok(
+    (await moderation.json()).players.some(
+      ({ email }) => email === moderatorEmail,
+    ),
   );
-  const cold = await fetch(`${url}${avatarUrl}`, {
-    headers: { Authorization: `Bearer ${bobToken}` },
-  });
-  assert.equal(cold.status, 200);
+  assertPrivate(await read(moderatorToken), 404);
+
+  assert.equal((await action(bobToken, alice.player.id, "accept")).status, 200);
+  app.get(AvatarsService).cache.delete(key);
+  assertPrivate(await read(bobToken), 200);
+  assertPrivate(await read(bobToken), 200);
   assert.equal(gcsReads, 1);
 
-  const warm = await fetch(`${url}${avatarUrl}`, {
-    headers: { Authorization: `Bearer ${bobToken}` },
+  const previous = process.env.ALLOW_LEGACY_AVATAR_ROUTE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ALLOW_LEGACY_AVATAR_ROUTE;
+    else process.env.ALLOW_LEGACY_AVATAR_ROUTE = previous;
   });
-  assert.equal(warm.status, 200);
-  assert.equal(gcsReads, 1);
+  process.env.ALLOW_LEGACY_AVATAR_ROUTE = "true";
+  assertPrivate(await read(bobToken, versioned), 200);
+  assertPrivate(await read(moderatorToken, versioned), 404);
+  delete process.env.ALLOW_LEGACY_AVATAR_ROUTE;
+  assertPrivate(await read(bobToken, versioned), 410);
 
-  // Conditional request returns 304 Not Modified without hitting GCS.
-  const notModified = await fetch(`${url}${avatarUrl}`, {
-    headers: {
-      Authorization: `Bearer ${bobToken}`,
-      "If-None-Match": etag,
-    },
-  });
-  assert.equal(notModified.status, 304);
-  assert.equal(
-    notModified.headers.get("cache-control"),
-    "private, max-age=31536000, immutable",
-  );
-  assert.equal(notModified.headers.get("etag"), etag);
-  assert.equal(await notModified.text(), "");
-  assert.equal(gcsReads, 1);
+  await database
+    .prepare("UPDATE players SET approval_status = 'suspended' WHERE id = ?")
+    .bind(alice.player.id)
+    .run();
+  assertPrivate(await read(bobToken), 404);
+  assertPrivate(await read(aliceToken), 401);
+  await database
+    .prepare("UPDATE players SET approval_status = 'approved' WHERE id = ?")
+    .bind(alice.player.id)
+    .run();
 
-  // Removing the avatar immediately returns 404 even when If-None-Match matches.
   const removed = await fetch(`${url}/api/me/avatar/remove`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${await auth.bearer("alice-cache@example.test")}`,
+      Authorization: `Bearer ${aliceToken}`,
     },
     body: "{}",
   });
   assert.equal(removed.status, 201);
-  assert.equal(alice.player.id.length, 36);
-  assert.equal(bob.player.id.length, 36);
-  const stale = await fetch(`${url}${avatarUrl}`, {
-    headers: {
-      Authorization: `Bearer ${bobToken}`,
-      "If-None-Match": etag,
-    },
-  });
-  assert.equal(stale.status, 404);
+  assert.deepEqual(await removed.json(), alice);
+  assertPrivate(await read(bobToken), 404);
 });
 
 test("CompetitionEventsService handles TCP backpressure via drain instead of dropping the subscriber", async (t) => {
@@ -332,6 +361,14 @@ test("runHousekeeping drains due deletions, expired tombstones, expired/revoked 
     )
     .run();
 
+  await database
+    .prepare(`
+    INSERT INTO player_search_quotas (player_id, window_start, searches)
+    VALUES (?, statement_timestamp() - interval '1 minute', 30)
+  `)
+    .bind(activePlayer)
+    .run();
+
   const summary = await runHousekeeping({
     database: app.get(Database),
     deletionDao: app.get(AccountDeletionDao),
@@ -372,6 +409,7 @@ test("runHousekeeping drains due deletions, expired tombstones, expired/revoked 
     activeSession,
   );
 
+  assert.equal(summary.searchQuotasPruned, 1);
   assert.equal(summary.avatarsPurged, 1);
   assert.equal(await bucket.head(retiredEligible), null);
   assert.ok(await bucket.head(retiredFuture));

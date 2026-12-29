@@ -176,6 +176,22 @@ test("NestJS player and competition API persists and authorizes requests through
       expectedStatuses.includes(response.status),
       `Expected ${expectedStatuses}, received ${response.status}: ${JSON.stringify(body)}`,
     );
+    const selfAccountRoute =
+      path === "me" ||
+      path === "me/profile" ||
+      path === "me/avatar" ||
+      path === "me/avatar/remove" ||
+      path === "me/deletion" ||
+      path === "session/bootstrap" ||
+      path === "session/registration";
+    if (!path.startsWith("admin/")) {
+      assert.doesNotMatch(
+        JSON.stringify(body),
+        selfAccountRoute
+          ? /"(?:avatarUrl|avatarVersion|avatarKey|avatar_key)"\s*:/
+          : /"(?:email|avatarUrl|avatarVersion|avatarKey|avatar_key)"\s*:/,
+      );
+    }
     if (code) {
       assert.equal(body.code, code);
       assert.equal(typeof body.message, "string");
@@ -224,7 +240,6 @@ test("NestJS player and competition API persists and authorizes requests through
     player: {
       id: alexId,
       displayName: "Alex",
-      avatarUrl: null,
       email: alex,
     },
   });
@@ -236,8 +251,7 @@ test("NestJS player and competition API persists and authorizes requests through
   const {
     player: { id: patId },
   } = await registration(pat, "Pat");
-  const creator = { id: alexId, displayName: "Alex", avatarUrl: null };
-  const opponent = { id: samId, displayName: "Sam", avatarUrl: null };
+  const creator = { id: alexId, displayName: "Alex" };
   await request("me/profile", {
     data: { displayName: "Changed" },
     status: 401,
@@ -271,9 +285,9 @@ test("NestJS player and competition API persists and authorizes requests through
     }),
     { player: { ...profile.player, displayName: "Alex Updated" } },
   );
-  const publicProfile = (await request("players", { email: sam })).players.find(
-    ({ id }) => id === alexId,
-  );
+  const [publicProfile] = (
+    await request("players/search", { email: sam, data: { query: "alex" } })
+  ).players;
   assert.deepEqual(publicProfile, { ...creator, displayName: "Alex Updated" });
   assert.deepEqual(
     await request("me/profile", {
@@ -283,11 +297,7 @@ test("NestJS player and competition API persists and authorizes requests through
     profile,
   );
   assert.deepEqual(await request("players", { email: sam }), {
-    players: [
-      creator,
-      { id: patId, displayName: "Pat", avatarUrl: null },
-      opponent,
-    ],
+    players: [{ id: samId, displayName: "Sam" }],
   });
 
   await request("games", { email: alex, status: 404 });
@@ -358,30 +368,39 @@ test("NestJS player and competition API persists and authorizes requests through
   assert.equal(malformedPhoto.status, 400);
   const uploaded = await upload(image);
   assert.equal(uploaded.status, 201);
-  const firstUrl = (await uploaded.json()).player.avatarUrl;
-  assert.ok(firstUrl.startsWith(`/api/players/${alexId}/avatar/`));
-  const readPhoto = async (url, email) => {
+  assert.deepEqual(await uploaded.json(), profile);
+  const photoUrl = `/api/players/${alexId}/avatar`;
+  const readPhoto = async (email) => {
     const token = await authFixture.bearer(email);
-    return fetchHttp(appUrl + url, {
+    return fetchHttp(appUrl + photoUrl, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   };
-  assert.equal((await readPhoto(firstUrl)).status, 401);
-  const savedPhoto = await readPhoto(firstUrl, sam);
+  assert.equal((await readPhoto()).status, 401);
+  const savedPhoto = await readPhoto(sam);
   assert.equal(savedPhoto.headers.get("content-type"), "image/webp");
-  const metadata = await sharp(
-    Buffer.from(await savedPhoto.arrayBuffer()),
-  ).metadata();
+  const originalPhoto = Buffer.from(await savedPhoto.arrayBuffer());
+  const metadata = await sharp(originalPhoto).metadata();
   assert.equal(metadata.width, 256);
   failAvatarUpload = true;
   assert.equal((await upload(image)).status, 503);
   failAvatarUpload = false;
-  assert.equal((await readPhoto(firstUrl, sam)).status, 200);
-  const replaced = await upload(image);
+  assert.deepEqual(
+    Buffer.from(await (await readPhoto(sam)).arrayBuffer()),
+    originalPhoto,
+  );
+  const green = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "green" },
+  })
+    .png()
+    .toBuffer();
+  const replaced = await upload(green);
   assert.equal(replaced.status, 201);
-  const secondUrl = (await replaced.json()).player.avatarUrl;
-  assert.notEqual(firstUrl, secondUrl);
-  assert.equal((await readPhoto(firstUrl, sam)).status, 404);
+  assert.deepEqual(await replaced.json(), profile);
+  assert.notDeepEqual(
+    Buffer.from(await (await readPhoto(sam)).arrayBuffer()),
+    originalPhoto,
+  );
   const { AvatarsService } = await import(
     "../apps/backend/dist/players/avatars.service.js"
   );
@@ -397,7 +416,7 @@ test("NestJS player and competition API persists and authorizes requests through
   await cleanWithDatabaseClock();
   assert.equal((await bucket.list()).objects.length, 1);
   await request("me/avatar/remove", { email: alex, data: {}, status: 201 });
-  assert.equal((await readPhoto(secondUrl, sam)).status, 404);
+  assert.equal((await readPhoto(sam)).status, 404);
   assert.equal((await bucket.list()).objects.length, 1);
   await cleanWithDatabaseClock();
   assert.equal((await bucket.list()).objects.length, 0);
@@ -424,11 +443,17 @@ test("NestJS player and competition API persists and authorizes requests through
   const signup = await bootstrap.bootstrapFirebase(testIdentity(newEmail));
   assert.equal(signup.kind, "registration");
   assert.equal(await countSessions(), baselineSessions + 1);
-  assert.equal(
-    (await bootstrap.firebaseRegistrationProfile(signup.registrationToken))
-      .email,
-    newEmail,
+  assert.equal(signup.email, newEmail);
+  assert.deepEqual(
+    await bootstrap.firebaseRegistrationProfile(signup.registrationToken),
+    signup,
   );
+  await request("session/registration", {
+    token: signup.registrationToken,
+    data: { displayName: "Injected email", email: newEmail },
+    status: 400,
+    code: "INVALID_INPUT",
+  });
   await request("competitions", {
     email: newEmail,
     status: 401,
@@ -457,6 +482,11 @@ test("NestJS player and competition API persists and authorizes requests through
   );
   const registered = success.value;
   assert.equal(registered.kind, "session");
+  assert.deepEqual(Object.keys(registered.player).sort(), [
+    "displayName",
+    "email",
+    "id",
+  ]);
   assert.equal(registered.player.email, newEmail);
   assert.equal(registered.player.displayName, "New Player");
   assert.deepEqual(
@@ -667,7 +697,6 @@ test("NestJS player and competition API persists and authorizes requests through
     {
       id: samId,
       displayName: "Sam Updated",
-      avatarUrl: null,
       role: "player",
     },
   );
@@ -1323,8 +1352,12 @@ async function checkFriendshipApi(
   });
   await send(alex, randomUUID(), { status: 404, code: "PLAYER_NOT_FOUND" });
 
-  const outgoing = { playerId: samId, status: "outgoing" };
-  const incoming = { playerId: alexId, status: "incoming" };
+  const outgoing = { playerId: samId, displayName: "Sam", status: "outgoing" };
+  const incoming = {
+    playerId: alexId,
+    displayName: "Alex",
+    status: "incoming",
+  };
   assert.deepEqual(await send(alex, samId), outgoing);
   assert.deepEqual(await send(alex, samId), outgoing);
   assert.deepEqual(await send(sam, alexId), incoming);
@@ -1337,17 +1370,18 @@ async function checkFriendshipApi(
   assert.deepEqual(await list(sam), { relationships: [incoming] });
   assert.deepEqual(await list(pat), { relationships: [] });
 
-  const accepted = { playerId: alexId, status: "friends" };
+  const accepted = { playerId: alexId, displayName: "Alex", status: "friends" };
   assert.deepEqual(
     await Promise.all([accept(sam, alexId), accept(sam, alexId)]),
     [accepted, accepted],
   );
   assert.deepEqual(await list(sam), { relationships: [accepted] });
   assert.deepEqual(await list(alex), {
-    relationships: [{ playerId: samId, status: "friends" }],
+    relationships: [{ playerId: samId, displayName: "Sam", status: "friends" }],
   });
   assert.deepEqual(await send(alex, samId), {
     playerId: samId,
+    displayName: "Sam",
     status: "friends",
   });
 
@@ -1656,14 +1690,13 @@ async function checkCompetitionApi(
   assert.equal(competition.name, "Friday Doubles");
   assert.equal(competition.type, "free-form");
   assert.deepEqual(competition.roster, [
-    { id: alexId, displayName: "Alex", avatarUrl: null, role: "player" },
-    { id: patId, displayName: "Pat", avatarUrl: null, role: "player" },
-    { id: samId, displayName: "Sam", avatarUrl: null, role: "player" },
+    { id: alexId, displayName: "Alex", role: "player" },
+    { id: patId, displayName: "Pat", role: "player" },
+    { id: samId, displayName: "Sam", role: "player" },
   ]);
   assert.deepEqual(competition.organizer, {
     id: alexId,
     displayName: "Alex",
-    avatarUrl: null,
   });
   assert.deepEqual(competition.games, []);
   assert.deepEqual(await request(competitionPath, { email: pat }), {
@@ -2469,7 +2502,12 @@ test("account deletion completes durable, verified erasure while unrelated scori
     400,
   );
   const options = await send("me/deletion", departed);
-  assert.equal(options.player.id, departed.id);
+  assert.deepEqual(options.player, {
+    id: departed.id,
+    displayName: departed.name,
+    email: departed.email,
+  });
+  assert.equal(options.email, departed.email);
   assert.equal(options.competitions.length, 2);
   assert.ok(
     options.competitions.every(
@@ -2549,9 +2587,9 @@ test("account deletion completes durable, verified erasure while unrelated scori
   await point(rematch, maya, maya, 404);
   await point(rematch, departed, departed, 401);
   assert.ok(
-    (await send("players", maya)).players.every(
-      (player) => player.id !== departed.id,
-    ),
+    (
+      await send("players/search", maya, { query: departed.name })
+    ).players.every((player) => player.id !== departed.id),
   );
   assert.deepEqual((await send("me/friendships", maya)).relationships, []);
   assert.ok(
@@ -2559,15 +2597,17 @@ test("account deletion completes durable, verified erasure while unrelated scori
       ({ id }) => id !== departed.id,
     ),
   );
-  const avatar = await http(
-    `${appUrl}/api/players/${photo.replace("/", "/avatar/")}`,
-    {
-      headers: {
-        Authorization: `Bearer ${await authFixture.bearer(maya.email)}`,
-      },
-    },
+  assert.ok(
+    (await send("players", maya)).players.every(({ id }) => id !== departed.id),
   );
+  const avatar = await http(`${appUrl}/api/players/${departed.id}/avatar`, {
+    headers: {
+      Authorization: `Bearer ${await authFixture.bearer(maya.email)}`,
+      "If-None-Match": "*",
+    },
+  });
   assert.equal(avatar.status, 404);
+  assert.equal(avatar.headers.get("cache-control"), "private, no-store");
 
   const { AccountDeletionService } = await import(
     "../apps/backend/dist/account-deletion/account-deletion.service.js"

@@ -4,23 +4,28 @@
 
 ### Requirement: Limit player data in non-admin responses
 
-Non-admin Uchiva API responses SHALL omit player email addresses. Only authorized owner administration SHALL expose verified emails. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
+Non-admin Uchiva API responses SHALL omit other players' email addresses. Only verified self-account flows (session bootstrap, registration or approval status, self-profile reads and updates, self-service photo updates, and verified account deletion) and authorized owner administration SHALL include a verified email address. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
 
 #### Scenario: An app retrieves its own account
 
-- **WHEN** a caller bootstraps or renews a session, checks registration or approval status, loads or edits a profile, or opens verified account deletion
-- **THEN** the response gives the information needed to complete the flow without including an email address or photo information
+- **WHEN** a caller bootstraps a session, checks registration or approval status, loads or edits their own profile, changes their own photo, or opens verified account deletion
+- **THEN** the account or registration response includes the caller's own verified email and omits photo information
+
+#### Scenario: A caller renews a session
+
+- **WHEN** a caller renews their session
+- **THEN** the renewal returns session credentials or expiration details, and the caller can retrieve their verified email through their self-profile
 
 #### Scenario: A viewer reads other players in context
 
-- **WHEN** a caller reads a search result, friendship, competition roster, scoreboard, invitation, or statistics response containing another player
-- **THEN** the response contains only the player identity and fields needed for that workflow, regardless of friendship or game access
+- **WHEN** a caller reads a player list, search result, friendship, competition roster, scoreboard, invitation, or statistics response containing another player
+- **THEN** the response contains only the player identity and fields needed for that workflow, omitting email addresses and photo information regardless of friendship or game access
 
 #### Scenario: The owner reviews player accounts
 
 - **WHEN** the authorized owner opens the moderation API
 - **THEN** the owner can still see the verified email needed for moderation
-- **AND** the same account receives no email fields through a regular app route
+- **AND** other players' emails never appear on regular app routes
 
 ### Requirement: Find eligible players by display name
 
@@ -47,6 +52,16 @@ Approved registered players SHALL be able to search for other approved active pl
 
 - **WHEN** an approved player exceeds their search quota across sessions
 - **THEN** the request returns a rate-limit error with a retry time and no results
+
+### Requirement: Scope the player list
+
+`GET /api/players` SHALL return only the approved caller and their active, approved accepted friends. It SHALL preserve the `players` response array and include only player IDs and display names. The response SHALL be private and non-storable.
+
+#### Scenario: A player opens roster selection
+
+- **WHEN** an approved player requests the player list
+- **THEN** the response includes their own entry for roster creation and the entries for their active, approved accepted friends
+- **AND** pending requests, unrelated players, suspended or otherwise unapproved accounts, players pending deletion, and guests are absent
 
 ## MODIFIED Requirements
 
@@ -204,4 +219,4 @@ The iPhone app SHALL let a verified new player register an approved profile with
 
 **Reason**: Downloading the directory exposes the population of registered players to any approved account.
 
-**Migration**: Use authenticated display-name search and the viewer's own scoped relationship and competition data.
+**Migration**: Use authenticated display-name search and the viewer's own scoped relationship and competition data. The existing list route is limited to the caller and eligible accepted friends.

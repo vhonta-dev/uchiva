@@ -21,6 +21,7 @@ import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
 import dev.vhonta.uchiva.mobile.ui.stats.StatsScreenState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 internal class UchivaViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as UchivaApplication
@@ -143,8 +144,7 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
 
     fun saveProfile(ownerId: String, update: ProfileUpdate, onSaved: () -> Unit) =
         requests.run(fallback = "Could not update your profile. Try again.") {
-            val saved = session.updatePlayerProfile(ownerId, update)
-            directory.replacePlayer(saved)
+            session.updatePlayerProfile(ownerId, update)
             onSaved()
             coroutineScope {
                 val dirTask = async { directory.load() }
@@ -159,6 +159,7 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
     fun updateForeground(active: Boolean) {
         competition.updateForeground(active)
         invitations.updateForeground(active)
+        if (active && session.account?.player != null) viewModelScope.launch { directory.load() }
     }
 
     private suspend fun loadCompetitions() = coroutineScope {

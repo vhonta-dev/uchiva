@@ -15,7 +15,7 @@ export function Registration({ email }: { email: string }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (name.trim() && !registration.isPending) {
-      registration.mutate({ displayName: name.trim(), email });
+      registration.mutate({ displayName: name.trim() });
     }
   }
 

@@ -1,4 +1,13 @@
-import { Body, Controller, Get, HttpCode, Inject, Post } from "@nestjs/common";
+import type { ServerResponse } from "node:http";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Res,
+} from "@nestjs/common";
 import { apiError, apiValidation } from "../../api-errors.ts";
 import type { PlayerRow } from "../../infrastructure/database/schema.ts";
 import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
@@ -41,8 +50,41 @@ export class PlayersController {
     return this.players.updateProfile(player, update);
   }
 
-  @Get("players")
-  list(@VerifiedPlayer() player: PlayerRow | undefined) {
-    return this.players.list(player);
+  @Post("players/search")
+  @HttpCode(200)
+  async search(
+    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const raw =
+      body &&
+      typeof body === "object" &&
+      Object.keys(body).length === 1 &&
+      "query" in body
+        ? body.query
+        : undefined;
+    const query = typeof raw === "string" ? raw.trim().normalize("NFC") : "";
+    if (
+      !query ||
+      Array.from(query).length > 160 ||
+      /\p{Cc}/u.test(String(raw))
+    ) {
+      throw apiError(
+        400,
+        "INVALID_INPUT",
+        "Enter a player name up to 160 characters.",
+      );
+    }
+    const result = await this.players.search(player, query);
+    if (!result) {
+      response.setHeader("Retry-After", "60");
+      throw apiError(
+        429,
+        "PLAYER_SEARCH_THROTTLED",
+        "Too many searches. Try again in a minute.",
+      );
+    }
+    return result;
   }
 }

@@ -82,36 +82,53 @@ struct AvatarStack: View {
 struct CreateCompetitionView: View {
     let directory: Directory
     let store: CompetitionStore
-    let playerId: String
+    let organizer: Player
     let created: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var organizerIsOperator = false
-    @State private var memberRoles: [String: RosterRole] = [:]
+    @State private var choices: [String: RosterRole] = [:]
+    @State private var deselected: Set<String> = []
+    @State private var chosenPlayers: [String: Player] = [:]
+    @State private var search = PlayerSearch()
+    @State private var frequent: [Player] = []
+    @State private var suggestionProblem: String?
     @State private var guestDraft = ""
     @State private var guests: [String] = []
     @State private var guestError: String?
     @State private var strategy = ServeStrategy.alternate
-    @State private var appliedSuggestions = false
+
+    private var friends: [Player] {
+        (directory.relationships ?? []).filter { $0.status == .friends }.map(\.player).sorted(by: byName)
+    }
+
+    private func byName(_ first: Player, _ second: Player) -> Bool {
+        let order = first.displayName.localizedCaseInsensitiveCompare(second.displayName)
+        return order == .orderedSame ? first.id < second.id : order == .orderedAscending
+    }
+
+    private func role(for player: Player) -> RosterRole? {
+        if player.id == organizer.id { return organizerIsOperator ? .operatorRole : .player }
+        if deselected.contains(player.id) { return nil }
+        return choices[player.id] ?? (friends.contains { $0.id == player.id } ? .player : nil)
+    }
+
+    private var roster: [Player] {
+        var seen = Set<String>()
+        return ([organizer] + friends + chosenPlayers.values.sorted(by: byName))
+            .filter { seen.insert($0.id).inserted }
+    }
 
     private var selectedPlayerIds: [String] {
-        var ids = memberRoles.compactMap { $0.value == .player ? $0.key : nil }
-        if !organizerIsOperator { ids.append(playerId) }
-        return ids
+        roster.filter { role(for: $0) == .player }.map(\.id)
     }
 
     private var selectedOperatorIds: [String] {
-        var ids = memberRoles.compactMap { $0.value == .operatorRole ? $0.key : nil }
-        if organizerIsOperator { ids.append(playerId) }
-        return ids
+        roster.filter { role(for: $0) == .operatorRole }.map(\.id)
     }
 
     private var competitorNames: [String] {
-        let selectedIds = Set(selectedPlayerIds + selectedOperatorIds)
-        let memberNames = (directory.players ?? [])
-            .filter { selectedIds.contains($0.id) }
-            .map(\.displayName)
-        return memberNames + guests
+        roster.filter { role(for: $0) != nil }.map(\.displayName) + guests
     }
 
     var body: some View {
@@ -132,31 +149,28 @@ struct CreateCompetitionView: View {
                     }
                 }
                 Section("Registered members") {
-                    if let players = directory.players {
-                        ForEach(players.filter { $0.id != playerId }) { player in
-                            HStack {
-                                Toggle(player.displayName, isOn: Binding(
-                                    get: { memberRoles[player.id] != nil },
-                                    set: { selected in
-                                        if selected { memberRoles[player.id] = .player }
-                                        else { memberRoles.removeValue(forKey: player.id) }
-                                    }
-                                ))
-                                if let role = memberRoles[player.id] {
-                                    Button(role == .operatorRole ? "Operator" : "Player") {
-                                        memberRoles[player.id] = role == .operatorRole ? .player : .operatorRole
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .buttonStyle(.bordered)
-                                }
-                            }
-                        }
-                    } else if let problem = directory.problem {
-                        Text(problem)
-                        Button("Retry") { Task { await loadPlayers() } }
-                    } else {
-                        ProgressView("Loading roster")
+                    if directory.relationshipProblem != nil {
+                        Text("Friend suggestions are unavailable.").foregroundStyle(.secondary)
                     }
+                    if suggestionProblem != nil {
+                        Text("Frequent opponents are unavailable.").foregroundStyle(.secondary)
+                    }
+                    PlayerSearchField(search: search, directory: directory)
+                }
+                let friendIds = Set(friends.map(\.id))
+                let opponents = frequent.filter { !friendIds.contains($0.id) }
+                let suggestedIds = Set((friends + opponents).map(\.id))
+                let request = search.request(viewer: directory.session.scope)
+                let matches = (try? search.result(for: request)?.get()) ?? []
+                let results = matches.filter { !suggestedIds.contains($0.id) }
+                let shownIds = Set((friends + opponents + results).map(\.id))
+                let selected = chosenPlayers.values.filter { !shownIds.contains($0.id) }.sorted(by: byName)
+                rosterSection("Suggested friends", players: friends)
+                rosterSection("Frequent opponents", players: opponents)
+                rosterSection("Selected players", players: selected)
+                rosterSection("Search results", players: results)
+                if !matches.isEmpty && results.isEmpty {
+                    Text("Matching players are in your suggestions.").foregroundStyle(.secondary)
                 }
                 Section("Guests") {
                     HStack {
@@ -204,7 +218,12 @@ struct CreateCompetitionView: View {
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || competitorNames.count < 2 || store.working)
                 }
             }
-            .task { await loadPlayers() }
+            .task { await directory.load() }
+            .task {
+                do { frequent = try await directory.rosterSuggestions() }
+                catch is CancellationError { }
+                catch { if !Task.isCancelled { suggestionProblem = error.localizedDescription } }
+            }
         }
     }
 
@@ -221,13 +240,36 @@ struct CreateCompetitionView: View {
         guestError = nil
     }
 
-    private func loadPlayers() async {
-        await directory.load()
-        if !appliedSuggestions, directory.players != nil {
-            appliedSuggestions = true
-            for friendId in directory.friends where friendId != playerId {
-                memberRoles[friendId] = .player
+    @ViewBuilder private func rosterSection(_ title: String, players: [Player]) -> some View {
+        if !players.isEmpty {
+            Section(title) {
+                ForEach(players) { player in
+                    HStack {
+                        Toggle(player.displayName, isOn: Binding(
+                            get: { role(for: player) != nil },
+                            set: { select(player, role: $0 ? .player : nil) }
+                        ))
+                        if let role = role(for: player) {
+                            Button(role == .operatorRole ? "Operator" : "Player") {
+                                select(player, role: role == .operatorRole ? .player : .operatorRole)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    private func select(_ player: Player, role: RosterRole?) {
+        choices[player.id] = role
+        if role == nil {
+            deselected.insert(player.id)
+            chosenPlayers.removeValue(forKey: player.id)
+        } else {
+            deselected.remove(player.id)
+            chosenPlayers[player.id] = player
         }
     }
 

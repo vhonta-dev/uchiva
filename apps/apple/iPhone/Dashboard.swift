@@ -81,13 +81,20 @@ struct Dashboard: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { invitationNotice }
         .sheet(isPresented: $creating) {
-            CreateCompetitionView(directory: directory, store: competitions, playerId: player.id) {
+            CreateCompetitionView(directory: directory, store: competitions, organizer: player) {
                 page = .competitions
                 competitionsPath = [.competition($0)]
             }
         }
         .task(id: scenePhase) {
-            if scenePhase == .active { await competitions.pollInvitations() }
+            if scenePhase == .active {
+                async let relationships: Void = directory.load()
+                await competitions.pollInvitations()
+                await relationships
+            }
+        }
+        .task(id: page) {
+            if page != .players { await directory.load() }
         }
         .onAppear { openPendingDeepLink() }
         .onChange(of: deepLinkGame) { _, _ in openPendingDeepLink() }

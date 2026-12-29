@@ -54,14 +54,16 @@ internal fun Directory(
     var selectedUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> selectedUri = uri }
 
+    val search = rememberPlayerSearch(profile.id, directory)
+
     PullToRefreshBox(
         isRefreshing = busy,
         onRefresh = refresh,
         modifier = Modifier.fillMaxSize(),
     ) {
-        val others = remember(directory.players, profile.id) {
-            directory.players?.filter { it.id != profile.id }
-        }
+        val relationships = directory.relationships.orEmpty()
+        val knownIds = relationships.mapTo(mutableSetOf()) { it.playerId }
+        val matches = search.players.filterNot { it.id in knownIds }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
@@ -96,7 +98,7 @@ internal fun Directory(
                                 enabled = !busy,
                                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             ) { Text("Photo") }
-                            if (profile.avatarUrl != null) {
+                            if (directory.selfHasPhoto) {
                                 TextButton(onClick = { saveAvatar(null) }, enabled = !busy) {
                                     Text("Remove", color = MaterialTheme.colorScheme.error)
                                 }
@@ -105,45 +107,29 @@ internal fun Directory(
                     }
                 }
             }
-            if (!others.isNullOrEmpty()) {
-                item {
-                    Text(
-                        "Community",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+            item {
+                Text("Friends and requests", style = MaterialTheme.typography.titleMedium)
+                val error = directory.relationshipError
+                if (error != null) {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = refresh, enabled = !busy) { Text("Retry relationships") }
+                } else if (directory.relationships == null) {
+                    Text("Loading relationships…")
+                } else if (relationships.isEmpty()) {
+                    Text("No friends or requests yet.", color = palette.mutedText)
                 }
-                items(others, key = { it.id }) { player ->
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = uchivaCardColors(),
-                        border = uchivaCardBorder(),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            PlayerAvatar(directory::avatar, player, size = 38.dp)
-                            Text(player.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                            val friendships = directory.friendships
-                            if (friendships != null) {
-                                when (friendships[player.id]) {
-                                    FriendshipStatus.Friends -> Text("Friends", style = MaterialTheme.typography.labelMedium, color = palette.openFg)
-                                    FriendshipStatus.Outgoing -> Text("Requested", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
-                                    FriendshipStatus.Incoming -> TextButton(
-                                        onClick = { updateFriendship(player.id, true) },
-                                        enabled = !busy,
-                                    ) { Text("Accept") }
-                                    null -> TextButton(
-                                        onClick = { updateFriendship(player.id, false) },
-                                        enabled = !busy,
-                                    ) { Text("Add friend") }
-                                }
-                            }
-                        }
-                    }
+            }
+            items(relationships, key = { it.playerId }) { relationship ->
+                DirectoryPlayerRow(directory, relationship.player, relationship.status, busy, updateFriendship)
+            }
+            item {
+                PlayerSearch(search, enabled = !busy)
+                if (search.players.isNotEmpty() && matches.isEmpty()) {
+                    Text("Matching players are in your relationships above.", color = palette.mutedText)
                 }
+            }
+            items(matches, key = { it.id }) { player ->
+                DirectoryPlayerRow(directory, player, null, busy, updateFriendship)
             }
         }
     }
@@ -159,6 +145,39 @@ internal fun Directory(
         AvatarCropDialog(directory, uri, onCancel = { selectedUri = null }) { bytes ->
             saveAvatar(bytes)
             selectedUri = null
+        }
+    }
+}
+
+@Composable
+private fun DirectoryPlayerRow(
+    directory: PlayerDirectoryState,
+    player: Player,
+    status: FriendshipStatus?,
+    busy: Boolean,
+    updateFriendship: (String, Boolean) -> Unit,
+) {
+    val palette = LocalUchivaPalette.current
+    Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PlayerAvatar(directory::avatar, player, size = 38.dp)
+            Text(player.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            when (status) {
+                FriendshipStatus.Friends -> Text("Friends", style = MaterialTheme.typography.labelMedium, color = palette.openFg)
+                FriendshipStatus.Outgoing -> Text("Requested", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                FriendshipStatus.Incoming -> TextButton(
+                    onClick = { updateFriendship(player.id, true) },
+                    enabled = !busy,
+                ) { Text("Accept") }
+                null -> TextButton(
+                    onClick = { updateFriendship(player.id, false) },
+                    enabled = !busy,
+                ) { Text("Add friend") }
+            }
         }
     }
 }

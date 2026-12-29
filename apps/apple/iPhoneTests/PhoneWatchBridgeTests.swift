@@ -234,12 +234,22 @@ final class PhoneWatchBridgeTests: XCTestCase {
             XCTAssertEqual(setupReply.status, .ok)
             XCTAssertEqual(setupReply.competitions?.first?.competitionName, "Saturday Party")
             XCTAssertEqual(setupReply.competitions?.first?.opponents.first?.twoWatchEligible, true)
+            XCTAssertEqual(setupReply.competitions?.first?.opponents.first?.name, "Liam")
 
             let createdReply = await bridge.receive(createReq)
             XCTAssertEqual(createdReply.status, .saved)
             XCTAssertEqual(createdReply.actionId, actionId)
             XCTAssertEqual(createdReply.snapshot?.game.gameId, createdGameId)
             XCTAssertEqual(createdReply.snapshot?.scoringMode, .twoWatch)
+            XCTAssertEqual(createdReply.snapshot?.players.map(\.name), ["Nazar", "Liam"])
+            XCTAssertEqual(createdReply.snapshot?.players.map(\.score), [0, 0])
+            if let wire = try? JSONEncoder().encode(createdReply) {
+                let payload = String(decoding: wire, as: UTF8.self)
+                XCTAssertFalse(payload.contains("email"))
+                XCTAssertFalse(payload.contains("avatar"))
+            } else {
+                XCTFail("Could not encode the watch reply")
+            }
             XCTAssertTrue(LiveActivityManager.shared.isSuppressed(GameReference(competitionId: competitionId, gameId: createdGameId)))
         }
         XCTAssertNotNil(recorded)

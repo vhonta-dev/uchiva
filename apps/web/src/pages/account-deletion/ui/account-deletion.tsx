@@ -121,12 +121,14 @@ export function AccountDeletion() {
             }}
           >
             <p>
-              Verified as{" "}
-              <strong>
-                {options.data.player?.displayName ?? options.data.email}
-              </strong>
-              {options.data.player ? ` (${options.data.player.email})` : "."}
+              Signed in as <strong>{options.data.email}</strong>.
             </p>
+            {options.data.player && (
+              <p>
+                Uchiva profile to delete{" "}
+                <strong>{options.data.player.displayName}</strong>.
+              </p>
+            )}
             <p>
               Deletion removes your Uchiva identity and any associated profile,
               photos, friendships, matches and history. Affected live games

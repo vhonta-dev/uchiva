@@ -6,14 +6,18 @@ import {
 } from "@/entities/competition";
 import {
   Avatar,
+  avatarQuery,
   currentPlayerQuery,
   friendshipsQuery,
+  type Player,
+  PlayerSearch,
   type Profile,
   type ProfileUpdate,
-  playersQuery,
+  type Relationship,
   saveAvatar,
   updateFriendship,
   updateProfile,
+  usePlayerSearch,
 } from "@/entities/player";
 import { webSignedOut } from "@/shared/api/web-session";
 import { Loading, RequestError } from "@/shared/ui/request-state";
@@ -39,21 +43,30 @@ export function PlayersPage({ profile }: { profile: Profile }) {
       setEditingPlayer(undefined);
       await Promise.all([
         client.invalidateQueries({ queryKey }),
-        client.invalidateQueries({ queryKey: playersQuery.queryKey }),
+        client.invalidateQueries({ queryKey: ["player-search"] }),
         client.invalidateQueries({ queryKey: competitionsQuery.queryKey }),
         client.invalidateQueries({ queryKey: competitionDetailKey }),
       ]);
     },
   });
+  const selfPhoto = useQuery(avatarQuery(profile.id, profile.id));
   const avatar = useMutation({
     mutationFn: saveAvatar,
     onSuccess: async (saved) => {
+      if (
+        webSignedOut() ||
+        client.getQueryData(currentPlayerQuery.queryKey)?.player?.id !==
+          saved.player.id
+      )
+        return;
       setPhoto(undefined);
       client.setQueryData(currentPlayerQuery.queryKey, saved);
-      await client.invalidateQueries();
+      await client.invalidateQueries({
+        queryKey: ["avatar", saved.player.id, saved.player.id],
+      });
     },
   });
-  const players = useQuery(playersQuery);
+  const search = usePlayerSearch(profile.id);
   const friendshipOptions = friendshipsQuery(profile.id);
   const friendships = useQuery(friendshipOptions);
   const friendship = useMutation({
@@ -69,18 +82,56 @@ export function PlayersPage({ profile }: { profile: Profile }) {
           saved,
         ],
       }));
-      void client.invalidateQueries({ queryKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({
+          queryKey: ["avatar", profile.id, saved.playerId],
+        }),
+      ]);
     },
   });
-  const relationships = new Map(
-    friendships.data?.relationships.map(({ playerId, status }) => [
-      playerId,
-      status,
-    ]),
-  );
-  const otherPlayers = players.data?.players.filter(
-    (player) => player.id !== profile.id,
-  );
+  const relationships = friendships.isSuccess
+    ? friendships.data.relationships
+    : [];
+  const relatedIds = new Set(relationships.map(({ playerId }) => playerId));
+
+  function playerRow(player: Player, status?: Relationship["status"]) {
+    const incoming = status === "incoming";
+    return (
+      <li
+        key={player.id}
+        className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2"
+      >
+        <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
+          <Avatar player={player} /> {player.displayName}
+        </span>
+        {status === "friends" || status === "outgoing" ? (
+          <span className="text-sm text-muted-foreground">
+            {status === "friends" ? "Friends" : "Request sent"}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
+            aria-label={
+              incoming
+                ? `Accept friend request from ${player.displayName}`
+                : `Send friend request to ${player.displayName}`
+            }
+            onClick={() =>
+              friendship.mutate({
+                playerId: player.id,
+                action: incoming ? "accept" : "request",
+              })
+            }
+            disabled={friendship.isPending}
+          >
+            {incoming ? "Accept request" : "Add friend"}
+          </button>
+        )}
+      </li>
+    );
+  }
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Players</h1>
@@ -138,7 +189,7 @@ export function PlayersPage({ profile }: { profile: Profile }) {
                 }}
               />
             </label>
-            {profile.avatarUrl && (
+            {selfPhoto.isSuccess && (
               <button
                 type="button"
                 className="min-h-11 rounded-md px-3 font-medium text-destructive hover:bg-secondary"
@@ -166,58 +217,32 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         />
       )}
       {friendship.error && <RequestError error={friendship.error} />}
-      {players.isPending ? (
-        <Loading>Loading players…</Loading>
-      ) : players.isError ? (
-        <RequestError
-          error={players.error}
-          retry={() => void players.refetch()}
-        />
-      ) : !otherPlayers?.length ? (
-        <p className="panel text-muted-foreground">No other players yet.</p>
-      ) : (
-        <ul className="panel divide-y py-0">
-          {otherPlayers.map((player) => {
-            const status = relationships.get(player.id);
-            const incoming = status === "incoming";
-            return (
-              <li
-                key={player.id}
-                className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2"
-              >
-                <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
-                  <Avatar player={player} /> {player.displayName}
-                </span>
-                {friendships.isSuccess &&
-                  (status === "friends" || status === "outgoing" ? (
-                    <span className="text-sm text-muted-foreground">
-                      {status === "friends" ? "Friends" : "Request sent"}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
-                      aria-label={
-                        incoming
-                          ? `Accept friend request from ${player.displayName}`
-                          : `Send friend request to ${player.displayName}`
-                      }
-                      onClick={() =>
-                        friendship.mutate({
-                          playerId: player.id,
-                          action: incoming ? "accept" : "request",
-                        })
-                      }
-                      disabled={friendship.isPending}
-                    >
-                      {incoming ? "Accept request" : "Add friend"}
-                    </button>
-                  ))}
-              </li>
-            );
-          })}
+      <section className="panel space-y-3">
+        <h2 className="font-semibold">Friends and requests</h2>
+        {friendships.isPending && <Loading>Loading relationships…</Loading>}
+        {friendships.isSuccess && relationships.length === 0 && (
+          <p className="text-muted-foreground">No friends or requests yet.</p>
+        )}
+        <ul className="divide-y">
+          {relationships.map(({ playerId, displayName, status }) =>
+            playerRow({ id: playerId, displayName }, status),
+          )}
         </ul>
-      )}
+      </section>
+      <section className="panel space-y-3">
+        <PlayerSearch search={search} />
+        {search.players.length > 0 &&
+          search.players.every(({ id }) => relatedIds.has(id)) && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Matching players are in your relationships above.
+            </p>
+          )}
+        <ul className="divide-y">
+          {search.players
+            .filter(({ id }) => !relatedIds.has(id))
+            .map((player) => playerRow(player))}
+        </ul>
+      </section>
     </section>
   );
 }

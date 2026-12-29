@@ -1,7 +1,8 @@
 import { request } from "@/shared/api/request";
 
-type Relationship = {
+export type Relationship = {
   playerId: string;
+  displayName: string;
   status: "incoming" | "outgoing" | "friends";
 };
 

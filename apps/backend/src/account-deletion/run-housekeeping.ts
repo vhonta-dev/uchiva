@@ -31,6 +31,7 @@ export type HousekeepingSummary = {
   expiredGrantsPruned: number;
   expiredRecoveriesPruned: number;
   expiredSessionsPruned: number;
+  searchQuotasPruned: number;
   avatarsPurged: number;
 };
 
@@ -51,6 +52,7 @@ export async function runHousekeeping(
     expiredGrantsPruned: 0,
     expiredRecoveriesPruned: 0,
     expiredSessionsPruned: 0,
+    searchQuotasPruned: 0,
     avatarsPurged: 0,
   };
 
@@ -116,6 +118,22 @@ export async function runHousekeeping(
     }
   }
 
+  while (keepGoing()) {
+    const quotas = await deps.database.mutate(
+      sql<{ player_id: string }>`
+        DELETE FROM player_search_quotas
+        WHERE player_id IN (
+          SELECT player_id FROM player_search_quotas
+          WHERE window_start < date_trunc('minute', statement_timestamp())
+          LIMIT 256 FOR UPDATE SKIP LOCKED
+        )
+        RETURNING player_id
+      `.compile(queries),
+    );
+    summary.searchQuotasPruned += quotas.length;
+    if (quotas.length < 256) break;
+  }
+
   // 4. Purge eligible retired avatar objects from GCS.
   while (keepGoing()) {
     const cleaned = await deps.avatarsService.cleanRetiredAvatars(
@@ -164,7 +182,7 @@ if (import.meta.main) {
       { shouldStop: () => stopping },
     );
     console.log(
-      `Housekeeping completed: deletions=${summary.deletionPasses} tombstones=${summary.tombstonesPruned} sessions=${summary.expiredSessionsPruned} watch=${summary.expiredWatchReadinessPruned} grants=${summary.expiredGrantsPruned} recoveries=${summary.expiredRecoveriesPruned} avatars=${summary.avatarsPurged}`,
+      `Housekeeping completed: deletions=${summary.deletionPasses} tombstones=${summary.tombstonesPruned} sessions=${summary.expiredSessionsPruned} watch=${summary.expiredWatchReadinessPruned} grants=${summary.expiredGrantsPruned} recoveries=${summary.expiredRecoveriesPruned} searchQuotas=${summary.searchQuotasPruned} avatars=${summary.avatarsPurged}`,
     );
   } catch (error) {
     const name = error instanceof Error ? error.name : "UnknownError";
