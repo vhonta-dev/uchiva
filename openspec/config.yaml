@@ -20,7 +20,7 @@ context: |
   apps/backend/src/infrastructure/database/migrations. Store private avatars and
   deletion receipts in private Google Cloud Storage. Authenticate users with
   Firebase Authentication (Google and Apple) and issue Uchiva application
-  sessions with owner-managed account approval.
+  sessions with automatic approval for new profiles and owner-managed moderation.
   Use the Wear OS Data Layer for paired Android phone and Wear OS communication.
 
   Build the web dashboard with React 19, Vite, React Router in Declarative

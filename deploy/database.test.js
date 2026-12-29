@@ -420,52 +420,61 @@ test("NestJS player and competition API persists and authorizes requests through
     .first("refresh_digest");
   assert.match(savedDigest, /^[a-f0-9]{64}$/);
   assert.notEqual(savedDigest, existing.refreshToken);
-  const pendingEmail = "pending@example.com";
-  const pending = await bootstrap.bootstrapFirebase(testIdentity(pendingEmail));
-  assert.equal(pending.kind, "registration");
+  const newEmail = "new@example.com";
+  const signup = await bootstrap.bootstrapFirebase(testIdentity(newEmail));
+  assert.equal(signup.kind, "registration");
   assert.equal(await countSessions(), baselineSessions + 1);
   assert.equal(
-    (await bootstrap.firebaseRegistrationProfile(pending.registrationToken))
+    (await bootstrap.firebaseRegistrationProfile(signup.registrationToken))
       .email,
-    pendingEmail,
+    newEmail,
   );
   await request("competitions", {
-    email: pendingEmail,
+    email: newEmail,
     status: 401,
     code: "APPLICATION_SESSION_REQUIRED",
   });
   const scopedRequest = await fetchHttp(`${appUrl}/api/competitions`, {
-    headers: { Authorization: `Bearer ${pending.registrationToken}` },
+    headers: { Authorization: `Bearer ${signup.registrationToken}` },
   });
   assert.equal(scopedRequest.status, 401);
   await assert.rejects(
-    bootstrap.firebaseRegistration(pending.registrationToken, "  "),
+    bootstrap.firebaseRegistration(signup.registrationToken, "  "),
     { status: 400 },
   );
-  const attempts = await Promise.all([
-    bootstrap.firebaseRegistration(pending.registrationToken, " New Player "),
-    bootstrap.firebaseRegistration(pending.registrationToken, " New Player "),
+  const attempts = await Promise.allSettled([
+    bootstrap.firebaseRegistration(signup.registrationToken, " New Player "),
+    bootstrap.firebaseRegistration(signup.registrationToken, " New Player "),
   ]);
-  assert.equal(attempts[0].player.id, attempts[1].player.id);
-  assert.equal(attempts[0].player.email, pendingEmail);
-  assert.equal(attempts[0].player.displayName, "New Player");
-  assert.equal(attempts[0].approvalStatus, "pending");
-  assert.equal(await countSessions(), baselineSessions + 1);
-  await database
-    .prepare("UPDATE players SET approval_status='approved' WHERE id=?")
-    .bind(attempts[0].player.id)
-    .run();
-  const registered = await bootstrap.firebaseRegistration(
-    pending.registrationToken,
+  const [success, ...duplicates] = attempts.filter(
+    ({ status }) => status === "fulfilled",
   );
+  assert.ok(success);
+  assert.equal(duplicates.length, 0);
+  assert.equal(
+    attempts.find(({ status }) => status === "rejected").reason.status,
+    401,
+  );
+  const registered = success.value;
   assert.equal(registered.kind, "session");
+  assert.equal(registered.player.email, newEmail);
+  assert.equal(registered.player.displayName, "New Player");
+  assert.deepEqual(
+    (
+      await database
+        .prepare("SELECT id, approval_status FROM players WHERE email=?")
+        .bind(newEmail)
+        .all()
+    ).results,
+    [{ id: registered.player.id, approval_status: "approved" }],
+  );
   assert.equal(await countSessions(), baselineSessions + 2);
   await assert.rejects(
-    bootstrap.firebaseRegistrationProfile(pending.registrationToken),
+    bootstrap.firebaseRegistrationProfile(signup.registrationToken),
     { status: 401 },
   );
   assert.equal(
-    (await bootstrap.bootstrapFirebase(testIdentity(pendingEmail))).player.id,
+    (await bootstrap.bootstrapFirebase(testIdentity(newEmail))).player.id,
     registered.player.id,
   );
   const expired = await bootstrap.bootstrapFirebase(
@@ -531,12 +540,12 @@ test("NestJS player and competition API persists and authorizes requests through
         body: JSON.stringify({ displayName }),
       }),
     });
-  assert.equal((await protectedProfile(pending.registrationToken)).status, 401);
+  assert.equal((await protectedProfile(signup.registrationToken)).status, 401);
   const profileResponse = await protectedProfile(access.token);
   assert.equal(profileResponse.status, 200);
   assert.equal((await profileResponse.json()).player.id, alexId);
   assert.equal(
-    (await protectedProfile(pending.registrationToken, "Lex")).status,
+    (await protectedProfile(signup.registrationToken, "Lex")).status,
     401,
   );
   const updatedProfile = await protectedProfile(access.token, "Lex");
@@ -2757,7 +2766,7 @@ test("account deletion completes durable, verified erasure while unrelated scori
     .get(SessionBootstrapService)
     .firebaseRegistration(replacement.registrationToken, "New player");
   assert.notEqual(requested.player.id, departed.id);
-  assert.equal(requested.approvalStatus, "pending");
+  assert.equal(requested.kind, "session");
   await send("me/deletion", departed, confirmation, 409);
 
   // Rehearse replaying a trusted deletion record against a private restore

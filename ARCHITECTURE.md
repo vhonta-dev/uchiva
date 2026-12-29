@@ -1,12 +1,14 @@
 # Uchiva architecture
 
-The responsive web, Android, and iPhone apps share one NestJS HTTP API under `/api`. NestJS serves the authenticated React dashboard and the public `/about`, `/privacy`, and `/delete-account` pages from a single container on the shared Google Cloud K3s cluster behind Traefik HTTPS ingress. NestJS owns authentication verification, owner-managed player approval, game authorization, persistence, private avatar storage, live updates, Web Push, and account deletion acceptance, while a daily Kubernetes `CronJob` runs unified background housekeeping.
+The responsive web, Android, and iPhone apps share one NestJS HTTP API under `/api`. NestJS serves the authenticated React dashboard and the public `/about`, `/privacy`, and `/delete-account` pages from a single container on the shared Google Cloud K3s cluster behind Traefik HTTPS ingress. NestJS owns authentication verification, player registration and moderation, game authorization, persistence, private avatar storage, live updates, Web Push, and account deletion acceptance, while a daily Kubernetes `CronJob` runs unified background housekeeping.
 
 ## Authentication and session boundary
 
 Clients sign in with Google or Apple through the dedicated `vhonta-uchiva-auth` Firebase Authentication project and send the Firebase ID token to `POST /api/session/bootstrap`. NestJS verifies the token signature, issuer, audience, expiry, and account status, resolves or links the player's Firebase UID, checks approval and deletion state, and issues a seven-day Uchiva application session (one-hour signed JWT access token plus a revocable refresh token). Web clients receive same-origin `HttpOnly` `Secure` cookies; native Android and iPhone apps receive bearer credentials and store them in Android Keystore or iOS Keychain.
 
 [`ApplicationSessionGuard`](apps/backend/src/sessions/http/application-session.guard.ts) enforces default-deny authorization across `/api`, validates same-origin headers on cookie mutations, strips forged legacy proxy headers, and attaches the full active player principal from a single `JOIN active_players` lookup so controllers reuse it without redundant database round-trips.
+
+Verified identities without a profile receive a short-lived registration grant. When they submit a display name to `POST /api/session/registration`, NestJS creates an approved player and exchanges the grant for an application session. Existing profiles keep their saved approval status. The owner can suspend an approved player to revoke their sessions and block further access.
 
 ## Feature entitlements
 

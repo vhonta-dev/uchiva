@@ -125,7 +125,7 @@ private struct PhoneShell: View {
                             TextField("Display name", text: $displayName)
                                 .textFieldStyle(.roundedBorder)
                                 .textContentType(.nickname)
-                            Button("Request approval") { Task { await session.register(displayName) } }
+                            Button("Create profile") { Task { await session.register(displayName) } }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .frame(maxWidth: .infinity)

@@ -167,7 +167,7 @@ export class PlayerIdentityDao {
         rows: [player],
       } = await sql<IdentityPlayer>`
         INSERT INTO players(id,email,display_name,created_at,firebase_uid,approval_status)
-        VALUES(${randomUUID()},${identity.email},${displayName},${new Date().toISOString()},${identity.uid},'pending')
+        VALUES(${randomUUID()},${identity.email},${displayName},${new Date().toISOString()},${identity.uid},'approved')
         RETURNING *, false AS deletion_pending
       `.execute(transaction);
       return player;
