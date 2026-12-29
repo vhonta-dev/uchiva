@@ -37,10 +37,16 @@ function compareRegistrationDate(
   b: ApprovalAccount,
   direction: "desc" | "asc",
 ) {
+  if (!a.createdAt || !b.createdAt) {
+    return (
+      Number(Boolean(b.createdAt)) - Number(Boolean(a.createdAt)) ||
+      a.id.localeCompare(b.id)
+    );
+  }
   const aTime = Date.parse(a.createdAt);
   const bTime = Date.parse(b.createdAt);
   const diff =
-    !Number.isNaN(aTime) && !Number.isNaN(bTime) && aTime !== bTime
+    Number.isFinite(aTime) && Number.isFinite(bTime)
       ? aTime - bTime
       : a.createdAt.localeCompare(b.createdAt);
   if (diff !== 0) return direction === "desc" ? -diff : diff;
@@ -132,15 +138,12 @@ export function AdminPage() {
       />
     );
   const busy = decision.isPending || linking.isPending;
-  const normalizedQuery = query.trim().normalize("NFC").toLocaleLowerCase();
+  const normalizedQuery = query.trim().normalize("NFC").toLowerCase();
   const filteredAccounts = normalizedQuery
     ? accounts.data.players.filter((account) =>
         [account.displayName, account.email, account.approvalStatus].some(
           (value) =>
-            value
-              .normalize("NFC")
-              .toLocaleLowerCase()
-              .includes(normalizedQuery),
+            value.normalize("NFC").toLowerCase().includes(normalizedQuery),
         ),
       )
     : accounts.data.players;
@@ -203,9 +206,11 @@ export function AdminPage() {
             </div>
             <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
               <p className="break-all">{account.email}</p>
-              <time dateTime={account.createdAt}>
-                Registered {formatRegistrationDate(account.createdAt)}
-              </time>
+              {account.createdAt && (
+                <time dateTime={account.createdAt}>
+                  Registered {formatRegistrationDate(account.createdAt)}
+                </time>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {account.approvalStatus !== "approved" && (

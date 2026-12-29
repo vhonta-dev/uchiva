@@ -4,12 +4,17 @@
 
 ### Requirement: Limit player data in non-admin responses
 
-Non-admin Uchiva API responses SHALL omit other players' email addresses. Only verified self-account flows (session bootstrap, registration or approval status, self-profile reads and updates, and verified account deletion) and authorized owner administration SHALL include a verified email address. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
+Non-admin Uchiva API responses SHALL omit other players' email addresses. Only verified self-account flows (session bootstrap, registration or approval status, self-profile reads and updates, self-service photo updates, and verified account deletion) and authorized owner administration SHALL include a verified email address. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
 
 #### Scenario: An app retrieves its own account
 
-- **WHEN** a caller bootstraps or renews a session, checks registration or approval status, loads or edits their own profile, or opens verified account deletion
-- **THEN** the response gives the information needed to complete the flow, including the caller's own verified email where applicable, without including photo information
+- **WHEN** a caller bootstraps a session, checks registration or approval status, loads or edits their own profile, changes their own photo, or opens verified account deletion
+- **THEN** the account or registration response includes the caller's own verified email and omits photo information
+
+#### Scenario: A caller renews a session
+
+- **WHEN** a caller renews their session
+- **THEN** the renewal returns session credentials or expiration details, and the caller can retrieve their verified email through their self-profile
 
 #### Scenario: A viewer reads other players in context
 

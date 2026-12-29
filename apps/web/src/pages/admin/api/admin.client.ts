@@ -6,7 +6,7 @@ export type ApprovalAccount = {
   displayName: string;
   approvalStatus: ApprovalStatus;
   linked: boolean;
-  createdAt: string;
+  createdAt?: string;
 };
 export const adminAccounts = (signal: AbortSignal) =>
   request<{ players: ApprovalAccount[] }>("admin/players", { signal });
