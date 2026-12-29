@@ -4,7 +4,7 @@ import { verifiedEmail } from "../identity.ts";
 import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import type { ProfileUpdate } from "./http/profile-update.dto.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
-import { publicPlayer } from "./player.view.ts";
+import { privatePlayer, publicPlayer } from "./player.view.ts";
 
 export const accountPendingDeletion = () =>
   apiError(
@@ -43,12 +43,12 @@ export class PlayersService {
 
   async me(identity: string | PlayerRow | undefined) {
     if (identity && typeof identity !== "string") {
-      return { player: publicPlayer(identity) };
+      return { player: privatePlayer(identity) };
     }
     const email = verifiedEmail(identity);
     const player = await this.dao.find(email);
     if (player?.deletion_pending) throw accountPendingDeletion();
-    return player ? { player: publicPlayer(player) } : { player: null };
+    return player ? { player: privatePlayer(player) } : { player: null, email };
   }
 
   async updateProfile(
@@ -64,7 +64,7 @@ export class PlayersService {
         "Unable to save the player profile.",
       );
     }
-    return { player: publicPlayer(saved) };
+    return { player: privatePlayer(saved) };
   }
 
   async search(identity: PlayerRow | undefined, query: string) {

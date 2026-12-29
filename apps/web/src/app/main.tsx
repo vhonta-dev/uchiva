@@ -232,7 +232,7 @@ function ProductApp() {
             me.data.approval ? (
               <Approval status={me.data.approval} signOut={signOut} />
             ) : (
-              <Registration />
+              <Registration key={me.data.email} email={me.data.email} />
             )
           ) : (
             <Routes key={me.data.player.id}>

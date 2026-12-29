@@ -4,23 +4,23 @@
 
 ### Requirement: Limit player data in non-admin responses
 
-Non-admin Uchiva API responses SHALL omit player email addresses. Only authorized owner administration SHALL expose verified emails. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
+Non-admin Uchiva API responses SHALL omit other players' email addresses. Only verified self-account flows (session bootstrap, registration or approval status, self-profile reads and updates, and verified account deletion) and authorized owner administration SHALL include a verified email address. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
 
 #### Scenario: An app retrieves its own account
 
-- **WHEN** a caller bootstraps or renews a session, checks registration or approval status, loads or edits a profile, or opens verified account deletion
-- **THEN** the response gives the information needed to complete the flow without including an email address or photo information
+- **WHEN** a caller bootstraps or renews a session, checks registration or approval status, loads or edits their own profile, or opens verified account deletion
+- **THEN** the response gives the information needed to complete the flow, including the caller's own verified email where applicable, without including photo information
 
 #### Scenario: A viewer reads other players in context
 
-- **WHEN** a caller reads a search result, friendship, competition roster, scoreboard, invitation, or statistics response containing another player
-- **THEN** the response contains only the player identity and fields needed for that workflow, regardless of friendship or game access
+- **WHEN** a caller reads a player list, search result, friendship, competition roster, scoreboard, invitation, or statistics response containing another player
+- **THEN** the response contains only the player identity and fields needed for that workflow, omitting email addresses and photo information regardless of friendship or game access
 
 #### Scenario: The owner reviews player accounts
 
 - **WHEN** the authorized owner opens the moderation API
 - **THEN** the owner can still see the verified email needed for moderation
-- **AND** the same account receives no email fields through a regular app route
+- **AND** other players' emails never appear on regular app routes
 
 ### Requirement: Find eligible players by display name
 

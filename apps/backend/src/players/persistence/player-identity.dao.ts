@@ -19,7 +19,12 @@ export type IdentityPlayer = PlayerRow & {
 
 export type ApprovalAccount = Pick<
   IdentityPlayer,
-  "id" | "email" | "display_name" | "approval_status" | "firebase_uid"
+  | "id"
+  | "email"
+  | "display_name"
+  | "approval_status"
+  | "firebase_uid"
+  | "created_at"
 >;
 
 const profile = sql`SELECT p.*, EXISTS (
@@ -177,9 +182,18 @@ export class PlayerIdentityDao {
   listApprovals() {
     return this.database.query(
       sql<ApprovalAccount>`
-      SELECT id,email,display_name,approval_status,firebase_uid
+      SELECT id,email,display_name,approval_status,firebase_uid,created_at
       FROM active_players
-      ORDER BY CASE WHEN approval_status='pending' THEN 0 ELSE 1 END, created_at, id
+      ORDER BY
+        CASE approval_status
+          WHEN 'pending' THEN 0
+          WHEN 'approved' THEN 1
+          WHEN 'rejected' THEN 2
+          WHEN 'suspended' THEN 3
+          ELSE 4
+        END,
+        created_at DESC,
+        id
     `.compile(queries),
     );
   }

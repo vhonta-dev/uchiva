@@ -11,7 +11,8 @@ internal class PlayerApiClient(private val token: String) {
     fun me(): Account {
         val response = request("me")
         val profile = response.optJSONObject("player")
-        return Account(profile?.toPlayer())
+        return if (profile == null) Account(response.getString("email"), null)
+        else profile.toAccount()
     }
 
     fun search(query: String): List<Player> =
@@ -63,5 +64,5 @@ internal fun JSONObject.toPlayer() = Player(
 )
 
 internal fun JSONObject.toAccount(): Account {
-    return Account(toPlayer())
+    return Account(getString("email"), toPlayer())
 }

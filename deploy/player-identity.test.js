@@ -160,7 +160,12 @@ test("new registrations start approved and the owner can still moderate accounts
   );
   assert.equal(pending.approvalStatus, "pending");
   assert.equal(pending.player.id, playerId);
-  assert.deepEqual(Object.keys(pending.player).sort(), ["displayName", "id"]);
+  assert.deepEqual(Object.keys(pending.player).sort(), [
+    "displayName",
+    "email",
+    "id",
+  ]);
+  assert.equal(pending.player.email, applicant.email);
   const otherClient = await bootstrap.bootstrapFirebase(applicant);
   assert.equal(otherClient.kind, "approval");
   assert.equal(otherClient.player.id, playerId);
@@ -349,8 +354,10 @@ test("new registrations start approved and the owner can still moderate accounts
   assert.equal(nativeSession.player.id, ownerId);
   assert.deepEqual(Object.keys(nativeSession.player).sort(), [
     "displayName",
+    "email",
     "id",
   ]);
+  assert.equal(nativeSession.player.email, owner.email);
   const legacySessionId = randomUUID();
   await fixture
     .prepare(
@@ -401,7 +408,7 @@ test("new registrations start approved and the owner can still moderate accounts
     await post("session/bootstrap", "new-proof")
   ).json();
   assert.equal(registration.kind, "registration");
-  assert.equal("email" in registration, false);
+  assert.equal(registration.email, newApplicant.email);
   assert.equal(
     (
       await http("players", {
@@ -434,7 +441,9 @@ test("new registrations start approved and the owner can still moderate accounts
   const legacyPlayers = await http("players", { headers: newPlayerHeaders });
   assert.equal(legacyPlayers.status, 200);
   assert.deepEqual(await legacyPlayers.json(), {
-    players: [newSession.player],
+    players: [
+      { id: newSession.player.id, displayName: newSession.player.displayName },
+    ],
   });
   assert.equal(
     (await post("session/registration", registration.registrationToken)).status,
@@ -504,7 +513,12 @@ test("new registrations start approved and the owner can still moderate accounts
   const webBody = await web.json();
   assert.equal(webBody.kind, "session");
   assert.ok(!("access" in webBody) && !("refresh" in webBody));
-  assert.deepEqual(Object.keys(webBody.player).sort(), ["displayName", "id"]);
+  assert.deepEqual(Object.keys(webBody.player).sort(), [
+    "displayName",
+    "email",
+    "id",
+  ]);
+  assert.equal(webBody.player.email, webApplicant.email);
   const cookies = web.headers.getSetCookie();
   assert.ok(
     cookies.every((cookie) => /HttpOnly; Secure; SameSite=Lax/.test(cookie)),
@@ -543,4 +557,82 @@ test("new registrations start approved and the owner can still moderate accounts
   });
   assert.equal(logout.status, 204);
   assert.equal((await http("me", { headers: { Cookie: cookie } })).status, 401);
+});
+
+test("admin player list sorts by approval status and registration date descending", async (t) => {
+  const fixture = await postgresTestDatabase(t);
+  const database = new Database();
+  fixture.onCleanup(() => database.onApplicationShutdown());
+  const dao = new PlayerIdentityDao(database);
+
+  const accounts = [
+    [
+      "rejected-old@example.test",
+      "Rejected Old",
+      "2026-01-01T00:00:00.000Z",
+      "rejected",
+    ],
+    [
+      "approved-old@example.test",
+      "Approved Old",
+      "2026-01-02T00:00:00.000Z",
+      "approved",
+    ],
+    [
+      "suspended-old@example.test",
+      "Suspended Old",
+      "2026-01-03T00:00:00.000Z",
+      "suspended",
+    ],
+    [
+      "rejected-new@example.test",
+      "Rejected New",
+      "2026-01-05T00:00:00.000Z",
+      "rejected",
+    ],
+    [
+      "approved-new@example.test",
+      "Approved New",
+      "2026-01-06T00:00:00.000Z",
+      "approved",
+    ],
+    [
+      "suspended-new@example.test",
+      "Suspended New",
+      "2026-01-07T00:00:00.000Z",
+      "suspended",
+    ],
+    [
+      "pending-only@example.test",
+      "Pending Only",
+      "2026-01-04T00:00:00.000Z",
+      "pending",
+    ],
+  ];
+  for (const [email, displayName, createdAt, status] of accounts) {
+    await fixture
+      .prepare(
+        "INSERT INTO players(id,email,display_name,created_at,approval_status) VALUES(?,?,?,?,?)",
+      )
+      .bind(randomUUID(), email, displayName, createdAt, status)
+      .run();
+  }
+
+  const ordered = await dao.listApprovals();
+  assert.deepEqual(
+    ordered.map(({ email, approval_status, created_at }) => [
+      email,
+      approval_status,
+      created_at,
+    ]),
+    [
+      ["pending-only@example.test", "pending", "2026-01-04T00:00:00.000Z"],
+      ["approved-new@example.test", "approved", "2026-01-06T00:00:00.000Z"],
+      ["approved-old@example.test", "approved", "2026-01-02T00:00:00.000Z"],
+      ["rejected-new@example.test", "rejected", "2026-01-05T00:00:00.000Z"],
+      ["rejected-old@example.test", "rejected", "2026-01-01T00:00:00.000Z"],
+      ["suspended-new@example.test", "suspended", "2026-01-07T00:00:00.000Z"],
+      ["suspended-old@example.test", "suspended", "2026-01-03T00:00:00.000Z"],
+    ],
+  );
 });

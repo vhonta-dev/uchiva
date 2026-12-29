@@ -18,6 +18,7 @@ function approvalView(player: ApprovalAccount) {
     displayName: player.display_name,
     approvalStatus: player.approval_status,
     linked: player.firebase_uid !== null,
+    createdAt: player.created_at,
   };
 }
 

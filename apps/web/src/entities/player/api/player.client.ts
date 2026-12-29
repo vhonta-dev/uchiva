@@ -4,9 +4,9 @@ import type { Profile } from "../model/player";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
 export type CurrentPlayer =
   | { player: Profile }
-  | { player: null; approval?: ApprovalStatus };
+  | { player: null; email: string; approval?: ApprovalStatus };
 type RegistrationResponse =
-  | { kind: "registration" }
+  | { kind: "registration"; email: string }
   | { kind: "approval"; player: Profile; approvalStatus: ApprovalStatus }
   | { kind: "session"; player: Profile };
 
@@ -15,9 +15,10 @@ function registrationView(response: RegistrationResponse): CurrentPlayer {
   if (response.kind === "approval")
     return {
       player: null,
+      email: response.player.email,
       approval: response.approvalStatus,
     };
-  return { player: null };
+  return { player: null, email: response.email };
 }
 
 export async function fetchCurrentPlayer(signal: AbortSignal) {

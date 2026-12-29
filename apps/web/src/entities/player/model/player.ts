@@ -3,6 +3,6 @@ export interface Player {
   displayName: string;
 }
 
-export type Profile = Player;
+export type Profile = Player & { email: string };
 
 export type ProfileUpdate = { displayName: string };

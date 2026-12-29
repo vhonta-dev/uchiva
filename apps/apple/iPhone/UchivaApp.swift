@@ -121,6 +121,7 @@ private struct PhoneShell: View {
                                 .frame(maxWidth: .infinity)
                         } else {
                             Text("Create your player profile").font(UchivaFont.heading(20, relativeTo: .title3))
+                            Text(registration.email).foregroundStyle(UchivaColor.mutedText)
                             TextField("Display name", text: $displayName)
                                 .textFieldStyle(.roundedBorder)
                                 .textContentType(.nickname)

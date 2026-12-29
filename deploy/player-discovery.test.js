@@ -26,6 +26,8 @@ test("player discovery returns only bounded contextual identities", async (t) =>
   const viewerEmail = "viewer@privacy.example.test";
   const { player: viewer } = await auth.registerApproved(viewerEmail, "Maya");
   const token = await auth.bearer(viewerEmail);
+  const publicProfile = ({ id, displayName }) => ({ id, displayName });
+  const viewerPublic = publicProfile(viewer);
 
   function get(path, credential = token) {
     return fetch(`${url}/api/${path}`, {
@@ -153,13 +155,15 @@ test("player discovery returns only bounded contextual identities", async (t) =>
         );
         return response.json();
       };
-      assert.deepEqual(await list(), { players: [viewer] });
+      assert.deepEqual(await list(), { players: [viewerPublic] });
       assert.equal(
         (await post(`me/friendships/${friend.id}/request`, {})).status,
         200,
       );
-      assert.deepEqual(await list(), { players: [viewer] });
-      assert.deepEqual(await list(friendToken), { players: [friend] });
+      assert.deepEqual(await list(), { players: [viewerPublic] });
+      assert.deepEqual(await list(friendToken), {
+        players: [publicProfile(friend)],
+      });
       assert.equal(
         (await post(`me/friendships/${viewer.id}/accept`, {}, friendToken))
           .status,
@@ -181,26 +185,34 @@ test("player discovery returns only bounded contextual identities", async (t) =>
           .status,
         200,
       );
-      assert.deepEqual(await list(), { players: [viewer, friend] });
+      assert.deepEqual(await list(), {
+        players: [viewerPublic, publicProfile(friend)],
+      });
       assert.deepEqual(await list(friendToken), {
-        players: [friend, viewer, otherFriend],
+        players: [
+          publicProfile(friend),
+          viewerPublic,
+          publicProfile(otherFriend),
+        ],
       });
       assert.deepEqual(await list(otherToken), {
-        players: [otherFriend, friend],
+        players: [publicProfile(otherFriend), publicProfile(friend)],
       });
 
       assert.equal(
         (await post(`me/friendships/${otherFriend.id}/request`, {})).status,
         200,
       );
-      assert.deepEqual(await list(), { players: [viewer, friend] });
+      assert.deepEqual(await list(), {
+        players: [viewerPublic, publicProfile(friend)],
+      });
       await db
         .prepare(
           "UPDATE players SET approval_status = 'suspended' WHERE id = ?",
         )
         .bind(friend.id)
         .run();
-      assert.deepEqual(await list(), { players: [viewer] });
+      assert.deepEqual(await list(), { players: [viewerPublic] });
       assert.equal((await get("players", friendToken)).status, 401);
       await db
         .prepare("UPDATE players SET approval_status = 'approved' WHERE id = ?")
@@ -213,7 +225,7 @@ test("player discovery returns only bounded contextual identities", async (t) =>
     `)
         .bind(randomUUID(), friend.id)
         .run();
-      assert.deepEqual(await list(), { players: [viewer] });
+      assert.deepEqual(await list(), { players: [viewerPublic] });
       assert.equal((await get("players", friendToken)).status, 401);
 
       // Keep the remaining discovery checks on their own fixture relationships.

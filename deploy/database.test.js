@@ -176,10 +176,20 @@ test("NestJS player and competition API persists and authorizes requests through
       expectedStatuses.includes(response.status),
       `Expected ${expectedStatuses}, received ${response.status}: ${JSON.stringify(body)}`,
     );
+    const selfAccountRoute =
+      path === "me" ||
+      path === "me/profile" ||
+      path === "me/avatar" ||
+      path === "me/avatar/remove" ||
+      path === "me/deletion" ||
+      path === "session/bootstrap" ||
+      path === "session/registration";
     if (!path.startsWith("admin/")) {
       assert.doesNotMatch(
         JSON.stringify(body),
-        /"(?:email|avatarUrl|avatarVersion|avatarKey|avatar_key)"\s*:/,
+        selfAccountRoute
+          ? /"(?:avatarUrl|avatarVersion|avatarKey|avatar_key)"\s*:/
+          : /"(?:email|avatarUrl|avatarVersion|avatarKey|avatar_key)"\s*:/,
       );
     }
     if (code) {
@@ -230,6 +240,7 @@ test("NestJS player and competition API persists and authorizes requests through
     player: {
       id: alexId,
       displayName: "Alex",
+      email: alex,
     },
   });
   assert.deepEqual(await registration(alex, "Changed", 200), profile);
@@ -432,7 +443,7 @@ test("NestJS player and competition API persists and authorizes requests through
   const signup = await bootstrap.bootstrapFirebase(testIdentity(newEmail));
   assert.equal(signup.kind, "registration");
   assert.equal(await countSessions(), baselineSessions + 1);
-  assert.equal("email" in signup, false);
+  assert.equal(signup.email, newEmail);
   assert.deepEqual(
     await bootstrap.firebaseRegistrationProfile(signup.registrationToken),
     signup,
@@ -473,8 +484,10 @@ test("NestJS player and competition API persists and authorizes requests through
   assert.equal(registered.kind, "session");
   assert.deepEqual(Object.keys(registered.player).sort(), [
     "displayName",
+    "email",
     "id",
   ]);
+  assert.equal(registered.player.email, newEmail);
   assert.equal(registered.player.displayName, "New Player");
   assert.deepEqual(
     (
@@ -2492,8 +2505,9 @@ test("account deletion completes durable, verified erasure while unrelated scori
   assert.deepEqual(options.player, {
     id: departed.id,
     displayName: departed.name,
+    email: departed.email,
   });
-  assert.equal("email" in options, false);
+  assert.equal(options.email, departed.email);
   assert.equal(options.competitions.length, 2);
   assert.ok(
     options.competitions.every(

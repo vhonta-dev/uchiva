@@ -8,7 +8,7 @@ import { Database } from "../infrastructure/database/database.ts";
 import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import { normalizeAvatar } from "./normalize-avatar.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
-import { publicPlayer } from "./player.view.ts";
+import { privatePlayer } from "./player.view.ts";
 import { accountPendingDeletion, PlayersService } from "./players.service.ts";
 
 const maxAvatarCacheBytes = 24 * 1024 * 1024;
@@ -120,7 +120,7 @@ export class AvatarsService {
       key,
       new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     );
-    return { player: publicPlayer(outcome.player) };
+    return { player: privatePlayer(outcome.player) };
   }
 
   async removeAvatar(identity: string | PlayerRow | undefined) {
@@ -135,7 +135,7 @@ export class AvatarsService {
       );
     }
     if (previous) this.cache.delete(previous);
-    return { player: publicPlayer(saved) };
+    return { player: privatePlayer(saved) };
   }
 
   async cleanRetiredAvatars(now = new Date().toISOString()) {

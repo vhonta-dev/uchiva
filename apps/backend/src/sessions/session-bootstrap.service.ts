@@ -6,7 +6,7 @@ import {
   type IdentityPlayer,
   PlayerIdentityDao,
 } from "../players/persistence/player-identity.dao.ts";
-import { publicPlayer } from "../players/player.view.ts";
+import { privatePlayer } from "../players/player.view.ts";
 import { accountPendingDeletion } from "../players/players.service.ts";
 import { SessionsDao } from "./persistence/sessions.dao.ts";
 import { nowSeconds } from "./session-clock.ts";
@@ -33,7 +33,7 @@ export class SessionBootstrapService {
   async bootstrapFirebase(identity: FirebaseIdentity) {
     const player = await this.identities.resolve(identity);
     if (player?.approval_status === "approved") {
-      return this.startSession(publicPlayer(player));
+      return this.startSession(privatePlayer(player));
     }
     const registrationToken = newCredential();
     const now = nowSeconds();
@@ -84,7 +84,7 @@ export class SessionBootstrapService {
     }
     return {
       kind: "session" as const,
-      player: publicPlayer(player),
+      player: privatePlayer(player),
       session: record.id,
       refreshToken,
       expiresAt: record.expiresAt,
@@ -110,25 +110,26 @@ export class SessionBootstrapService {
   }
 
   private approvalResponse(
-    grant: { expiresAt: number; registrationToken: string },
+    grant: { email: string; expiresAt: number; registrationToken: string },
     player?: IdentityPlayer,
   ) {
     if (!player)
       return {
         kind: "registration" as const,
+        email: grant.email,
         registrationToken: grant.registrationToken,
         expiresAt: grant.expiresAt,
       };
     return {
       kind: "approval" as const,
       approvalStatus: player.approval_status,
-      player: publicPlayer(player),
+      player: privatePlayer(player),
       registrationToken: grant.registrationToken,
       expiresAt: grant.expiresAt,
     };
   }
 
-  private async startSession(player: ReturnType<typeof publicPlayer>) {
+  private async startSession(player: ReturnType<typeof privatePlayer>) {
     const { record, refreshToken } = this.newSession(player.id);
     if (!(await this.sessions.create(record))) throw accountPendingDeletion();
     return {
