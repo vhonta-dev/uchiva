@@ -4,7 +4,7 @@
 
 ### Requirement: Limit player data in non-admin responses
 
-Non-admin Uchiva API responses SHALL omit player email addresses, player photo bytes, and photo references. The only API access to verified player email SHALL be through authorized owner administration. The API SHALL retire the former avatar read and upload routes.
+Non-admin Uchiva API responses SHALL omit player email addresses. Only authorized owner administration SHALL expose verified emails. Player records in API responses SHALL omit photo bytes, URLs, versions, and storage keys. Authorized photo reads SHALL use a dedicated image endpoint.
 
 #### Scenario: An app retrieves its own account
 
@@ -16,40 +16,11 @@ Non-admin Uchiva API responses SHALL omit player email addresses, player photo b
 - **WHEN** a caller reads a search result, friendship, competition roster, scoreboard, invitation, or statistics response containing another player
 - **THEN** the response contains only the player identity and fields needed for that workflow, regardless of friendship or game access
 
-#### Scenario: A client requests a retired photo URL
-
-- **WHEN** any caller requests a former player photo URL, including with a previously valid conditional request
-- **THEN** the server returns no image, redirect, or cache validation that authorizes reuse of the image
-
 #### Scenario: The owner reviews player accounts
 
 - **WHEN** the authorized owner opens the moderation API
 - **THEN** the owner can still see the verified email needed for moderation
 - **AND** the same account receives no email fields through a regular app route
-
-### Requirement: Remove a previously saved player photo
-
-An approved player SHALL be able to request removal of their own previously stored photo from the profile. The action SHALL be safe to repeat and give the same successful outcome if the photo is already absent.
-
-#### Scenario: A player removes an existing photo
-
-- **WHEN** a player requests removal from their own profile
-- **THEN** Uchiva clears the profile's stored photo reference and queues the object for private cleanup
-- **AND** the response contains no photo bytes or reference
-
-#### Scenario: A caller attempts to remove someone else's photo
-
-- **WHEN** a caller tries to target another player's photo through the self-service removal flow
-- **THEN** the operation cannot change the other player's profile or photo
-
-### Requirement: Represent players with initials
-
-Web and native phone apps SHALL represent player avatars using initials or a default symbol on player, roster, and scoreboard surfaces.
-
-#### Scenario: A player had a saved profile photo
-
-- **WHEN** an app displays an avatar for a player who previously uploaded a profile photo
-- **THEN** it shows the initials or default symbol used for any player
 
 ### Requirement: Find eligible players by display name
 
@@ -107,7 +78,7 @@ The system SHALL verify identity through Uchiva's dedicated Firebase project usi
 
 - **WHEN** a migrated player signs in with their verified linked identity or completes verified first-time linking
 - **THEN** the app opens the same player profile without requiring new registration
-- **AND** their existing competitions, matches, rallies, results, and statistics are still available subject to the same permissions
+- **AND** their existing photo, competitions, matches, rallies, results, and statistics remain available subject to the applicable permissions
 
 ### Requirement: Register one player profile
 
@@ -137,6 +108,60 @@ The web app SHALL support completing sign-in, registering an approved profile, v
 - **WHEN** a new player opens the web app in Safari on iPhone and completes verified registration
 - **THEN** the player can immediately search for other players using the mobile layout
 
+### Requirement: Manage a persistent player avatar
+
+Approved players SHALL be able to upload, replace, and remove their own profile photo on web, Android phone, and iPhone. The saved photo SHALL persist across app sessions and be available to the player and their accepted friends.
+
+#### Scenario: Player uploads or replaces a photo
+
+- **WHEN** a player saves a supported photo for their own profile
+- **THEN** the latest photo appears on subsequent authorized reads from any supported client
+
+#### Scenario: Replacement fails
+
+- **WHEN** a photo is invalid or the replacement cannot be saved
+- **THEN** the app reports the failure and the prior avatar remains available to eligible viewers
+
+#### Scenario: Player removes a photo
+
+- **WHEN** the player removes their current photo
+- **THEN** subsequent reads show the default avatar
+
+### Requirement: Display avatars to registered players
+
+Web and native phone apps SHALL display photo avatars on profiles, accepted-friend lists, competition rosters, and scoreboards for eligible viewers. Only an approved active player and their approved active accepted friends SHALL be able to read the photo. The API SHALL check access on each image request, and only the player themselves SHALL be able to change their photo.
+
+#### Scenario: Photo is absent or unavailable
+
+- **WHEN** a profile has no avatar, the viewer lacks access, or the image fails to load
+- **THEN** the app displays the player's initials or a default symbol
+
+#### Scenario: Caller lacks access
+
+- **WHEN** an unregistered caller, non-friend, or player with a pending friendship requests a photo, or a registered player attempts to change another player's avatar
+- **THEN** the system denies the operation
+- **AND** a denied read returns no image, redirect to an image, or cache validation that authorizes reuse
+
+#### Scenario: Avatar source is a portrait or landscape image
+
+- **WHEN** the app displays an avatar from a non-square image
+- **THEN** the photo fills the circular frame with the center of the image at the center of the circle
+
+#### Scenario: Two approved players accept a friendship
+
+- **WHEN** either player next retrieves the other's photo through the dedicated image endpoint after acceptance
+- **THEN** the server permits the read and returns the current image when one is saved
+
+#### Scenario: Photo access ends
+
+- **WHEN** the friendship is no longer accepted or either account is no longer approved and active
+- **THEN** subsequent image requests are denied and updated clients discard the image when they next refresh the view or relationship
+
+#### Scenario: Game access differs from photo access
+
+- **WHEN** a non-friend sees a player while participating in, organizing, moderating, or spectating a game
+- **THEN** they can see permitted game data while the other player's avatar shows initials or a default symbol
+
 ### Requirement: Edit a player display name
 
 A registered player SHALL be able to change their own display name on web and Android phone. The saved name SHALL appear in the player's profile, name search, friendship list, and scoreboards, including on paired Wear OS, on their next successful refresh. The player's existing identity and game records SHALL stay attached to the same player ID.
@@ -154,7 +179,7 @@ A registered player SHALL be able to change their own display name on web and An
 
 ### Requirement: Register and manage a player profile on iPhone
 
-The iPhone app SHALL let a verified new player register an approved profile with the verified sign-in identity and let returning unapproved players view their account status. Approved registered players SHALL be able to search by player name, edit their own display name, and remove their previously stored photo.
+The iPhone app SHALL let a verified new player register an approved profile with the verified sign-in identity and let returning unapproved players view their account status. Approved registered players SHALL be able to search by player name, edit their own display name, and choose, crop, replace, or remove their profile photo.
 
 #### Scenario: An approved player registers
 
@@ -164,14 +189,14 @@ The iPhone app SHALL let a verified new player register an approved profile with
 
 #### Scenario: Edit and reload a profile
 
-- **WHEN** a player renames themselves on iPhone
-- **THEN** the saved name appears after reload on iPhone and other authorized clients
-- **AND** a failed save preserves the previously saved name and offers retry
+- **WHEN** a player renames themselves or saves a cropped profile photo on iPhone
+- **THEN** the saved name or photo appears after reload on iPhone and other authorized clients
+- **AND** a failed save preserves the previously saved profile and offers retry
 
 #### Scenario: Remove an avatar
 
-- **WHEN** a player requests removal of their previously stored photo in the iPhone app
-- **THEN** the photo is removed according to the self-service profile removal contract
+- **WHEN** a player removes their profile photo in the iPhone app
+- **THEN** subsequent reads from the player or their accepted friends show the default avatar
 
 ## REMOVED Requirements
 
@@ -180,15 +205,3 @@ The iPhone app SHALL let a verified new player register an approved profile with
 **Reason**: Downloading the directory exposes the population of registered players to any approved account.
 
 **Migration**: Use authenticated display-name search and the viewer's own scoped relationship and competition data.
-
-### Requirement: Manage a persistent player avatar
-
-**Reason**: Standard app surfaces use initials or a default symbol and retire photo distribution and uploads.
-
-**Migration**: Players may request removal of a previously stored photo from their own profile.
-
-### Requirement: Display avatars to registered players
-
-**Reason**: The photo delivery and display paths are retired.
-
-**Migration**: Display initials or the default symbol under the new avatar representation requirement.
