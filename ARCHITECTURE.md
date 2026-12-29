@@ -28,11 +28,27 @@ NestJS owns the database schema types, Kysely query compilation, and versioned m
 
 The shared [database provider](apps/backend/src/infrastructure/database/database.ts) and [PostgreSQL config](apps/backend/src/infrastructure/database/postgres.ts) wrap Kysely and `pg`. The [backend development guide](apps/backend/AGENTS.md) traces scoring from the route through the service and DAO.
 
-Private profile photos and immutable account-deletion receipts are stored in the enrolled private Google Cloud Storage bucket (`ASSET_BUCKET`) accessed via short-lived workload identity credentials in [`AvatarStorage`](apps/backend/src/infrastructure/avatars/avatar-storage.client.ts). All GCS HTTP calls execute outside open database transactions; short per-player advisory locks guard only the database state transitions. `GET /api/players/:id/avatar/:version` returns `Cache-Control: private, max-age=31536000, immutable` and strong `ETag` (`304 Not Modified`) backed by a bounded 24 MiB in-memory LRU cache after verifying the active avatar version.
+Private profile photos and immutable account-deletion receipts are stored in the enrolled private Google Cloud Storage bucket (`ASSET_BUCKET`) accessed via short-lived workload identity credentials in [`AvatarStorage`](apps/backend/src/infrastructure/avatars/avatar-storage.client.ts). All GCS HTTP calls execute outside open database transactions; short per-player advisory locks guard only the database state transitions. Photo bytes may be reused from the bounded 24 MiB server cache after each request passes authorization.
 
 Migration `0008-native-uuid-keys` converts internal PostgreSQL identities and their references to native UUIDs. The API continues to return IDs as strings. Firebase identifiers, credential digests, action and event keys, and IDs inside persisted JSON keep their existing formats. The migration rejects noncanonical UUIDs before converting data. It requires a coordinated cutover because earlier binaries still use text comparisons against converted columns.
 
 Validate each environment by applying migrations and checking `GET /api/health` and `GET /api/db/health`. Local integration tests exercise NestJS and Kysely against isolated TLS-verified PostgreSQL containers, including concurrent scoring, session rotation, avatar caching, and daily housekeeping.
+
+## Player discovery and photos
+
+`POST /api/players/search` accepts `{ query }` from an approved player. PostgreSQL matches NFC-normalized names case-insensitively with a deterministic ICU collation. One-character searches require an exact name. Exact matches rank before prefixes and other literal substring matches. The endpoint returns at most 20 `{ id, displayName }` records under `players`. A PostgreSQL counter allows 30 requests per minute per player across sessions and replicas. Throttled requests return `429` with `Retry-After`. The daily worker prunes expired counters.
+
+`GET /api/me/friendships` returns the viewer's relationships with the eligible counterparty's `playerId`, `displayName`, and `status`. `GET /api/competitions/roster-suggestions` returns at most three eligible opponents ranked by the viewer's completed games, most recent shared game creation time, and player ID. The regular session, profile, registration, and deletion responses omit verified email. Only owner moderation returns it.
+
+`GET /api/players/:id/avatar` returns the current image to the approved player or an approved, active accepted friend. The endpoint authorizes before reading the server byte cache or private storage. An unavailable or unauthorized photo returns `404`. Responses use `Cache-Control: private, no-store` and omit image validators. Web and phone clients hold photos in the current viewer's presentation state. Regular player projections omit photo URLs and storage metadata.
+
+### Cutover
+
+Apply migration `0011-player-search` under the migration role before starting the new API or housekeeping worker. Verify the migration with the runtime role and check API health. The migration adds only the ICU collation and the quota table. Existing profiles, relationships, games, and photo objects need no backfill.
+
+On the trusted staging origin, set `ALLOW_LEGACY_AVATAR_ROUTE=true` to exercise old versioned avatar requests during the overlap. They serve only the current version after the same authorization as the new endpoint and use the same non-storable image response. Test both authorized and denied reads with conditional headers. At cutover, deploy the updated web bundle with the API, coordinate native releases, and leave the overlap flag unset. The old avatar and directory routes then return non-storable `410` responses to signed-in callers. Clients on the previous contract may lose roster selection or fail to decode profile and signup responses.
+
+Keep public traffic on the privacy-restricted API while recovering from a regression. If a binary rollback is necessary, block public access to `/api` at ingress before routing traffic to the earlier binary. Keep the public information pages available while the API fence is in place. Keep migration `0011` in place and use a forward fix to restore affected flows.
 
 ## Live competition updates
 

@@ -19,20 +19,16 @@ final class SessionStore {
     }
 
     struct Registration: Decodable {
-        let email: String
         let registrationToken: String
         let expiresAt: TimeInterval
         let approval: ApprovalStatus?
 
-        private enum Keys: String, CodingKey { case email, player, registrationToken, expiresAt, approvalStatus }
-        private struct Profile: Decodable { let email: String }
+        private enum Keys: String, CodingKey { case registrationToken, expiresAt, approvalStatus }
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: Keys.self)
             registrationToken = try values.decode(String.self, forKey: .registrationToken)
             expiresAt = try values.decode(TimeInterval.self, forKey: .expiresAt)
             approval = try values.decodeIfPresent(ApprovalStatus.self, forKey: .approvalStatus)
-            if let profile = try values.decodeIfPresent(Profile.self, forKey: .player) { email = profile.email }
-            else { email = try values.decode(String.self, forKey: .email) }
         }
     }
 

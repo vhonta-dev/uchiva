@@ -4,7 +4,6 @@ import android.app.Application
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionRepository
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
-import dev.vhonta.uchiva.mobile.data.network.configureHttpCache
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.data.session.SessionRepository
 import dev.vhonta.uchiva.mobile.data.watch.WatchScoreboardBridge
@@ -12,11 +11,12 @@ import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 class UchivaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        configureHttpCache(cacheDir)
+        File(cacheDir, "uchiva-http-cache").deleteRecursively()
     }
 
     internal val players = PlayerRepository()

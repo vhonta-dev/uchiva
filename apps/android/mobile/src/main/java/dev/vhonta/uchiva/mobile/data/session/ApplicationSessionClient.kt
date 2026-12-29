@@ -36,9 +36,9 @@ internal fun JSONObject.toBootstrapCredential(): Credential = when (getString("k
 }
 
 internal fun JSONObject.toRegistrationAccount(): Account = if (getString("kind") == "approval") {
-    Account(getJSONObject("player").getString("email"), null,
+    Account(null,
         ApprovalStatus.entries.first { it.value == getString("approvalStatus") })
 } else {
     require(getString("kind") == "registration")
-    Account(getString("email"), null)
+    Account(null)
 }

@@ -13,7 +13,6 @@ internal enum class RosterRole(val wireValue: String) {
 internal data class Player(
     val id: String,
     val displayName: String,
-    val avatarUrl: String? = null,
     val role: RosterRole = RosterRole.Player,
 ) {
     val isCompetitor: Boolean get() = true
@@ -27,9 +26,11 @@ internal enum class FriendshipStatus(val value: String) {
     Friends("friends"),
 }
 
-internal data class Relationship(val playerId: String, val status: FriendshipStatus)
+internal data class Relationship(val playerId: String, val displayName: String, val status: FriendshipStatus) {
+    val player get() = Player(playerId, displayName)
+}
 internal enum class ApprovalStatus(val value: String) {
     Pending("pending"), Approved("approved"), Rejected("rejected"), Suspended("suspended"),
 }
-internal data class Account(val email: String, val player: Player?, val approval: ApprovalStatus? = null)
+internal data class Account(val player: Player?, val approval: ApprovalStatus? = null)
 internal data class ProfileUpdate(val displayName: String)

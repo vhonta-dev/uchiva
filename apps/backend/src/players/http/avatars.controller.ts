@@ -1,15 +1,13 @@
-import type { ServerResponse } from "node:http";
 import {
   Body,
   Controller,
   Get,
-  Headers,
   Inject,
   Param,
   Post,
-  Res,
   StreamableFile,
 } from "@nestjs/common";
+import { apiError } from "../../api-errors.ts";
 import type { PlayerRow } from "../../infrastructure/database/schema.ts";
 import { VerifiedPlayer } from "../../sessions/http/application-session.guard.ts";
 import { AvatarsService } from "../avatars.service.ts";
@@ -33,28 +31,34 @@ export class AvatarsController {
     return this.avatars.removeAvatar(player);
   }
 
-  @Get("players/:id/avatar/:version")
+  @Get("players/:id/avatar")
   async readAvatar(
     @VerifiedPlayer() player: PlayerRow | undefined,
     @Param("id") id: string,
-    @Param("version") version: string,
-    @Headers("if-none-match") ifNoneMatch: string | undefined,
-    @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    const result = await this.avatars.readAvatar(
-      player,
-      id,
-      version,
-      ifNoneMatch,
-    );
-    response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
-    response.setHeader("ETag", result.etag);
-    if (result.notModified) {
-      response.statusCode = 304;
-      return;
-    }
-    return new StreamableFile(result.bytes, {
+    return new StreamableFile(await this.avatars.readAvatar(player, id), {
       type: "image/webp",
     });
+  }
+
+  @Get("players/:id/avatar/:version")
+  async readLegacyAvatar(
+    @VerifiedPlayer() player: PlayerRow | undefined,
+    @Param("id") id: string,
+    @Param("version") version: string,
+  ) {
+    if (process.env.ALLOW_LEGACY_AVATAR_ROUTE !== "true") {
+      throw apiError(
+        410,
+        "AVATAR_ROUTE_RETIRED",
+        "Use the current profile photo route.",
+      );
+    }
+    return new StreamableFile(
+      await this.avatars.readAvatar(player, id, version),
+      {
+        type: "image/webp",
+      },
+    );
   }
 }

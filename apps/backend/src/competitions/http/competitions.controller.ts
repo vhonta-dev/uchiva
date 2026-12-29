@@ -116,6 +116,13 @@ export class CompetitionsController {
     return this.competitions.watchSetup(viewer.playerId);
   }
 
+  @Get("roster-suggestions")
+  async rosterSuggestions(@Req() request: ApplicationSessionRequest) {
+    return this.competitions.rosterSuggestions(
+      competitionViewer(request).playerId,
+    );
+  }
+
   @Get(":id")
   async detail(
     @Req() request: ApplicationSessionRequest,

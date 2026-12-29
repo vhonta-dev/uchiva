@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { sql } from "kysely";
 import { Database } from "../apps/backend/dist/infrastructure/database/database.js";
-import { migrateToLatest } from "../apps/backend/dist/infrastructure/database/migrate.js";
+import {
+  migrateToLatest,
+  migrationRunner,
+} from "../apps/backend/dist/infrastructure/database/migrate.js";
 import {
   createPostgresDatabase,
   postgresConfig,
@@ -49,9 +52,15 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     [{ ssl: true }],
   );
   await assert.rejects(migrateToLatest(runtime), /migration role/);
-  const result = await migrateToLatest(migration);
+  const preCutover = await migrationRunner(migration).migrateTo(
+    "0010-game-creation-action-id",
+  );
+  assert.ifError(preCutover.error);
   assert.deepEqual(
-    result.map(({ migrationName, status }) => [migrationName, status]),
+    preCutover.results.map(({ migrationName, status }) => [
+      migrationName,
+      status,
+    ]),
     [
       ["0001-baseline", "Success"],
       ["0002-player-identity", "Success"],
@@ -65,6 +74,44 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       ["0010-game-creation-action-id", "Success"],
     ],
   );
+  const migratedPlayer = randomUUID();
+  await sql`INSERT INTO players (id, email, display_name, created_at)
+    VALUES (${migratedPlayer}, 'pre-cutover@example.test', 'Ľuboš', '2026-01-01')`.execute(
+    runtime,
+  );
+  assert.deepEqual(
+    (await migrateToLatest(migration)).map(({ migrationName, status }) => [
+      migrationName,
+      status,
+    ]),
+    [["0011-player-search", "Success"]],
+  );
+  assert.deepEqual(
+    (
+      await sql`SELECT display_name FROM players WHERE id = ${migratedPlayer}`.execute(
+        runtime,
+      )
+    ).rows,
+    [{ display_name: "Ľuboš" }],
+  );
+  await sql`INSERT INTO player_search_quotas VALUES (${migratedPlayer}, now(), 1)`.execute(
+    runtime,
+  );
+  await sql`UPDATE player_search_quotas SET searches = 2 WHERE player_id = ${migratedPlayer}`.execute(
+    runtime,
+  );
+  assert.deepEqual(
+    (
+      await sql`SELECT searches FROM player_search_quotas WHERE player_id = ${migratedPlayer}`.execute(
+        runtime,
+      )
+    ).rows,
+    [{ searches: 2 }],
+  );
+  await sql`DELETE FROM player_search_quotas WHERE player_id = ${migratedPlayer}`.execute(
+    runtime,
+  );
+  await sql`DELETE FROM players WHERE id = ${migratedPlayer}`.execute(runtime);
   assert.deepEqual(await migrateToLatest(migration), []);
   const { rows: tables } = await sql`SELECT tablename FROM pg_tables
     WHERE schemaname='public' AND tablename NOT LIKE 'kysely_%' ORDER BY tablename`.execute(
@@ -94,6 +141,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       "player_approval_decisions",
       "player_friendships",
       "player_identity_recoveries",
+      "player_search_quotas",
       "player_tier_assignments",
       "players",
       "push_subscriptions",

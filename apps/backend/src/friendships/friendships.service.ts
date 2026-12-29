@@ -19,18 +19,17 @@ function pairFor(callerId: string, otherId: string) {
   };
 }
 
-function relationshipView(row: FriendshipRow, callerId: string) {
-  const playerId =
-    row.first_player_id === callerId
-      ? row.second_player_id
-      : row.first_player_id;
+function relationshipView(
+  row: FriendshipRow & { player_id: string; display_name: string },
+  callerId: string,
+) {
   const status =
     row.accepted_at !== null
       ? "friends"
       : row.requester_id === callerId
         ? "outgoing"
         : "incoming";
-  return { playerId, status };
+  return { playerId: row.player_id, displayName: row.display_name, status };
 }
 
 @Injectable()
@@ -54,21 +53,12 @@ export class FriendshipsService {
     const caller = await this.players.resolvePlayer(identity);
     const otherId = playerId.toLowerCase();
     const pair = pairFor(caller.id, otherId);
-    const target = await this.dao.hasPlayer(otherId);
-    if (!target) {
+    const saved = await this.dao.send(pair, caller.id);
+    if (!saved) {
       throw apiError(
         404,
         "PLAYER_NOT_FOUND",
         "That player could not be found.",
-      );
-    }
-
-    const saved = await this.dao.send(pair, caller.id);
-    if (!saved) {
-      throw apiError(
-        503,
-        "DATABASE_UNAVAILABLE",
-        "Unable to load the friend request.",
       );
     }
     return relationshipView(saved, caller.id);
@@ -78,7 +68,7 @@ export class FriendshipsService {
     const caller = await this.players.resolvePlayer(identity);
     const otherId = playerId.toLowerCase();
     const pair = pairFor(caller.id, otherId);
-    const saved = await this.dao.accept(pair, otherId);
+    const saved = await this.dao.accept(pair, caller.id, otherId);
     if (!saved) {
       throw apiError(
         404,

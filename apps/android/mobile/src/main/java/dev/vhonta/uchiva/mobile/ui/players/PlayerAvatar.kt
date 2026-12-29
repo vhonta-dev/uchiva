@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 
+internal val LocalPlayerDirectory = staticCompositionLocalOf<PlayerDirectoryState?> { null }
+
 @Composable
 internal fun PlayerAvatar(
     loadAvatar: suspend (String) -> Bitmap?,
@@ -33,10 +37,13 @@ internal fun PlayerAvatar(
     contentColor: Color = LocalUchivaPalette.current.text,
 ) {
     val palette = LocalUchivaPalette.current
-    val url = player.avatarUrl
-    val photo by produceState<Bitmap?>(null, url) {
-        value = null
-        if (url != null) value = loadAvatar(url)
+    val directory = LocalPlayerDirectory.current
+    val canRead = !player.isGuest && directory?.canReadAvatar(player.id) == true
+    val photo = key(directory?.viewerId, directory?.avatarRevision, player.id, canRead) {
+        val image by produceState<Bitmap?>(null) {
+            if (canRead) value = loadAvatar(player.id)
+        }
+        image
     }
     val initials = player.displayName.trim().split(Regex("\\s+")).take(2)
         .joinToString("") { it.take(1) }.uppercase()

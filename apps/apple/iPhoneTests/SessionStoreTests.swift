@@ -36,12 +36,12 @@ final class SessionStoreTests: XCTestCase {
         let credentials = MemoryCredentials(nil)
         let session = makeSession(credentials, firebase: FixtureFirebase(proof: "firebase-proof"))
         let attempts = await Exercise.run([
-            .init(path: "/api/session/bootstrap", token: "firebase-proof", reply: #"{"kind":"registration","email":"player@example.test","registrationToken":"registration-grant","expiresAt":4102444800}"#),
-            .init(path: "/api/session/registration", token: "registration-grant", reply: #"{"kind":"approval","approvalStatus":"pending","player":{"id":"maya","displayName":"Maya","email":"player@example.test"},"registrationToken":"registration-grant","expiresAt":4102444800}"#),
-            .init(path: "/api/session/registration", token: "registration-grant", reply: #"{"kind":"session","player":{"id":"maya","displayName":"Maya","email":"player@example.test"},"access":{"token":"new-access","expiresAt":4102444800},"refresh":"new-refresh"}"#),
+            .init(path: "/api/session/bootstrap", token: "firebase-proof", reply: #"{"kind":"registration","registrationToken":"registration-grant","expiresAt":4102444800}"#),
+            .init(path: "/api/session/registration", token: "registration-grant", reply: #"{"kind":"approval","approvalStatus":"pending","player":{"id":"maya","displayName":"Maya"},"registrationToken":"registration-grant","expiresAt":4102444800}"#),
+            .init(path: "/api/session/registration", token: "registration-grant", reply: #"{"kind":"session","player":{"id":"maya","displayName":"Maya"},"access":{"token":"new-access","expiresAt":4102444800},"refresh":"new-refresh"}"#),
         ]) {
             await session.signIn(.google)
-            XCTAssertEqual(session.registration?.email, "player@example.test")
+            XCTAssertEqual(session.registration?.registrationToken, "registration-grant")
             XCTAssertNil(session.player)
             await session.register("Maya")
             XCTAssertEqual(session.registration?.approval, .pending)

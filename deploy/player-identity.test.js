@@ -160,6 +160,7 @@ test("new registrations start approved and the owner can still moderate accounts
   );
   assert.equal(pending.approvalStatus, "pending");
   assert.equal(pending.player.id, playerId);
+  assert.deepEqual(Object.keys(pending.player).sort(), ["displayName", "id"]);
   const otherClient = await bootstrap.bootstrapFirebase(applicant);
   assert.equal(otherClient.kind, "approval");
   assert.equal(otherClient.player.id, playerId);
@@ -176,11 +177,9 @@ test("new registrations start approved and the owner can still moderate accounts
     players.require(applicant.email),
     (error) => error.status === 403,
   );
-  assert.ok(
-    (await players.list(owner.email)).players.every(
-      ({ id }) => id !== playerId,
-    ),
-  );
+  assert.deepEqual(await players.search(principal.player, "Applicant"), {
+    players: [],
+  });
   await assert.rejects(
     approvals.list(undefined),
     (error) => error.status === 403,
@@ -348,6 +347,10 @@ test("new registrations start approved and the owner can still moderate accounts
   assert.equal(native.status, 200);
   const nativeSession = await native.json();
   assert.equal(nativeSession.player.id, ownerId);
+  assert.deepEqual(Object.keys(nativeSession.player).sort(), [
+    "displayName",
+    "id",
+  ]);
   const legacySessionId = randomUUID();
   await fixture
     .prepare(
@@ -398,6 +401,7 @@ test("new registrations start approved and the owner can still moderate accounts
     await post("session/bootstrap", "new-proof")
   ).json();
   assert.equal(registration.kind, "registration");
+  assert.equal("email" in registration, false);
   assert.equal(
     (
       await http("players", {
@@ -420,8 +424,16 @@ test("new registrations start approved and the owner can still moderate accounts
     Authorization: `Bearer ${newSession.access.token}`,
   };
   assert.equal(
-    (await http("players", { headers: newPlayerHeaders })).status,
+    (
+      await post("players/search", newSession.access.token, {
+        query: "Applicant",
+      })
+    ).status,
     200,
+  );
+  assert.equal(
+    (await http("players", { headers: newPlayerHeaders })).status,
+    410,
   );
   assert.equal(
     (await post("session/registration", registration.registrationToken)).status,
@@ -491,6 +503,7 @@ test("new registrations start approved and the owner can still moderate accounts
   const webBody = await web.json();
   assert.equal(webBody.kind, "session");
   assert.ok(!("access" in webBody) && !("refresh" in webBody));
+  assert.deepEqual(Object.keys(webBody.player).sort(), ["displayName", "id"]);
   const cookies = web.headers.getSetCookie();
   assert.ok(
     cookies.every((cookie) => /HttpOnly; Secure; SameSite=Lax/.test(cookie)),

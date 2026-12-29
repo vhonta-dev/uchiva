@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { type RawBuilder, sql } from "kysely";
 import type { CompetitionGameRow } from "../../competitions/persistence/competitions.dao.ts";
+import { completedOpponents } from "../../competitions/persistence/completed-opponents.queries.ts";
 import type { CorrectionCommandRow } from "../../competitions/persistence/game-history.queries.ts";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
@@ -53,17 +54,10 @@ export class StatsDao {
   opponents(viewerId: string) {
     return this.database.query(
       sql<OpponentRow>`
-      WITH opponents AS (
-        SELECT g.second_player_id AS id
-        FROM available_competition_games AS g
-        WHERE g.first_player_id = ${viewerId} AND g.status = 'finished'
-        UNION
-        SELECT g.first_player_id AS id
-        FROM available_competition_games AS g
-        WHERE g.second_player_id = ${viewerId} AND g.status = 'finished'
-      )
+      WITH opponents AS (${completedOpponents(viewerId)})
       SELECT p.id, p.display_name
       FROM opponents AS o JOIN active_players AS p ON p.id = o.id
+      GROUP BY p.id, p.display_name
       ORDER BY lower(p.display_name), p.id
     `.compile(queries),
     );

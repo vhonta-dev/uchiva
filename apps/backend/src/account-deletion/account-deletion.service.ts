@@ -57,10 +57,8 @@ export class AccountDeletionService implements OnModuleDestroy {
         ? {
             id: player.id,
             displayName: player.displayName,
-            email: linked?.email,
           }
         : null,
-      email: identity.email,
       status: pending ? "queued" : "ready",
       competitions: [...Map.groupBy(choices, (choice) => choice.id)].map(
         ([id, entries]) => ({

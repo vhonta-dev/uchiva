@@ -6,6 +6,7 @@ import UchivaCore
 struct PlayersView: View {
     let directory: Directory
     let player: Player
+    @State private var search = PlayerSearch()
     @State private var displayName = ""
     @State private var photo: PhotosPickerItem?
     @State private var crop: CropSource?
@@ -24,7 +25,7 @@ struct PlayersView: View {
                         PhotosPicker(selection: $photo, matching: .images) { Text("Choose photo") }
                     }
                     Spacer()
-                    if player.avatarUrl != nil {
+                    if directory.selfHasPhoto {
                         Button("Remove photo", role: .destructive) { confirmRemove = true }
                             .buttonStyle(.borderless)
                     }
@@ -41,23 +42,34 @@ struct PlayersView: View {
                         .listRowBackground(UchivaColor.card)
                 }
             }
-            Section("Community") {
-                if let players = directory.players {
-                    ForEach(Array(players.filter { $0.id != player.id }.enumerated()), id: \.element.id) { index, listed in
-                        HStack(spacing: 12) {
-                            PlayerAvatar(player: listed, directory: directory, tintIndex: index + 1)
-                            Text(listed.displayName).foregroundStyle(UchivaColor.text)
-                            Spacer()
-                            relationship(listed)
-                        }
-                        .listRowBackground(UchivaColor.card)
+            Section("Friends and requests") {
+                if let relationships = directory.relationships {
+                    if relationships.isEmpty {
+                        Text("No friends or requests yet.").foregroundStyle(UchivaColor.mutedText)
                     }
-                } else if directory.problem == nil {
-                    ProgressView("Loading players").listRowBackground(UchivaColor.card)
+                    ForEach(relationships) { saved in
+                        playerRow(saved.player, status: saved.status)
+                    }
+                } else if let problem = directory.relationshipProblem {
+                    Text(problem).foregroundStyle(UchivaColor.mutedText)
+                    Button("Retry relationships") { Task { await directory.load() } }
                 } else {
-                    Button("Retry") { Task { await directory.load() } }.listRowBackground(UchivaColor.card)
+                    ProgressView("Loading relationships")
                 }
             }
+            Section {
+                PlayerSearchField(search: search, directory: directory)
+                let request = search.request(viewer: directory.session.scope)
+                if case .success(let players) = search.result(for: request) {
+                    let knownIds = Set((directory.relationships ?? []).map(\.playerId))
+                    let matches = players.filter { !knownIds.contains($0.id) }
+                    ForEach(matches) { listed in playerRow(listed, status: nil) }
+                    if !players.isEmpty && matches.isEmpty {
+                        Text("Matching players are in your relationships above.").foregroundStyle(UchivaColor.mutedText)
+                    }
+                }
+            }
+
         }
         .scrollContentBackground(.hidden)
         .background(UchivaColor.panel)
@@ -91,8 +103,18 @@ struct PlayersView: View {
         }
     }
 
-    @ViewBuilder private func relationship(_ listed: Player) -> some View {
-        switch directory.relationships[listed.id] {
+    private func playerRow(_ listed: Player, status: FriendshipStatus?) -> some View {
+        HStack(spacing: 12) {
+            PlayerAvatar(player: listed, directory: directory)
+            Text(listed.displayName).foregroundStyle(UchivaColor.text)
+            Spacer()
+            relationship(listed, status: status)
+        }
+        .listRowBackground(UchivaColor.card)
+    }
+
+    @ViewBuilder private func relationship(_ listed: Player, status: FriendshipStatus?) -> some View {
+        switch status {
         case .incoming:
             Button("Accept") { Task { await directory.connect(listed, accept: true) } }
                 .buttonStyle(.borderless)
@@ -114,10 +136,11 @@ struct PlayerAvatar: View {
     let directory: Directory
     var size: CGFloat = 38
     var tintIndex: Int? = nil
-    @State private var image: UIImage?
+    @State private var loaded: (Directory.AvatarRequest, UIImage)?
 
     var body: some View {
-        let displayImage = image ?? player.avatarUrl.flatMap { directory.cachedAvatarImage($0) }
+        let request = directory.avatarRequest(for: player)
+        let displayImage = loaded?.0 == request ? loaded?.1 : nil
         let bg = tintIndex.map { UchivaColor.playerTint($0) } ?? UchivaColor.secondary
         let fg: Color = switch tintIndex {
         case 0: UchivaColor.chartFirst
@@ -138,18 +161,10 @@ struct PlayerAvatar: View {
         .clipShape(Circle())
         .overlay(Circle().stroke(UchivaColor.border.opacity(0.6), lineWidth: 1))
         .accessibilityHidden(true)
-        .task(id: player.avatarUrl) {
-            guard let path = player.avatarUrl else {
-                image = nil
-                return
-            }
-            if let cached = directory.cachedAvatarImage(path) {
-                image = cached
-                return
-            }
-            image = nil
-            if let loaded = try? await directory.avatarImage(path), !Task.isCancelled {
-                image = loaded
+        .task(id: request) {
+            loaded = nil
+            if let request, let image = await directory.avatarImage(request), !Task.isCancelled {
+                loaded = (request, image)
             }
         }
     }

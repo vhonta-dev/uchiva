@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { currentPlayerQuery, registerPlayer } from "@/entities/player";
 import { RequestError } from "@/shared/ui/request-state";
 
-export function Registration({ email }: { email: string }) {
+export function Registration() {
   const [name, setName] = useState("");
   const client = useQueryClient();
   const registration = useMutation({
@@ -15,7 +15,7 @@ export function Registration({ email }: { email: string }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (name.trim() && !registration.isPending) {
-      registration.mutate({ displayName: name.trim(), email });
+      registration.mutate({ displayName: name.trim() });
     }
   }
 
@@ -23,10 +23,6 @@ export function Registration({ email }: { email: string }) {
     <section className="panel mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-semibold">Register as a player</h1>
       <form className="grid gap-4" onSubmit={submit}>
-        <label className="field">
-          Verified email
-          <input type="email" value={email} readOnly />
-        </label>
         <label className="field">
           Display name
           <input

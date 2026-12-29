@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(
+async function requestResponse(
   path: string,
   options: {
     signal?: AbortSignal;
@@ -22,10 +22,12 @@ export async function request<T>(
     method?: "POST" | "DELETE";
     photo?: Blob;
     firebaseProof?: string;
+    cache?: RequestCache;
   } = {},
-): Promise<T> {
+) {
   const optionsForFetch: RequestInit = {
     redirect: "manual",
+    ...(options.cache && { cache: options.cache }),
     ...(options.signal && { signal: options.signal }),
     ...(options.photo && {
       method: "POST",
@@ -93,6 +95,22 @@ export async function request<T>(
       body?.code,
     );
   }
+  return response;
+}
+
+export async function requestBlob(path: string, signal: AbortSignal) {
+  const response = await requestResponse(path, { signal, cache: "no-store" });
+  if (!response.headers.get("content-type")?.startsWith("image/")) {
+    throw new ApiError("The photo is unavailable.", response.status);
+  }
+  return response.blob();
+}
+
+export async function request<T>(
+  path: string,
+  options?: Parameters<typeof requestResponse>[1],
+): Promise<T> {
+  const response = await requestResponse(path, options);
   if (response.status === 204) return undefined as T;
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new ApiError(

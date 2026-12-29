@@ -1,7 +1,6 @@
 package dev.vhonta.uchiva.mobile.data.network
 
 import dev.vhonta.uchiva.mobile.BuildConfig
-import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,32 +9,21 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 internal val apiOrigin = BuildConfig.APPLICATION_SESSION_ORIGIN
 
 private const val DEFAULT_TIMEOUT_MILLIS = 10_000L
-private const val HTTP_CACHE_BYTES = 32L * 1024L * 1024L
 
-@Volatile
-private var sharedClient: OkHttpClient = buildBaseClient(cache = null)
+private val noCache = CacheControl.Builder().noCache().noStore().build()
 
-private fun buildBaseClient(cache: Cache?): OkHttpClient = OkHttpClient.Builder()
+private val sharedClient: OkHttpClient = OkHttpClient.Builder()
     .followRedirects(false)
     .followSslRedirects(false)
     .connectTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
     .readTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
     .writeTimeout(DEFAULT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-    .apply { if (cache != null) cache(cache) }
     .build()
-
-internal fun configureHttpCache(cacheDir: File) {
-    val directory = File(cacheDir, "uchiva-http-cache")
-    sharedClient = sharedClient.newBuilder()
-        .cache(Cache(directory, HTTP_CACHE_BYTES))
-        .build()
-}
 
 internal fun httpClient(): OkHttpClient = sharedClient
 
@@ -68,7 +56,6 @@ internal fun requestBytes(
     responseLimit: Int = 0,
     readTimeoutMillis: Int = 10_000,
     connectTimeoutMillis: Int = 10_000,
-    allowCache: Boolean = false,
     method: String? = null,
 ): ByteArray {
     val httpUrl = endpoint.toHttpUrl()
@@ -80,9 +67,7 @@ internal fun requestBytes(
     if (bearer != null) {
         requestBuilder.header("Authorization", "Bearer $bearer")
     }
-    if (!allowCache || body != null || method != null) {
-        requestBuilder.cacheControl(CacheControl.FORCE_NETWORK)
-    }
+    requestBuilder.cacheControl(noCache)
     when {
         method == "DELETE" -> requestBuilder.delete(body?.toRequestBody(contentType?.toMediaType()))
         body != null -> requestBuilder.post(body.toRequestBody(contentType?.toMediaType()))

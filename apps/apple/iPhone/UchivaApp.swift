@@ -121,10 +121,10 @@ private struct PhoneShell: View {
                                 .frame(maxWidth: .infinity)
                         } else {
                             Text("Create your player profile").font(UchivaFont.heading(20, relativeTo: .title3))
-                            Text(registration.email).foregroundStyle(UchivaColor.mutedText)
                             TextField("Display name", text: $displayName)
                                 .textFieldStyle(.roundedBorder)
                                 .textContentType(.nickname)
+                                .onChange(of: registration.registrationToken) { _, _ in displayName = "" }
                             Button("Create profile") { Task { await session.register(displayName) } }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

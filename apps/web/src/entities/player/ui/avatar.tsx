@@ -1,20 +1,62 @@
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { avatarQuery } from "../api/avatar.queries";
+import { friendshipsQuery } from "../api/friendship.queries";
+import { currentPlayerQuery } from "../api/player.queries";
 import type { Player } from "../model/player";
 
 export function Avatar({
   player,
   guest = false,
 }: {
-  player: Pick<Player, "displayName" | "avatarUrl"> & { role?: string };
+  player: Pick<Player, "displayName"> & { id?: string; role?: string };
   guest?: boolean;
 }) {
   const isGuest = guest || player.role === "guest";
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const viewer = useQuery({ ...currentPlayerQuery, enabled: false });
+  const viewerId = viewer.isSuccess ? (viewer.data.player?.id ?? "") : "";
+  const playerId = player.id ?? "";
+  const friendships = useQuery({
+    ...friendshipsQuery(viewerId),
+    enabled: Boolean(viewerId && playerId && viewerId !== playerId && !isGuest),
+  });
+  const eligible = Boolean(
+    viewerId &&
+      playerId &&
+      !isGuest &&
+      (viewerId === playerId ||
+        (friendships.isSuccess &&
+          friendships.data.relationships.some(
+            ({ playerId: friend, status }) =>
+              friend === playerId && status === "friends",
+          ))),
+  );
+  const image = useQuery({
+    ...avatarQuery(eligible ? viewerId : "", eligible ? playerId : ""),
+    enabled: eligible,
+  });
+  const blob = eligible && image.isSuccess ? image.data : undefined;
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string }>();
+  const [failedUrl, setFailedUrl] = useState<string>();
+  useEffect(() => {
+    if (!blob) {
+      setPhoto(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setPhoto({ blob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  const url =
+    blob && photo?.blob === blob && photo.url !== failedUrl
+      ? photo.url
+      : undefined;
+
   const initials = player.displayName
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0])
+    .map((part) => Array.from(part)[0])
     .join("")
     .toUpperCase();
   return (
@@ -26,12 +68,8 @@ export function Avatar({
           : "uchiva-avatar"
       }
     >
-      {player.avatarUrl && player.avatarUrl !== failedUrl ? (
-        <img
-          src={player.avatarUrl}
-          alt=""
-          onError={() => setFailedUrl(player.avatarUrl ?? null)}
-        />
+      {url ? (
+        <img src={url} alt="" onError={() => setFailedUrl(url)} />
       ) : (
         initials
       )}

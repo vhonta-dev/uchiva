@@ -33,13 +33,15 @@ final class Exercise: @unchecked Sendable {
         let token: String
         let reply: String?
         let status: Int
+        let photo: Data?
 
-        init(path: String, query: String? = nil, token: String, reply: String?, status: Int = 200) {
+        init(path: String, query: String? = nil, token: String, reply: String?, status: Int = 200, photo: Data? = nil) {
             self.path = path
             self.query = query
             self.token = token
             self.reply = reply
             self.status = status
+            self.photo = photo
         }
     }
 
@@ -70,6 +72,10 @@ final class Exercise: @unchecked Sendable {
                 request.url?.path == step.path
                     && (step.query == nil || request.url?.query == step.query)
                     && request.value(forHTTPHeaderField: "Authorization") == "Bearer \(step.token)"
+                    && (step.photo == nil || (
+                        request.cachePolicy == .reloadIgnoringLocalCacheData
+                        && request.value(forHTTPHeaderField: "Cache-Control") == "no-store"
+                    ))
             }
             let step: Step
             if ordered {
@@ -104,7 +110,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
     override func stopLoading() { }
     override func startLoading() {
         let exercise = Exercise.active.withLock { Exercise.current }
-        guard let step = exercise?.next(request), let reply = step.reply, let url = request.url else {
+        guard let step = exercise?.next(request), let data = step.photo ?? step.reply.map({ Data($0.utf8) }), let url = request.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return
         }
@@ -113,7 +119,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
             return
         }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(reply.utf8))
+        client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
     }
 }

@@ -111,8 +111,21 @@ export class SessionsController {
   async register(
     @Req() request: IncomingMessage,
     @Res({ passthrough: true }) response: ServerResponse,
-    @Body("displayName") name: unknown,
+    @Body() body: unknown,
   ) {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      Object.keys(body).some((key) => key !== "displayName")
+    ) {
+      throw apiError(
+        400,
+        "INVALID_INPUT",
+        "Provide a display name for your profile.",
+      );
+    }
+    const name = "displayName" in body ? body.displayName : undefined;
     if (name !== undefined && (typeof name !== "string" || name.length > 160)) {
       throw apiError(400, "INVALID_INPUT", "Enter a display name.");
     }

@@ -167,7 +167,7 @@ test("operator and guest roster roles work end-to-end across games, notification
   const jordan = competition.roster.find((m) => m.role === "guest");
   assert.ok(jordan);
   assert.equal(jordan.displayName, "Jordan");
-  assert.equal(jordan.avatarUrl, null);
+  assert.equal("avatarUrl" in jordan, false);
   assert.equal(
     competition.roster.find((m) => m.id === maya.id)?.role,
     "operator",
@@ -177,12 +177,9 @@ test("operator and guest roster roles work end-to-end across games, notification
     "player",
   );
 
-  // Guests never appear in the global player directory.
-  const directory = await api("players");
-  assert.equal(
-    directory.players.some((p) => p.id === jordan.id),
-    false,
-  );
+  assert.deepEqual(await api("players/search", { data: { query: "Jordan" } }), {
+    players: [],
+  });
 
   // 3. Organizer adds another guest; case-insensitive duplicate & non-organizer rejected.
   await api(`competitions/${competition.id}/guests`, {

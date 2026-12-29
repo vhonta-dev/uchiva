@@ -23,6 +23,7 @@ export {
 } from "./api/competition.queries";
 export { dismissGame } from "./api/game-dismissal.client";
 export { gameHistoryQuery } from "./api/game-history.queries";
+export { rosterSuggestionsQuery } from "./api/roster-suggestions.queries";
 export { watchReadinessQuery } from "./api/watch-readiness.queries";
 export {
   type Competition,

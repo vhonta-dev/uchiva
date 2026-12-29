@@ -7,7 +7,7 @@ import org.junit.Test
 
 class FirebaseBootstrapTest {
     @Test fun approvalGrantDoesNotAuthorizeProductAccess() {
-        val response = JSONObject("""{"kind":"approval","approvalStatus":"pending","player":{"id":"p","email":"player@example.test"},"registrationToken":"grant","expiresAt":4102444800}""")
+        val response = JSONObject("""{"kind":"approval","approvalStatus":"pending","player":{"id":"p","displayName":"Maya"},"registrationToken":"grant","expiresAt":4102444800}""")
         val credential = response.toBootstrapCredential()
         assertTrue(credential.registration)
         assertNull(credential.refresh)
@@ -15,6 +15,13 @@ class FirebaseBootstrapTest {
         val account = response.toRegistrationAccount()
         assertEquals(ApprovalStatus.Pending, account.approval)
         assertNull(account.player)
+    }
+
+    @Test fun registrationGrantDoesNotRequireAnEmail() {
+        val response = JSONObject("""{"kind":"registration","registrationToken":"grant","expiresAt":4102444800}""")
+        assertTrue(response.toBootstrapCredential().registration)
+        assertNull(response.toRegistrationAccount().player)
+        assertNull(response.toRegistrationAccount().approval)
     }
 
     @Test fun approvedSessionUsesApplicationCredentials() {

@@ -1,12 +1,12 @@
 import { ApiError, request } from "@/shared/api/request";
-import type { Player, Profile } from "../model/player";
+import type { Profile } from "../model/player";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
 export type CurrentPlayer =
   | { player: Profile }
-  | { player: null; email: string; approval?: ApprovalStatus };
+  | { player: null; approval?: ApprovalStatus };
 type RegistrationResponse =
-  | { kind: "registration"; email: string }
+  | { kind: "registration" }
   | { kind: "approval"; player: Profile; approvalStatus: ApprovalStatus }
   | { kind: "session"; player: Profile };
 
@@ -15,10 +15,9 @@ function registrationView(response: RegistrationResponse): CurrentPlayer {
   if (response.kind === "approval")
     return {
       player: null,
-      email: response.player.email,
       approval: response.approvalStatus,
     };
-  return { player: null, email: response.email };
+  return { player: null };
 }
 
 export async function fetchCurrentPlayer(signal: AbortSignal) {
@@ -32,14 +31,7 @@ export async function fetchCurrentPlayer(signal: AbortSignal) {
   }
 }
 
-export function fetchPlayers(signal: AbortSignal) {
-  return request<{ players: Player[] }>("players", { signal });
-}
-
-export async function registerPlayer(body: {
-  displayName: string;
-  email: string;
-}) {
+export async function registerPlayer(body: { displayName: string }) {
   return registrationView(
     await request<RegistrationResponse>("session/registration", {
       body: { displayName: body.displayName },

@@ -8,7 +8,7 @@ import { Database } from "../infrastructure/database/database.ts";
 import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import { normalizeAvatar } from "./normalize-avatar.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
-import { privatePlayer } from "./player.view.ts";
+import { publicPlayer } from "./player.view.ts";
 import { accountPendingDeletion, PlayersService } from "./players.service.ts";
 
 const maxAvatarCacheBytes = 24 * 1024 * 1024;
@@ -52,18 +52,6 @@ class AvatarLruCache {
     this.entries.delete(key);
     this.totalBytes -= existing.byteLength;
   }
-}
-
-function matchesIfNoneMatch(header: string | undefined, etag: string) {
-  if (!header) return false;
-  return header.split(",").some((raw) => {
-    const candidate = raw.trim();
-    if (candidate === "*") return true;
-    const normalized = candidate.startsWith("W/")
-      ? candidate.slice(2).trim()
-      : candidate;
-    return normalized === etag;
-  });
 }
 
 @Injectable()
@@ -132,7 +120,7 @@ export class AvatarsService {
       key,
       new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     );
-    return { player: privatePlayer(outcome.player) };
+    return { player: publicPlayer(outcome.player) };
   }
 
   async removeAvatar(identity: string | PlayerRow | undefined) {
@@ -147,7 +135,7 @@ export class AvatarsService {
       );
     }
     if (previous) this.cache.delete(previous);
-    return { player: privatePlayer(saved) };
+    return { player: publicPlayer(saved) };
   }
 
   async cleanRetiredAvatars(now = new Date().toISOString()) {
@@ -178,26 +166,21 @@ export class AvatarsService {
   async readAvatar(
     identity: string | PlayerRow | undefined,
     id: string,
-    version: string,
-    ifNoneMatch?: string,
+    version?: string,
   ) {
-    await this.players.resolvePlayer(identity);
+    const viewer = await this.players.resolvePlayer(identity);
     const missing = () =>
       apiError(404, "AVATAR_NOT_FOUND", "This photo is unavailable.");
     if (!isUUID(id, "4")) throw missing();
-    const key = await this.dao.avatarFor(id);
-    if (!key || key !== `${id}/${version}`) throw missing();
-    const etag = `"${version}"`;
-    if (matchesIfNoneMatch(ifNoneMatch, etag)) {
-      return { etag, notModified: true as const };
-    }
+    const targetId = id.toLowerCase();
+    const key = await this.dao.avatarFor(viewer.id, targetId);
+    if (!key || (version !== undefined && key !== `${targetId}/${version}`))
+      throw missing();
     const cached = this.cache.get(key);
-    if (cached) {
-      return { etag, notModified: false as const, bytes: cached };
-    }
+    if (cached) return cached;
     const bytes = await this.storage.read(key);
     if (!bytes) throw missing();
     this.cache.set(key, bytes);
-    return { etag, notModified: false as const, bytes };
+    return bytes;
   }
 }

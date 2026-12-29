@@ -27,14 +27,16 @@ final class APIClient: Sendable {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
-        config.urlCache = URLCache(
-            memoryCapacity: 16 * 1024 * 1024,
-            diskCapacity: 64 * 1024 * 1024,
-            directory: URL.cachesDirectory.appendingPathComponent("uchiva-http-cache", isDirectory: true)
-        )
+        _ = Self.evictLegacyAvatarCache
+        config.urlCache = nil
         config.timeoutIntervalForRequest = 15
         session = transport ?? URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
+
+    private static let evictLegacyAvatarCache: Void = {
+        let directory = URL.cachesDirectory.appendingPathComponent("uchiva-http-cache", isDirectory: true)
+        try? FileManager.default.removeItem(at: directory)
+    }()
 
     static func https(_ url: URL) -> Bool {
         url.scheme == "https" && url.host != nil && url.user == nil && url.password == nil && url.fragment == nil
@@ -81,7 +83,8 @@ final class APIClient: Sendable {
         accept: String = "application/json", method: String? = nil
     ) async throws -> Data {
         guard Self.https(url) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

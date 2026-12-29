@@ -13,13 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 @Composable
-internal fun Registration(email: String, busy: Boolean, register: (String) -> Unit) {
-    var name by rememberSaveable(email) { mutableStateOf("") }
+internal fun Registration(registrationVersion: Int, busy: Boolean, register: (String) -> Unit) {
+    var name by rememberSaveable(registrationVersion) { mutableStateOf("") }
     Text("Register as a player", style = MaterialTheme.typography.titleLarge)
-    OutlinedTextField(
-        value = email, onValueChange = {}, readOnly = true, label = { Text("Verified email") },
-        singleLine = true, modifier = Modifier.fillMaxWidth(),
-    )
     OutlinedTextField(
         value = name, onValueChange = { name = it }, label = { Text("Display name") },
         singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !busy,

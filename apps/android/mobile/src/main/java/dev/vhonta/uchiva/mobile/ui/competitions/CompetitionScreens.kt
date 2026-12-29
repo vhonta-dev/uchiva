@@ -79,6 +79,8 @@ import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.RosterRole
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
 import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
+import dev.vhonta.uchiva.mobile.ui.players.PlayerSearch
+import dev.vhonta.uchiva.mobile.ui.players.rememberPlayerSearch
 import dev.vhonta.uchiva.mobile.ui.theme.BarlowCondensedFamily
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 import dev.vhonta.uchiva.mobile.ui.theme.StatusBadge
@@ -87,6 +89,7 @@ import dev.vhonta.uchiva.mobile.ui.theme.badge
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardColors
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -103,8 +106,6 @@ internal fun Competitions(
     onShowCreateSheet: (Boolean) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
-    val players = directory.players
-    val canCreate = players != null
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.busy,
@@ -152,29 +153,25 @@ internal fun Competitions(
                 }
             }
         }
-        if (canCreate) {
-            ExtendedFloatingActionButton(
-                onClick = { onShowCreateSheet(true) },
-                icon = { Icon(painterResource(R.drawable.ic_add), null) },
-                text = { Text("New competition", fontWeight = FontWeight.SemiBold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            )
-        }
+        ExtendedFloatingActionButton(
+            onClick = { onShowCreateSheet(true) },
+            icon = { Icon(painterResource(R.drawable.ic_add), null) },
+            text = { Text("New competition", fontWeight = FontWeight.SemiBold) },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
     }
 
-    if (showCreateSheet && players != null) {
+    if (showCreateSheet) {
         ModalBottomSheet(
             onDismissRequest = { if (!state.busy) onShowCreateSheet(false) },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = palette.card,
         ) {
             CreateCompetitionForm(
-                players = players,
-                organizerId = profile.id,
-                friendIds = directory.friendships.orEmpty()
-                    .filterValues { status -> status == FriendshipStatus.Friends }.keys,
+                directory = directory,
+                organizer = profile,
                 busy = state.busy,
                 create = { name, playerIds, operatorIds, guests, strategy ->
                     onShowCreateSheet(false)
@@ -264,21 +261,54 @@ private fun AvatarStack(players: List<Player>, loadAvatar: suspend (String) -> B
 
 @Composable
 private fun CreateCompetitionForm(
-    players: List<Player>,
-    organizerId: String,
-    friendIds: Set<String>,
+    directory: PlayerDirectoryState,
+    organizer: Player,
     busy: Boolean,
     create: (String, List<String>, List<String>, List<String>, FirstServeStrategy) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val organizerId = organizer.id
+    val search = rememberPlayerSearch(organizerId, directory)
+    var frequent by remember(organizerId) { mutableStateOf(emptyList<Player>()) }
+    var suggestionError by remember(organizerId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(organizerId) {
+        try {
+            frequent = directory.rosterSuggestions()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            suggestionError = error.message ?: "Frequent opponents are unavailable."
+        }
+    }
     var name by rememberSaveable(organizerId) { mutableStateOf("") }
     var firstServe by rememberSaveable(organizerId) { mutableStateOf(FirstServeStrategy.Alternate) }
     var showStrategies by remember { mutableStateOf(false) }
     var organizerIsOperator by rememberSaveable(organizerId) { mutableStateOf(false) }
     var choices by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, String>()) }
+    var chosenNames by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, String>()) }
     var guestDraft by rememberSaveable(organizerId) { mutableStateOf("") }
     var guests by rememberSaveable(organizerId) { mutableStateOf(listOf<String>()) }
     var guestError by remember { mutableStateOf<String?>(null) }
+
+    val friends = directory.relationships.orEmpty()
+        .filter { it.status == FriendshipStatus.Friends }
+        .map { it.player }
+        .sortedWith(compareBy({ it.displayName.lowercase() }, { it.id }))
+    val friendIds = friends.mapTo(mutableSetOf()) { it.id }
+    val opponents = frequent.filterNot { it.id in friendIds }
+    val suggestedIds = (friends + opponents).mapTo(mutableSetOf()) { it.id }
+    val results = search.players.filterNot { it.id in suggestedIds }
+    val visibleIds = (friends + opponents + results).mapTo(mutableSetOf()) { it.id }
+    val previousChoices = chosenNames.map { (id, name) -> Player(id, name) }
+        .sortedWith(compareBy({ it.displayName.lowercase() }, { it.id }))
+    val players = (listOf(organizer) + friends + opponents + results + previousChoices).distinctBy { it.id }
+
+    fun select(player: Player, role: RosterRole?) {
+        choices = HashMap(choices).apply { put(player.id, role?.wireValue.orEmpty()) }
+        chosenNames = HashMap(chosenNames).apply {
+            if (role == null) remove(player.id) else put(player.id, player.displayName)
+        }
+    }
 
     fun selectedRole(id: String): RosterRole? {
         if (id == organizerId) return if (organizerIsOperator) RosterRole.Operator else RosterRole.Player
@@ -287,11 +317,10 @@ private fun CreateCompetitionForm(
         return if (id in friendIds) RosterRole.Player else null
     }
 
-    val participants = players.filter { it.id != organizerId }
     val selectedPlayerIds = players.filter { selectedRole(it.id) == RosterRole.Player }.map { it.id }
     val selectedOperatorIds = players.filter { selectedRole(it.id) == RosterRole.Operator }.map { it.id }
     val competitorNames = players.filter { selectedRole(it.id) != null }.map { it.displayName } + guests
-    val (suggested, others) = participants.partition { it.id in friendIds }
+    val selected = previousChoices.filterNot { it.id in visibleIds }
 
     Column(
         modifier = Modifier
@@ -342,48 +371,51 @@ private fun CreateCompetitionForm(
             }
         }
         Text(firstServe.description, style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
-        if (participants.isNotEmpty()) {
-            Text("Registered members", style = MaterialTheme.typography.labelLarge)
-            for ((label, group) in listOf("Suggested friends" to suggested, "Other players" to others)) {
-                if (group.isEmpty()) continue
-                if (suggested.isNotEmpty()) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
-                }
-                group.forEach { player ->
-                    val role = selectedRole(player.id)
-                    val checked = role != null
+        Text("Registered members", style = MaterialTheme.typography.labelLarge)
+        if (directory.relationshipError != null) Text("Friend suggestions are unavailable.", color = palette.mutedText)
+        if (suggestionError != null) Text("Frequent opponents are unavailable.", color = palette.mutedText)
+        PlayerSearch(search, enabled = !busy)
+        if (search.players.isNotEmpty() && results.isEmpty()) Text("Matching players are in your suggestions.", color = palette.mutedText)
+        for ((label, group) in listOf(
+            "Suggested friends" to friends,
+            "Frequent opponents" to opponents,
+            "Selected players" to selected,
+            "Search results" to results,
+        )) {
+            if (group.isEmpty()) continue
+            Text(label, style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+            group.forEach { player ->
+                val role = selectedRole(player.id)
+                val checked = role != null
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier.weight(1f).toggleable(
+                            value = checked,
+                            enabled = !busy,
+                            role = Role.Checkbox,
+                            onValueChange = { checked ->
+                                select(player, if (checked) RosterRole.Player else null)
+                            },
+                        ).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f).toggleable(
-                                value = checked,
-                                enabled = !busy,
-                                role = Role.Checkbox,
-                                onValueChange = { select ->
-                                    choices = HashMap(choices).apply {
-                                        put(player.id, if (select) RosterRole.Player.wireValue else "")
-                                    }
-                                },
-                            ).padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Checkbox(checked = checked, onCheckedChange = null, enabled = !busy)
+                        Text(player.displayName)
+                    }
+                    if (role != null) {
+                        TextButton(
+                            onClick = {
+                                val next = if (role == RosterRole.Operator) RosterRole.Player else RosterRole.Operator
+                                select(player, next)
+                            },
+                            enabled = !busy,
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = null, enabled = !busy)
-                            Text(player.displayName)
-                        }
-                        if (role != null) {
-                            TextButton(
-                                onClick = {
-                                    val next = if (role == RosterRole.Operator) RosterRole.Player else RosterRole.Operator
-                                    choices = HashMap(choices).apply { put(player.id, next.wireValue) }
-                                },
-                                enabled = !busy,
-                            ) {
-                                Text(if (role == RosterRole.Operator) "Operator" else "Player")
-                            }
+                            Text(if (role == RosterRole.Operator) "Operator" else "Player")
                         }
                     }
                 }

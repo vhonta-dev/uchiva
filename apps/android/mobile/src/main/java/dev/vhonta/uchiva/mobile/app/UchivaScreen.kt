@@ -413,7 +413,7 @@ private fun AuthShell(
                             TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
                         }
                         else -> {
-                            Registration(account.email, model.busy, model::register)
+                            Registration(model.session.version, model.busy, model::register)
                             TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
                         }
                     }

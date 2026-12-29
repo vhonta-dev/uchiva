@@ -8,9 +8,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import dev.vhonta.uchiva.mobile.app.UchivaScreen
 import dev.vhonta.uchiva.mobile.app.UchivaViewModel
+import dev.vhonta.uchiva.mobile.ui.players.LocalPlayerDirectory
 import dev.vhonta.uchiva.mobile.ui.theme.UchivaTheme
 
 class MainActivity : ComponentActivity() {
@@ -32,7 +34,9 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             UchivaTheme(darkTheme = dark) {
-                UchivaScreen(model) { provider -> model.signIn(this, provider) }
+                CompositionLocalProvider(LocalPlayerDirectory provides model.directory) {
+                    UchivaScreen(model) { provider -> model.signIn(this, provider) }
+                }
             }
         }
     }

@@ -3,8 +3,7 @@ import { request } from "@/shared/api/request";
 type Successor = { id: string; displayName: string };
 type Competition = { id: string; name: string; successors: Successor[] };
 type Options = {
-  player: { id: string; displayName: string; email: string } | null;
-  email: string;
+  player: { id: string; displayName: string } | null;
   status: "ready" | "queued";
   competitions: Competition[];
 };

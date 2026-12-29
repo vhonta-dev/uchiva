@@ -4,7 +4,7 @@ import { verifiedEmail } from "../identity.ts";
 import type { PlayerRow } from "../infrastructure/database/schema.ts";
 import type { ProfileUpdate } from "./http/profile-update.dto.ts";
 import { PlayersDao } from "./persistence/players.dao.ts";
-import { privatePlayer, publicPlayer } from "./player.view.ts";
+import { publicPlayer } from "./player.view.ts";
 
 export const accountPendingDeletion = () =>
   apiError(
@@ -43,12 +43,12 @@ export class PlayersService {
 
   async me(identity: string | PlayerRow | undefined) {
     if (identity && typeof identity !== "string") {
-      return { player: privatePlayer(identity) };
+      return { player: publicPlayer(identity) };
     }
     const email = verifiedEmail(identity);
     const player = await this.dao.find(email);
     if (player?.deletion_pending) throw accountPendingDeletion();
-    return player ? { player: privatePlayer(player) } : { player: null, email };
+    return player ? { player: publicPlayer(player) } : { player: null };
   }
 
   async updateProfile(
@@ -64,11 +64,17 @@ export class PlayersService {
         "Unable to save the player profile.",
       );
     }
-    return { player: privatePlayer(saved) };
+    return { player: publicPlayer(saved) };
   }
 
-  async list(identity: string | PlayerRow | undefined) {
-    await this.resolvePlayer(identity);
-    return { players: (await this.dao.list()).map(publicPlayer) };
+  async search(identity: PlayerRow | undefined, query: string) {
+    const player = await this.resolvePlayer(identity);
+    const quota = await this.dao.takeSearchQuota(player.id);
+    if (!quota) {
+      return null;
+    }
+    return {
+      players: (await this.dao.search(player.id, query)).map(publicPlayer),
+    };
   }
 }
