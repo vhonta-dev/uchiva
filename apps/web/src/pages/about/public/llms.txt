@@ -4,11 +4,12 @@
 
 ## Status & Access
 
-Uchiva is in active development and is available for iPhone and Apple Watch on the App Store. New accounts require manual approval before joining competitions.
+Uchiva is in active development and is available for iPhone and Apple Watch on the App Store. New player profiles are approved automatically.
 
-How to request access:
-1. Open the [web app](https://uchiva.vhonta.dev/) or [download Uchiva from the App Store](https://apps.apple.com/gb/app/uchiva/id6848638737). Sign in with **Google** or **Apple** to create your player profile.
-2. Email **Vitalii Honta** at `info@vhonta.dev` with the address you signed in with to request approval.
+### How to join
+
+1. Open the [web app](https://uchiva.vhonta.dev/) or [download Uchiva from the App Store](https://apps.apple.com/gb/app/uchiva/id6848638737). Sign in with **Google** or **Apple**.
+2. Choose a display name and create your player profile to start using Uchiva immediately.
 
 ## Key Features
 

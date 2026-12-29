@@ -274,19 +274,26 @@ test("owner administration changes backend grants atomically and preserves appro
     1,
   );
 
-  const grant = await request("session/bootstrap", {
+  await db
+    .prepare(
+      "INSERT INTO players(id,email,display_name,created_at,firebase_uid,approval_status) VALUES(?,?,?,?,?,'pending')",
+    )
+    .bind(
+      randomUUID(),
+      pendingEmail,
+      "Pending",
+      new Date().toISOString(),
+      testIdentity(pendingEmail).uid,
+    )
+    .run();
+  const pending = await request("session/bootstrap", {
     method: "POST",
     token: firebaseProof(pendingEmail),
-  });
-  const pending = await request("session/registration", {
-    method: "POST",
-    data: { displayName: "Pending" },
-    token: grant.registrationToken,
   });
   assert.equal(pending.approvalStatus, "pending");
   await put(`players/${pending.player.id}/tiers/plus`, {});
   await request("stats/opponents", {
-    token: grant.registrationToken,
+    token: pending.registrationToken,
     status: 401,
   });
   await put(`players/${player.id}/tiers/plus`, {});

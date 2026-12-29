@@ -83,7 +83,7 @@ test("Firebase identity linking preserves approved legacy players and prevents c
   );
 });
 
-test("pending registration, owner approval and revocation keep one player identity", async (t) => {
+test("new registrations start approved and the owner can still moderate accounts", async (t) => {
   const fixture = await postgresTestDatabase(t);
   const ownerId = randomUUID();
   const recoveredId = randomUUID();
@@ -92,6 +92,19 @@ test("pending registration, owner approval and revocation keep one player identi
   const owner = identity("owner-uid", "owner@example.test");
   const applicant = identity("applicant-uid", "applicant@example.test");
   const relay = identity("apple-relay", "relay@example.test");
+  const playerId = randomUUID();
+  await fixture
+    .prepare(
+      "INSERT INTO players(id,email,display_name,created_at,firebase_uid,approval_status) VALUES(?,?,?,?,?,'pending')",
+    )
+    .bind(
+      playerId,
+      applicant.email,
+      "Applicant",
+      new Date().toISOString(),
+      applicant.uid,
+    )
+    .run();
   for (const [id, email] of [
     [ownerId, owner.email],
     [recoveredId, "legacy@example.test"],
@@ -140,13 +153,13 @@ test("pending registration, owner approval and revocation keep one player identi
   assert.equal(ownerSession.player.id, ownerId);
   const principal = await auth.authorize(bearer(ownerSession));
   const request = await bootstrap.bootstrapFirebase(applicant);
-  assert.equal(request.kind, "registration");
+  assert.equal(request.kind, "approval");
   const pending = await bootstrap.firebaseRegistration(
     request.registrationToken,
     "Applicant",
   );
   assert.equal(pending.approvalStatus, "pending");
-  const playerId = pending.player.id;
+  assert.equal(pending.player.id, playerId);
   const otherClient = await bootstrap.bootstrapFirebase(applicant);
   assert.equal(otherClient.kind, "approval");
   assert.equal(otherClient.player.id, playerId);
@@ -282,10 +295,12 @@ test("pending registration, owner approval and revocation keep one player identi
   );
 
   const newApplicant = identity("new-http-uid", "http@example.test");
+  const webApplicant = identity("web-http-uid", "web@example.test");
   t.mock.method(app.get(FirebaseIdentityService), "verify", async (proof) => {
     if (proof === "owner-proof") return owner;
     if (proof === "applicant-proof") return applicant;
     if (proof === "new-proof") return newApplicant;
+    if (proof === "web-proof") return webApplicant;
     throw apiError(401, "AUTHENTICATION_REQUIRED", "Sign in to continue.");
   });
   app.setGlobalPrefix("api");
@@ -382,12 +397,7 @@ test("pending registration, owner approval and revocation keep one player identi
   const registration = await (
     await post("session/bootstrap", "new-proof")
   ).json();
-  const pendingHttp = await (
-    await post("session/registration", registration.registrationToken, {
-      displayName: "HTTP Applicant",
-    })
-  ).json();
-  assert.equal(pendingHttp.approvalStatus, "pending");
+  assert.equal(registration.kind, "registration");
   assert.equal(
     (
       await http("players", {
@@ -396,32 +406,87 @@ test("pending registration, owner approval and revocation keep one player identi
     ).status,
     401,
   );
+  const signup = await post(
+    "session/registration",
+    registration.registrationToken,
+    {
+      displayName: "Native Player",
+    },
+  );
+  assert.equal(signup.status, 200);
+  const newSession = await signup.json();
+  assert.equal(newSession.kind, "session");
+  const newPlayerHeaders = {
+    Authorization: `Bearer ${newSession.access.token}`,
+  };
+  assert.equal(
+    (await http("players", { headers: newPlayerHeaders })).status,
+    200,
+  );
+  assert.equal(
+    (await post("session/registration", registration.registrationToken)).status,
+    401,
+  );
+  const reentered = await (await post("session/bootstrap", "new-proof")).json();
+  assert.equal(reentered.kind, "session");
+  assert.equal(reentered.player.id, newSession.player.id);
   assert.equal(
     (
       await post(
-        `admin/players/${pendingHttp.player.id}/approval`,
+        `admin/players/${newSession.player.id}/approval`,
         nativeSession.access.token,
-        { status: "approved" },
+        { status: "suspended" },
       )
     ).status,
     200,
   );
   assert.equal(
-    (
-      await (
-        await post("session/registration", registration.registrationToken)
-      ).json()
-    ).kind,
-    "session",
+    (await http("players", { headers: newPlayerHeaders })).status,
+    401,
   );
+  assert.equal(
+    (
+      await post("session/refresh", newSession.refresh, {
+        operationId: randomUUID(),
+      })
+    ).status,
+    401,
+  );
+  const blocked = await (await post("session/bootstrap", "new-proof")).json();
+  assert.equal(blocked.kind, "approval");
+  assert.equal(blocked.approvalStatus, "suspended");
+  const retry = await (
+    await post("session/registration", blocked.registrationToken, {
+      displayName: "Duplicate",
+    })
+  ).json();
+  assert.equal(retry.approvalStatus, "suspended");
+  assert.equal(retry.player.id, newSession.player.id);
 
   const origin = "https://uchiva.vhonta.dev";
-  const web = await post(
+  const webBootstrap = await post(
     "session/bootstrap",
-    "owner-proof",
+    "web-proof",
     {},
     { Origin: origin },
   );
+  assert.equal(webBootstrap.status, 200);
+  const webGrant = await webBootstrap.json();
+  assert.equal(webGrant.kind, "registration");
+  assert.ok(!("registrationToken" in webGrant));
+  const registrationCookie = webBootstrap.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const web = await http("session/registration", {
+    method: "POST",
+    headers: {
+      Cookie: registrationCookie,
+      Origin: origin,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ displayName: "Web Player" }),
+  });
   assert.equal(web.status, 200);
   const webBody = await web.json();
   assert.equal(webBody.kind, "session");

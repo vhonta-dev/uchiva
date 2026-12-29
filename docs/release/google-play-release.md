@@ -109,9 +109,9 @@ The `uchiva-android-release` artifact contains all four signed outputs and the l
 ## Production and staging operator checks
 
 1. Confirm the deployed Uchiva container digest on K3s, Traefik HTTPS routing for `https://uchiva.vhonta.dev`, pending PostgreSQL migrations applied under the migration role, and runtime health at `/api/health` and `/api/db/health`.
-2. Verify Firebase Authentication (`vhonta-uchiva-auth`) has Google and Apple providers enabled, the branded auth domain `auth.uchiva.vhonta.dev` is healthy, and the Play App Signing and release SHA fingerprints are registered for `dev.vhonta.uchiva`. Approve testers and review accounts in `/admin/players`.
+2. Verify Firebase Authentication (`vhonta-uchiva-auth`) has Google and Apple providers enabled, the branded auth domain `auth.uchiva.vhonta.dev` is healthy, and the Play App Signing and release SHA fingerprints are registered for `dev.vhonta.uchiva`. Confirm testers and review accounts can sign in and create a player profile.
 3. Review the [privacy publication instructions](privacy-policy.md). In a signed-out browser, verify anonymous HTTPS `200` responses for `/about`, `/privacy`, and `/delete-account`, confirm the effective date and support links, and verify `/api/me` returns `401` without a session. [Account deletion runbook](account-deletion.md)
-4. On both Play-installed apps verify the same signing certificate, initial pairing, Google and Apple Firebase sign-in, profile registration and owner approval, scoring, live updates, and logout. Use a test competition and the [Wear checklist](google-play-checklist.md#wear-os-device-test).
+4. On both Play-installed apps verify the same signing certificate, initial pairing, Google and Apple Firebase sign-in, immediate access after profile creation, scoring, live updates, and logout. Use a test competition and the [Wear checklist](google-play-checklist.md#wear-os-device-test).
 
 ## Preparation validation
 

@@ -15,7 +15,7 @@ Uchiva (yoo-CHEE-vah) is an open-source platform for sports scoring, match track
 
 Create a competition, invite players, and follow live scores on your phone or in a browser. Score by touch on a paired Wear OS watch or try the iPhone and Apple Watch apps from source. Game history supports scoring corrections and rematches.
 
-See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Playing on the hosted instance uses Google or Apple sign-in with owner approval. See [local development](#backend-and-web) and [container deployment](#google-cloud-image-publication) to build and run the service.
+See the [public showcase](https://uchiva.vhonta.dev/about) for screenshots and features. Sign in to the hosted instance with Google or Apple and create a player profile to start playing. See [local development](#backend-and-web) and [container deployment](#google-cloud-image-publication) to build and run the service.
 
 | Path                                         | Project                                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -97,8 +97,8 @@ Synthetic signed-token and administrative-boundary tests run with
 `node --test deploy/firebase-identity.test.js` after the backend build.
 
 Set `UCHIVA_OWNER_FIREBASE_UID` to the owner's independently verified Firebase
-UID. The owner needs an approved Uchiva account. The administration API
-allows the owner to approve new profile requests and suspend access while
+UID. The owner needs an approved Uchiva account. New profiles are approved
+automatically. The owner can suspend accounts at `/admin/players` while
 retaining game history. For a player whose Apple relay address differs from
 an existing unlinked profile, first verify ownership through the support
 channel and confirm the new Firebase UID in the dedicated Firebase project.
@@ -153,7 +153,7 @@ The clients use the registered `vhonta-uchiva-auth` Firebase project and `auth.u
 
 Point a debug Android build at an isolated staging host with `-PuchivaApplicationSessionOrigin=https://<approved-candidate-host>` and set the iPhone `UCHIVA_API_ORIGIN` build configuration to the same approved HTTPS origin. Use a hostname authorized in the Firebase project. The Android and Apple watches continue through the corresponding paired phone and use Uchiva's device session and scoped scoring transport.
 
-Verify Google and Apple sign-in on each platform, cancel sign-in, retry offline failures and renew after restart. Check an existing player's profile, a new applicant's approval restriction, owner decisions and assisted identity linking, sign-out and deletion, independent device sessions, and both paired watch flows. Test the web with desktop and mobile Safari and restricted storage, and verify `/about`, `/privacy`, and `/delete-account` at desktop and phone sizes.
+Verify Google and Apple sign-in on each platform, cancel sign-in, retry offline failures and renew after restart. Check that a returning player sees their saved profile and a new player gets access immediately after registering. Test owner suspension and assisted identity linking, sign-out and deletion, independent device sessions, and both paired watch flows. Test the web with desktop and mobile Safari and restricted storage, and verify `/about`, `/privacy`, and `/delete-account` at desktop and phone sizes.
 
 ## Google Cloud image publication
 
