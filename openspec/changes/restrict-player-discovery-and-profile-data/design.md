@@ -22,7 +22,7 @@ Start with 30 searches per approved player per minute across sessions and replic
 
 Add `displayName` alongside `playerId` and `status` in the viewer's existing `GET /api/me/friendships` response. Join only the caller's relationships to their currently approved, active counterparties. Recheck target eligibility when creating or accepting a request. Keep saved friendship rows when a counterparty is suspended, so they can be shown again if access is restored. Refresh the viewer's relationships after a mutation.
 
-Keep `GET /api/players` for older clients that use the list to build a roster. Return the existing `{ players: [{ id, displayName }] }` response shape with the caller first, followed by their active, approved accepted friends. Older roster forms look up the organizer in that list. Apply the same authenticated, private, non-storable response policy as the current relationship route.
+Scope `GET /api/players` to the caller, followed by their active, approved accepted friends. Keep the existing `{ players: [{ id, displayName }] }` response shape. Roster forms that use this route include the caller as the organizer. Apply the same authenticated, private, non-storable response policy as the current relationship route.
 
 Expose `GET /api/competitions/roster-suggestions` before the existing `:id` route. Return `{ players: [{ id, displayName }] }` for at most three eligible registered opponents. Reuse the participant-side logic from the stats DAO's opponents query, which reads both sides of `available_competition_games`. Use both sides without deduplicating before aggregation, count only the caller's finished games, and join to currently approved, active players. Exclude guest IDs, which have no player row. Sort by game count, then by the newest game creation timestamp among those completed games, then by opponent ID. Scope the endpoint to the verified caller and avoid entitlement-gated stats responses or an API field for the game counts.
 
@@ -44,7 +44,6 @@ Web and native phones construct image requests from player IDs for their own pro
 
 - Name matching still reveals matching names to approved searchers. Literal matching, caps, quotas, and scoped alternative lists limit bulk collection. Same-name results can be selected independently by ID with no private contact field to disambiguate them.
 - Previous releases may have stored avatar responses locally for up to a year. Enforce the new policy on every server route at cutover and stop updated clients from reusing those responses. Previously downloaded copies outside the app's control may persist.
-- The scoped compatibility list supports the previous roster picker. Older native clients may still require email in some decoding paths or expect versioned avatar URLs. Release prepared clients around the cutover and verify the actual old-client failure modes before promoting the backend.
 - A backend rollback to the old API would restore the exposure. Plan operational rollback with the sensitive routes fenced and use a forward fix for core flow regressions.
 
 ## Migration Plan

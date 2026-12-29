@@ -6,7 +6,7 @@ Approved accounts can currently download the shared player directory and fetch o
 
 ## What Changes
 
-- **BREAKING** Replace the global player list with bounded, authenticated display-name search on web, Android phone, and iPhone. Return player IDs and display names. Keep the viewer's own friendships and requests visible without requiring a search. The previous list endpoint returns the signed-in player and their active, approved accepted friends for older roster forms.
+- **BREAKING** Replace the global player list with bounded, authenticated display-name search on web, Android phone, and iPhone. Return player IDs and display names. Keep the viewer's own friendships and requests visible without requiring a search. The existing `GET /api/players` route returns the signed-in player and their active, approved accepted friends.
 - Add display-name search to competition roster selection and show up to three frequent opponents from the organizer's completed games. Keep accepted-friend suggestions and retain selected players across searches.
 - **BREAKING** Remove player emails from non-admin Uchiva API responses. Keep verified emails available to the owner through the existing moderation API.
 - **BREAKING** Keep profile photo upload, replacement, and removal. Serve photos only through an authenticated image endpoint, to the player themselves or their accepted friends. Player records in normal API responses omit photo fields, and clients show initials or a default avatar when a photo is unavailable.
@@ -28,4 +28,4 @@ None.
 - NestJS player, session, friendship, competition, and account-deletion boundaries. The API enforces PostgreSQL-backed name search, rate limits, and photo authorization. Existing profile photos stay in private storage and are available through the authorized image route.
 - Web, Android phone, and iPhone player profiles, relationship views, registration, and competition setup. The public account-deletion flow removes its dependency on API-returned email and still confirms the matched account.
 - Wear OS and Apple Watch retain game and competition flows through their phones. Paired-device payloads carry scoped player IDs and names.
-- Older native clients may fail to decode registration or profile responses or load roster choices after cutover. Coordinate the breaking contract with updated clients.
+- Coordinate the API and client rollout for the session, profile, and avatar contract changes.
