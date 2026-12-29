@@ -285,10 +285,8 @@ test("NestJS player and competition API persists and authorizes requests through
     }),
     profile,
   );
-  await request("players", {
-    email: sam,
-    status: 410,
-    code: "PLAYER_DIRECTORY_RETIRED",
+  assert.deepEqual(await request("players", { email: sam }), {
+    players: [{ id: samId, displayName: "Sam" }],
   });
 
   await request("games", { email: alex, status: 404 });
@@ -2584,6 +2582,9 @@ test("account deletion completes durable, verified erasure while unrelated scori
     (await send("stats/opponents", maya)).opponents.every(
       ({ id }) => id !== departed.id,
     ),
+  );
+  assert.ok(
+    (await send("players", maya)).players.every(({ id }) => id !== departed.id),
   );
   const avatar = await http(`${appUrl}/api/players/${departed.id}/avatar`, {
     headers: {

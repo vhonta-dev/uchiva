@@ -4,6 +4,7 @@ import type {
   FriendshipRow,
   PlayerRow,
 } from "../infrastructure/database/schema.ts";
+import { publicPlayer } from "../players/player.view.ts";
 import { PlayersService } from "../players/players.service.ts";
 import { FriendshipsDao } from "./persistence/friendships.dao.ts";
 
@@ -47,6 +48,13 @@ export class FriendshipsService {
         relationshipView(row, caller.id),
       ),
     };
+  }
+
+  async legacyPlayers(identity: PlayerRow | undefined) {
+    const caller = await this.players.resolvePlayer(identity);
+    const friends = await this.dao.acceptedFriends(caller.id);
+    // Previous roster forms also look up the organizer in this list.
+    return { players: [caller, ...friends].map(publicPlayer) };
   }
 
   async send(identity: string | PlayerRow | undefined, playerId: string) {

@@ -48,6 +48,16 @@ Approved registered players SHALL be able to search for other approved active pl
 - **WHEN** an approved player exceeds their search quota across sessions
 - **THEN** the request returns a rate-limit error with a retry time and no results
 
+### Requirement: Scope the compatibility player list
+
+The previous player list endpoint SHALL return only the approved caller and their active, approved accepted friends. It SHALL preserve the `players` response array and include only player IDs and display names. The response SHALL be private and non-storable.
+
+#### Scenario: An older app opens roster selection
+
+- **WHEN** an approved player requests the compatibility list
+- **THEN** the response includes their own entry for roster creation and the entries for their active, approved accepted friends
+- **AND** pending requests, unrelated players, suspended or otherwise unapproved accounts, players pending deletion, and guests are absent
+
 ## MODIFIED Requirements
 
 ### Requirement: Private sign-in
@@ -204,4 +214,4 @@ The iPhone app SHALL let a verified new player register an approved profile with
 
 **Reason**: Downloading the directory exposes the population of registered players to any approved account.
 
-**Migration**: Use authenticated display-name search and the viewer's own scoped relationship and competition data.
+**Migration**: Use authenticated display-name search and the viewer's own scoped relationship and competition data. Older clients receive the compatibility list.

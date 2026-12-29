@@ -47,6 +47,17 @@ export class FriendshipsDao {
     );
   }
 
+  acceptedFriends(callerId: string) {
+    return this.database.query(
+      sql<{ id: string; display_name: string }>`
+        SELECT player_id AS id, display_name
+        FROM (${namedRelationships(callerId)}) AS relationship
+        WHERE accepted_at IS NOT NULL
+        ORDER BY display_name, player_id
+      `.compile(queries),
+    );
+  }
+
   async send(pair: Pair, callerId: string) {
     const [, [saved]] = await this.database.transactionBatch([
       sql`

@@ -431,10 +431,11 @@ test("new registrations start approved and the owner can still moderate accounts
     ).status,
     200,
   );
-  assert.equal(
-    (await http("players", { headers: newPlayerHeaders })).status,
-    410,
-  );
+  const legacyPlayers = await http("players", { headers: newPlayerHeaders });
+  assert.equal(legacyPlayers.status, 200);
+  assert.deepEqual(await legacyPlayers.json(), {
+    players: [newSession.player],
+  });
   assert.equal(
     (await post("session/registration", registration.registrationToken)).status,
     401,

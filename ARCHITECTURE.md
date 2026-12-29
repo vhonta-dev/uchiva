@@ -40,13 +40,15 @@ Validate each environment by applying migrations and checking `GET /api/health` 
 
 `GET /api/me/friendships` returns the viewer's relationships with the eligible counterparty's `playerId`, `displayName`, and `status`. `GET /api/competitions/roster-suggestions` returns at most three eligible opponents ranked by the viewer's completed games, most recent shared game creation time, and player ID. The regular session, profile, registration, and deletion responses omit verified email. Only owner moderation returns it.
 
+`GET /api/players` keeps the legacy `{ players: [{ id, displayName }] }` response for older roster forms. It returns the signed-in player and their active, approved accepted friends with `Cache-Control: private, no-store`. The caller's entry lets older forms include the organizer when creating a competition.
+
 `GET /api/players/:id/avatar` returns the current image to the approved player or an approved, active accepted friend. The endpoint authorizes before reading the server byte cache or private storage. An unavailable or unauthorized photo returns `404`. Responses use `Cache-Control: private, no-store` and omit image validators. Web and phone clients hold photos in the current viewer's presentation state. Regular player projections omit photo URLs and storage metadata.
 
 ### Cutover
 
 Apply migration `0011-player-search` under the migration role before starting the new API or housekeeping worker. Verify the migration with the runtime role and check API health. The migration adds only the ICU collation and the quota table. Existing profiles, relationships, games, and photo objects need no backfill.
 
-On the trusted staging origin, set `ALLOW_LEGACY_AVATAR_ROUTE=true` to exercise old versioned avatar requests during the overlap. They serve only the current version after the same authorization as the new endpoint and use the same non-storable image response. Test both authorized and denied reads with conditional headers. At cutover, deploy the updated web bundle with the API, coordinate native releases, and leave the overlap flag unset. The old avatar and directory routes then return non-storable `410` responses to signed-in callers. Clients on the previous contract may lose roster selection or fail to decode profile and signup responses.
+On the trusted staging origin, set `ALLOW_LEGACY_AVATAR_ROUTE=true` to exercise old versioned avatar requests during the overlap. They serve only the current version after the same authorization as the new endpoint and use the same non-storable image response. Test both authorized and denied reads with conditional headers. At cutover, deploy the updated web bundle with the API, coordinate native releases, and leave the overlap flag unset. The old versioned avatar route then returns a non-storable `410` to signed-in callers. The compatibility list still supplies roster choices. Older clients that require email fields may fail to decode profile and signup responses.
 
 Keep public traffic on the privacy-restricted API while recovering from a regression. If a binary rollback is necessary, block public access to `/api` at ingress before routing traffic to the earlier binary. Keep the public information pages available while the API fence is in place. Keep migration `0011` in place and use a forward fix to restore affected flows.
 

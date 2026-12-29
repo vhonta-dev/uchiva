@@ -90,9 +90,6 @@ test("player discovery returns only bounded contextual identities", async (t) =>
         (await post("players/search", { query: "Maya" }, "invalid")).status,
         401,
       );
-      const retired = await get("players");
-      assert.equal(retired.status, 410);
-      assert.equal(retired.headers.get("cache-control"), "private, no-store");
       for (const data of [
         {},
         { query: "" },
@@ -129,6 +126,103 @@ test("player discovery returns only bounded contextual identities", async (t) =>
       );
       const listed = await post("players/search", { query: "cap name" });
       assert.deepEqual(await listed.json(), { players: capped.slice(0, 20) });
+    },
+  );
+
+  await t.test(
+    "the legacy list is scoped to the caller and eligible accepted friends",
+    async () => {
+      const friendEmail = "friend@privacy.example.test";
+      const { player: friend } = await auth.registerApproved(
+        friendEmail,
+        "Nina",
+      );
+      const { player: otherFriend } = await auth.registerApproved(
+        "other-friend@privacy.example.test",
+        "Sam",
+      );
+      const friendToken = await auth.bearer(friendEmail);
+      assert.equal((await get("players", "invalid")).status, 401);
+
+      const list = async (credential = token) => {
+        const response = await get("players", credential);
+        assert.equal(response.status, 200);
+        assert.equal(
+          response.headers.get("cache-control"),
+          "private, no-store",
+        );
+        return response.json();
+      };
+      assert.deepEqual(await list(), { players: [viewer] });
+      assert.equal(
+        (await post(`me/friendships/${friend.id}/request`, {})).status,
+        200,
+      );
+      assert.deepEqual(await list(), { players: [viewer] });
+      assert.deepEqual(await list(friendToken), { players: [friend] });
+      assert.equal(
+        (await post(`me/friendships/${viewer.id}/accept`, {}, friendToken))
+          .status,
+        200,
+      );
+      assert.equal(
+        (
+          await post(
+            `me/friendships/${otherFriend.id}/request`,
+            {},
+            friendToken,
+          )
+        ).status,
+        200,
+      );
+      const otherToken = await auth.bearer("other-friend@privacy.example.test");
+      assert.equal(
+        (await post(`me/friendships/${friend.id}/accept`, {}, otherToken))
+          .status,
+        200,
+      );
+      assert.deepEqual(await list(), { players: [viewer, friend] });
+      assert.deepEqual(await list(friendToken), {
+        players: [friend, viewer, otherFriend],
+      });
+      assert.deepEqual(await list(otherToken), {
+        players: [otherFriend, friend],
+      });
+
+      assert.equal(
+        (await post(`me/friendships/${otherFriend.id}/request`, {})).status,
+        200,
+      );
+      assert.deepEqual(await list(), { players: [viewer, friend] });
+      await db
+        .prepare(
+          "UPDATE players SET approval_status = 'suspended' WHERE id = ?",
+        )
+        .bind(friend.id)
+        .run();
+      assert.deepEqual(await list(), { players: [viewer] });
+      assert.equal((await get("players", friendToken)).status, 401);
+      await db
+        .prepare("UPDATE players SET approval_status = 'approved' WHERE id = ?")
+        .bind(friend.id)
+        .run();
+      await db
+        .prepare(`
+      INSERT INTO account_deletions (job_id, player_id, handoffs, accepted_at, available_at)
+      VALUES (?, ?, '[]', 0, 0)
+    `)
+        .bind(randomUUID(), friend.id)
+        .run();
+      assert.deepEqual(await list(), { players: [viewer] });
+      assert.equal((await get("players", friendToken)).status, 401);
+
+      // Keep the remaining discovery checks on their own fixture relationships.
+      await db
+        .prepare(
+          "DELETE FROM player_friendships WHERE first_player_id = ? OR second_player_id = ?",
+        )
+        .bind(viewer.id, viewer.id)
+        .run();
     },
   );
 

@@ -50,15 +50,6 @@ export class PlayersController {
     return this.players.updateProfile(player, update);
   }
 
-  @Get("players")
-  retiredDirectory() {
-    throw apiError(
-      410,
-      "PLAYER_DIRECTORY_RETIRED",
-      "Search for a player by name.",
-    );
-  }
-
   @Post("players/search")
   @HttpCode(200)
   async search(

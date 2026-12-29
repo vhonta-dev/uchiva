@@ -6,7 +6,7 @@ Approved accounts can currently download the shared player directory and fetch o
 
 ## What Changes
 
-- **BREAKING** Replace the global player list with bounded, authenticated display-name search on web, Android phone, and iPhone. Return player IDs and display names. Keep the viewer's own friendships and requests visible without requiring a search.
+- **BREAKING** Replace the global player list with bounded, authenticated display-name search on web, Android phone, and iPhone. Return player IDs and display names. Keep the viewer's own friendships and requests visible without requiring a search. The previous list endpoint returns the signed-in player and their active, approved accepted friends for older roster forms.
 - Add display-name search to competition roster selection and show up to three frequent opponents from the organizer's completed games. Keep accepted-friend suggestions and retain selected players across searches.
 - **BREAKING** Remove player emails from non-admin Uchiva API responses. Keep verified emails available to the owner through the existing moderation API.
 - **BREAKING** Keep profile photo upload, replacement, and removal. Serve photos only through an authenticated image endpoint, to the player themselves or their accepted friends. Player records in normal API responses omit photo fields, and clients show initials or a default avatar when a photo is unavailable.
