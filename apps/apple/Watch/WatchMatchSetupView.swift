@@ -6,6 +6,7 @@ import UchivaCore
 struct WatchMatchSetupView: View {
     let store: WatchStore
     let competitionId: String
+    @Environment(\.locale) private var locale
     @State private var target: Int = 11
     @State private var autoTwoWatch = true
     @State private var initialized = false
@@ -40,14 +41,14 @@ struct WatchMatchSetupView: View {
                         if store.startingMatch {
                             HStack(spacing: 6) {
                                 ProgressView()
-                                Text("Starting match…")
+                                Text(watchLocalized("watch.starting_match", locale: locale))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(mutedInk)
                             }
                             .padding(.vertical, 4)
                         }
 
-                        if let feedback = store.feedback {
+                        if let feedback = store.feedbackText(locale: locale) {
                             Text(feedback)
                                 .font(.caption2)
                                 .foregroundStyle(gold)
@@ -59,16 +60,16 @@ struct WatchMatchSetupView: View {
                             opponentCard(opponent, competition: comp, index: index)
                         }
                     } else if store.loadingSetup {
-                        ProgressView("Loading roster")
+                        ProgressView(watchLocalized("watch.loading_roster", locale: locale))
                             .padding(.top, 24)
                     } else {
-                        Text("Competition unavailable.")
+                        Text(watchLocalized("watch.competition_unavailable", locale: locale))
                             .font(.footnote)
                             .foregroundStyle(mutedInk)
                             .padding(.top, 20)
                     }
 
-                    Button("Cancel", action: store.closeRoster)
+                    Button(watchLocalized("common.cancel", locale: locale), action: store.closeRoster)
                         .watchGlassButton(prominent: false)
                         .padding(.top, 4)
                 }
@@ -76,7 +77,7 @@ struct WatchMatchSetupView: View {
                 .padding(.bottom, 12)
             }
             .foregroundStyle(ink)
-            .navigationTitle(competition?.competitionName ?? "Pick opponent")
+            .navigationTitle(competition?.competitionName ?? watchLocalized("watch.pick_opponent", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .background(
                 LinearGradient(
@@ -106,7 +107,7 @@ struct WatchMatchSetupView: View {
             Button {
                 target = target == 11 ? 21 : 11
             } label: {
-                Text("To \(target)")
+                Text(watchLocalized("watch.to_target \(target)", locale: locale))
                     .font(.caption2.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -117,7 +118,7 @@ struct WatchMatchSetupView: View {
             Button {
                 autoTwoWatch.toggle()
             } label: {
-                Text(autoTwoWatch ? "Auto 2W" : "1 Scorer")
+                Text(watchLocalized(autoTwoWatch ? "watch.auto_two_watch" : "watch.one_scorer_short", locale: locale))
                     .font(.caption2.weight(.bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -140,10 +141,10 @@ struct WatchMatchSetupView: View {
     ) -> some View {
         let isLast = opponent.id == competition.lastOpponentId
         let subtitle: String = {
-            if opponent.inActiveGame { return "Playing now" }
-            if isLast { return "Last opponent" }
-            if autoTwoWatch && opponent.twoWatchEligible { return "Watch ready" }
-            return "One scorer"
+            if opponent.inActiveGame { return watchLocalized("watch.playing_now", locale: locale) }
+            if isLast { return watchLocalized("watch.last_opponent", locale: locale) }
+            if autoTwoWatch && opponent.twoWatchEligible { return watchLocalized("watch.watch_ready", locale: locale) }
+            return watchLocalized("watch.one_scorer", locale: locale)
         }()
 
         return Button {
@@ -168,7 +169,7 @@ struct WatchMatchSetupView: View {
                             .foregroundStyle(ink)
                             .lineLimit(1)
                         if opponent.isGuest {
-                            Text("Guest")
+                            Text(watchLocalized("watch.guest", locale: locale))
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(mutedInk)
                                 .padding(.horizontal, 5)
@@ -184,19 +185,19 @@ struct WatchMatchSetupView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(opponent.wins)W")
+                    Text(watchLocalized("watch.wins_short \(opponent.wins)", locale: locale))
                         .font(UchivaFont.score(16, relativeTo: .headline))
                         .monospacedDigit()
                         .foregroundStyle(ink)
                     if opponent.inActiveGame {
-                        Text("Live")
+                        Text(watchLocalized("watch.live_badge", locale: locale))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(gold)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(gold.opacity(0.16), in: Capsule())
                     } else if opponent.twoWatchEligible {
-                        Text("2W")
+                        Text(watchLocalized("watch.two_watch_badge", locale: locale))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(greenInk)
                             .padding(.horizontal, 5)

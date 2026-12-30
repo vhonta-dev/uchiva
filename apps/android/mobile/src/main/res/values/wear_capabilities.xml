@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string-array name="android_wear_capabilities">
+    <string-array name="android_wear_capabilities" translatable="false">
         <item>ping_pong_invitation_phone</item>
         <item>ping_pong_scoreboard_phone_v1</item>
     </string-array>

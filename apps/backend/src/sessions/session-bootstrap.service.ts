@@ -61,7 +61,10 @@ export class SessionBootstrapService {
     if (player?.deletion_pending) throw accountPendingDeletion();
     if (!player) {
       const name = displayName?.trim();
-      if (!name) throw apiError(400, "INVALID_INPUT", "Enter a display name.");
+      if (!name)
+        throw apiError(400, "INVALID_INPUT", "Enter a display name.", {
+          messageKey: "input.display_name_required",
+        });
       player = await this.identities.requestProfile(
         grant,
         name,

@@ -11,11 +11,14 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.players.FriendshipStatus
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.data.players.Relationship
+import dev.vhonta.uchiva.mobile.ui.i18n.ApiErrorMapper
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +36,7 @@ internal class PlayerDirectoryState(
 
     var relationships by mutableStateOf<List<Relationship>?>(null)
         private set
-    var relationshipError by mutableStateOf<String?>(null)
+    var relationshipError by mutableStateOf<UiText?>(null)
         private set
     var avatarRevision by mutableStateOf(0)
         private set
@@ -59,7 +62,11 @@ internal class PlayerDirectoryState(
         } catch (error: Exception) {
             if (requested != relationshipLoad) return
             relationships = null
-            relationshipError = error.message ?: "Could not load relationships."
+            relationshipError = if (error is ApiFailure) {
+                ApiErrorMapper.map(error, UiText.Resource(R.string.error_relationships_load))
+            } else {
+                UiText.Resource(R.string.error_relationships_load)
+            }
         }
         avatarRevision++
     }

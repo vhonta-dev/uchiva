@@ -3,12 +3,15 @@ package dev.vhonta.uchiva.mobile.ui.stats
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.stats.PairStats
 import dev.vhonta.uchiva.mobile.data.stats.StatsGame
 import dev.vhonta.uchiva.mobile.data.stats.StatsGamePage
 import dev.vhonta.uchiva.mobile.data.stats.StatsOpponent
 import dev.vhonta.uchiva.mobile.data.stats.StatsRepository
+import dev.vhonta.uchiva.mobile.ui.i18n.ApiErrorMapper
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +37,7 @@ internal class StatsScreenState(
         private set
     var loading by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiText?>(null)
         private set
     private var cursors by mutableStateOf<List<String>>(emptyList())
     val pageNumber get() = cursors.size + 1
@@ -59,7 +62,7 @@ internal class StatsScreenState(
         val accountId = session.account?.player?.id ?: return
         if (owner != accountId) clear()
         owner = accountId
-        request("Could not load stats. Try again.") { current ->
+        request(UiText.Resource(R.string.error_stats_load)) { current ->
             val available = session.authenticated(repository::opponents)
             if (!current()) return@request
             opponents = available
@@ -79,7 +82,7 @@ internal class StatsScreenState(
 
     fun refreshPair() {
         val selected = opponent ?: return
-        request("Could not load head-to-head stats. Try again.") { current -> loadPair(selected, current) }
+        request(UiText.Resource(R.string.error_stats_h2h_load)) { current -> loadPair(selected, current) }
     }
 
     fun retry() {
@@ -127,7 +130,7 @@ internal class StatsScreenState(
         cursors = next
         gamePage = null
         val cursor = next.lastOrNull()
-        request("Could not load this page. Try again.") { current ->
+        request(UiText.Resource(R.string.error_stats_page_load)) { current ->
             val page = if (cursor == null) record?.firstPage
                 else session.authenticated { repository.olderGames(it, selected.id, cursor) }
             if (current() && page != null) applyPage(page)
@@ -139,7 +142,7 @@ internal class StatsScreenState(
         game = game?.let { chosen -> page.games.find { it.id == chosen.id } }
     }
 
-    private fun request(message: String, run: suspend (() -> Boolean) -> Unit) {
+    private fun request(message: UiText, run: suspend (() -> Boolean) -> Unit) {
         load?.cancel()
         val started = ++generation
         val version = session.version
@@ -155,7 +158,7 @@ internal class StatsScreenState(
                 if (current()) {
                     if (failure is ApiFailure && (failure.requiresSignIn || failure.code == "REGISTRATION_REQUIRED")) {
                         onSessionError(failure)
-                    } else error = message
+                    } else error = if (failure is ApiFailure) ApiErrorMapper.map(failure, message) else message
                 }
             } finally {
                 if (current()) loading = false

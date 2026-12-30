@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { type IntlShape, useIntl } from "react-intl";
 import { chartScale, useChartWidth } from "@/shared/ui/chart";
 
 type Score = { first: number; second: number };
@@ -8,6 +9,7 @@ function keyMoments(
   scores: readonly Score[],
   firstName: string,
   secondName: string,
+  intl: IntlShape,
   turningPoint?: number | null,
 ) {
   const margins = scores.map(({ first, second }) => first - second);
@@ -31,11 +33,20 @@ function keyMoments(
   );
   const moments = new Map<number, string>();
   if (firstLead > 0)
-    moments.set(margins.indexOf(firstLead) + 1, `${firstName}’s biggest lead`);
+    moments.set(
+      margins.indexOf(firstLead) + 1,
+      intl.formatMessage(
+        { id: "progression.moment.biggestLead" },
+        { name: firstName },
+      ),
+    );
   if (secondLead > 0)
     moments.set(
       margins.indexOf(-secondLead) + 1,
-      `${secondName}’s biggest lead`,
+      intl.formatMessage(
+        { id: "progression.moment.biggestLead" },
+        { name: secondName },
+      ),
     );
   if (winnerSign !== 0) {
     const deficit = winnerSign > 0 ? -secondLead : firstLead;
@@ -44,14 +55,33 @@ function keyMoments(
       const recovery = margins.findIndex(
         (margin, index) => index > deficitIndex && margin === 0,
       );
-      if (recovery >= 0) moments.set(recovery + 1, "Level again");
+      if (recovery >= 0)
+        moments.set(
+          recovery + 1,
+          intl.formatMessage({ id: "progression.moment.levelAgain" }),
+        );
     }
   }
   const lastTie = margins.lastIndexOf(0) + 1;
-  if (lastTie > 0) moments.set(lastTie, "Last tie");
+  if (lastTie > 0)
+    moments.set(
+      lastTie,
+      intl.formatMessage({ id: "progression.moment.lastTie" }),
+    );
   if (decisive && decisive <= last)
-    moments.set(decisive, `${winner} took the final lead`);
-  moments.set(last, winnerSign === 0 ? "Final score" : `${winner} won`);
+    moments.set(
+      decisive,
+      intl.formatMessage(
+        { id: "progression.moment.finalLead" },
+        { name: winner },
+      ),
+    );
+  moments.set(
+    last,
+    winnerSign === 0
+      ? intl.formatMessage({ id: "progression.moment.finalScore" })
+      : intl.formatMessage({ id: "progression.moment.won" }, { name: winner }),
+  );
   return { margins, decisive, moments: [...moments].sort(([a], [b]) => a - b) };
 }
 
@@ -66,6 +96,7 @@ export function ScoreProgression({
   scores: readonly Score[];
   turningPoint?: number | null;
 }) {
+  const intl = useIntl();
   const title = useId();
   const description = useId();
   const slider = useId();
@@ -76,6 +107,7 @@ export function ScoreProgression({
     scores,
     firstName,
     secondName,
+    intl,
     turningPoint,
   );
   const selected = Math.min(
@@ -89,12 +121,18 @@ export function ScoreProgression({
   const margin = score.first - score.second;
   const event =
     selected === decisive
-      ? "Final lead established"
+      ? intl.formatMessage({ id: "progression.event.finalLead" })
       : selected === scores.length
-        ? "Game ended"
+        ? intl.formatMessage({ id: "progression.event.gameEnded" })
         : margin === 0
-          ? "Tied"
-          : `${margin > 0 ? firstName : secondName} ahead by ${Math.abs(margin)}`;
+          ? intl.formatMessage({ id: "progression.event.tied" })
+          : intl.formatMessage(
+              { id: "progression.event.aheadBy" },
+              {
+                name: margin > 0 ? firstName : secondName,
+                margin: Math.abs(margin),
+              },
+            );
   const { limit, ticks } = chartScale(
     margins.reduce(
       (maximum, difference) => Math.max(maximum, Math.abs(difference)),
@@ -126,11 +164,19 @@ export function ScoreProgression({
   const final = scores.at(-1);
 
   return (
-    <section className="max-w-2xl space-y-3" aria-label="Rally progression">
-      <h3 className="font-semibold">Rally progression</h3>
+    <section
+      className="max-w-2xl space-y-3"
+      aria-label={intl.formatMessage({ id: "progression.heading" })}
+    >
+      <h3 className="font-semibold">
+        {intl.formatMessage({ id: "progression.heading" })}
+      </h3>
       <div className="rounded-lg bg-secondary px-3 py-3">
         <p className="text-sm font-medium text-muted-foreground">
-          Rally {selected} of {scores.length}
+          {intl.formatMessage(
+            { id: "progression.rallyOf" },
+            { rally: selected, total: scores.length },
+          )}
         </p>
         <div
           className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-semibold tabular-nums"
@@ -149,12 +195,18 @@ export function ScoreProgression({
           </span>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          {scorer} scored · {event}
+          {intl.formatMessage(
+            { id: "progression.scorerEvent" },
+            { scorer, event },
+          )}
         </p>
       </div>
       <figure className="space-y-1">
         <p className="text-sm font-semibold text-[var(--uchiva-chart-first)]">
-          {firstName} ahead
+          {intl.formatMessage(
+            { id: "progression.playerAhead" },
+            { name: firstName },
+          )}
         </p>
         <div ref={plot}>
           <svg
@@ -164,13 +216,20 @@ export function ScoreProgression({
             aria-labelledby={title}
             aria-describedby={description}
           >
-            <title id={title}>Lead margin by rally</title>
+            <title id={title}>
+              {intl.formatMessage({ id: "progression.chartTitle" })}
+            </title>
             <desc id={description}>
-              {firstName} scored {final?.first}, {secondName} scored{" "}
-              {final?.second} across {scores.length} rallies. Bars above zero
-              show {firstName} ahead, bars below zero show {secondName} ahead,
-              and dots show ties. Exact rally scores can be inspected with the
-              slider.
+              {intl.formatMessage(
+                { id: "progression.chartDesc" },
+                {
+                  firstName,
+                  firstScore: final?.first ?? 0,
+                  secondName,
+                  secondScore: final?.second ?? 0,
+                  total: scores.length,
+                },
+              )}
             </desc>
             <rect
               x={x(selected) - step / 2}
@@ -265,9 +324,14 @@ export function ScoreProgression({
         </div>
         <figcaption className="flex flex-wrap justify-between gap-2 text-sm">
           <span className="font-semibold text-[var(--uchiva-chart-second)]">
-            {secondName} ahead
+            {intl.formatMessage(
+              { id: "progression.playerAhead" },
+              { name: secondName },
+            )}
           </span>
-          <span className="text-muted-foreground">Rally · Dots mark ties</span>
+          <span className="text-muted-foreground">
+            {intl.formatMessage({ id: "progression.axisCaption" })}
+          </span>
         </figcaption>
       </figure>
       {scores.length > 1 && (
@@ -276,7 +340,9 @@ export function ScoreProgression({
             htmlFor={slider}
             className="flex flex-wrap justify-between gap-1 text-sm font-medium"
           >
-            <span>Inspect rally</span>
+            <span>
+              {intl.formatMessage({ id: "progression.inspectRally" })}
+            </span>
             <span className="tabular-nums">
               {selected} / {scores.length}
             </span>
@@ -290,13 +356,24 @@ export function ScoreProgression({
             onChange={(event) =>
               setSelection(event.currentTarget.valueAsNumber)
             }
-            aria-valuetext={`Rally ${selected}, ${firstName} ${score.first}, ${secondName} ${score.second}`}
+            aria-valuetext={intl.formatMessage(
+              { id: "progression.sliderValueText" },
+              {
+                rally: selected,
+                firstName,
+                firstScore: score.first,
+                secondName,
+                secondScore: score.second,
+              },
+            )}
             className="min-h-11 w-full accent-[var(--uchiva-chart-first)]"
           />
         </div>
       )}
       <div className="space-y-2">
-        <h4 className="text-sm font-semibold">Key moments</h4>
+        <h4 className="text-sm font-semibold">
+          {intl.formatMessage({ id: "progression.keyMoments" })}
+        </h4>
         <ol className="divide-y rounded-lg border">
           {moments.map(([rally, label]) => {
             const result = scores[rally - 1];
@@ -311,7 +388,10 @@ export function ScoreProgression({
                 >
                   <span className="min-w-0 wrap-anywhere">
                     <span className="block text-xs text-muted-foreground">
-                      Rally {rally}
+                      {intl.formatMessage(
+                        { id: "progression.rallyIndex" },
+                        { rally },
+                      )}
                     </span>
                     <span className="text-sm font-medium">{label}</span>
                   </span>

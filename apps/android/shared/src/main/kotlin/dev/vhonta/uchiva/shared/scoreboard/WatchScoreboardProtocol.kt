@@ -137,11 +137,85 @@ internal data class WatchPlayer(val id: String, val name: String, val score: Lon
     }
 }
 
-internal data class WatchCorrection(val targetId: String, val label: String, val playerId: String? = null) {
-    fun json() = JSONObject().put("targetId", targetId).put("label", label).put("playerId", playerId)
+internal enum class WatchCorrectionKind(val wireValue: String) {
+    AwardPoint("award_point"),
+    Abandon("abandon");
 
     companion object {
-        fun read(data: JSONObject) = WatchCorrection(data.uuid("targetId"), data.getString("label"), if (data.isNull("playerId")) null else data.uuid("playerId"))
+        fun read(value: String?): WatchCorrectionKind? =
+            entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+internal data class WatchCorrection(
+    val targetId: String,
+    val label: String,
+    val playerId: String? = null,
+    val kind: WatchCorrectionKind? = null,
+    val playerName: String? = null,
+) {
+    fun json(): JSONObject = JSONObject()
+        .put("targetId", targetId)
+        .put("label", label)
+        .put("playerId", playerId)
+        .apply {
+            if (kind != null) put("kind", kind.wireValue)
+            if (!playerName.isNullOrBlank()) put("playerName", playerName)
+        }
+
+    companion object {
+        fun read(data: JSONObject) = WatchCorrection(
+            targetId = data.uuid("targetId"),
+            label = data.getString("label"),
+            playerId = if (data.isNull("playerId")) null else data.uuid("playerId"),
+            kind = if (data.isNull("kind")) null else WatchCorrectionKind.read(data.optString("kind")),
+            playerName = if (data.isNull("playerName")) null else data.optString("playerName").takeIf { it.isNotBlank() },
+        )
+    }
+}
+
+internal data class WatchBridgeError(
+    val status: String,
+    val code: String? = null,
+    val messageKey: String? = null,
+    val params: Map<String, String> = emptyMap(),
+    val legacyMessage: String? = null,
+) {
+    fun writeTo(target: JSONObject = JSONObject()): JSONObject {
+        target.put("status", status)
+        if (!code.isNullOrBlank()) target.put("code", code)
+        if (!messageKey.isNullOrBlank()) target.put("messageKey", messageKey)
+        if (params.isNotEmpty()) {
+            val jsonParams = JSONObject()
+            params.forEach { (key, value) -> jsonParams.put(key, value) }
+            target.put("params", jsonParams)
+        }
+        if (!legacyMessage.isNullOrBlank()) target.put("message", legacyMessage)
+        return target
+    }
+
+    companion object {
+        fun read(data: JSONObject): WatchBridgeError {
+            val paramsObj = data.optJSONObject("params")
+            val params = buildMap {
+                if (paramsObj != null) {
+                    val keys = paramsObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (!paramsObj.isNull(key)) {
+                            put(key, paramsObj.get(key).toString())
+                        }
+                    }
+                }
+            }
+            return WatchBridgeError(
+                status = data.optString("status"),
+                code = if (data.isNull("code")) null else data.optString("code").takeIf { it.isNotBlank() },
+                messageKey = if (data.isNull("messageKey")) null else data.optString("messageKey").takeIf { it.isNotBlank() },
+                params = params,
+                legacyMessage = if (data.isNull("message")) null else data.optString("message").takeIf { it.isNotBlank() },
+            )
+        }
     }
 }
 

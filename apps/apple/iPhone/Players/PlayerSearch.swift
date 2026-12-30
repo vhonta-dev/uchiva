@@ -40,22 +40,23 @@ final class PlayerSearch {
 struct PlayerSearchField: View {
     @Bindable var search: PlayerSearch
     let directory: Directory
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let request = search.request(viewer: directory.session.scope)
         Group {
-            TextField("Find a player by name", text: $search.input)
+            TextField(localized("search.placeholder", locale: locale), text: $search.input)
                 .textInputAutocapitalization(.never)
                 .task(id: request) { await search.load(request, from: directory) }
             if !request.query.isEmpty {
                 switch search.result(for: request) {
                 case .none:
-                    ProgressView("Searching…")
+                    ProgressView(localized("search.searching", locale: locale))
                 case .success(let players) where players.isEmpty:
-                    Text("No matching players.").foregroundStyle(UchivaColor.mutedText)
+                    Text(localized("search.no_matches", locale: locale)).foregroundStyle(UchivaColor.mutedText)
                 case .failure(let error):
-                    Text(error.localizedDescription).foregroundStyle(UchivaColor.mutedText)
-                    Button("Retry search") { search.retry += 1 }
+                    Text(localizedErrorText(error, locale: locale)).foregroundStyle(UchivaColor.mutedText)
+                    Button(localized("search.retry", locale: locale)) { search.retry += 1 }
                 default:
                     EmptyView()
                 }

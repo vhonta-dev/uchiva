@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useIntl } from "react-intl";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   abandonGame,
@@ -21,6 +22,7 @@ import {
 } from "@/entities/competition";
 import { Avatar } from "@/entities/player";
 import { ApiError } from "@/shared/api/request";
+import { formatCorrectionTargetLabel } from "@/shared/i18n";
 import { Icon } from "@/shared/ui/icon";
 import { RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
@@ -30,6 +32,7 @@ import { GameHistory } from "./game-history";
 import { CompetitionView } from "./view";
 
 function GameClock({ game }: { game: CompetitionGame }) {
+  const intl = useIntl();
   const running = game.status === "in_progress";
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -43,7 +46,7 @@ function GameClock({ game }: { game: CompetitionGame }) {
   if (!Number.isFinite(end - start))
     return (
       <span className="text-sm text-muted-foreground">
-        Duration unavailable
+        {intl.formatMessage({ id: "scoreboard.durationUnavailable" })}
       </span>
     );
   const elapsed = Math.max(0, Math.floor((end - start) / 1000));
@@ -54,9 +57,11 @@ function GameClock({ game }: { game: CompetitionGame }) {
       className="uchiva-clock"
       data-running={running}
       role="timer"
-      aria-label={
-        running ? "Elapsed game time, running" : "Elapsed game time, stopped"
-      }
+      aria-label={intl.formatMessage({
+        id: running
+          ? "scoreboard.clockRunningAria"
+          : "scoreboard.clockStoppedAria",
+      })}
     >
       {minutes}:{seconds}
     </span>
@@ -66,6 +71,7 @@ function GameClock({ game }: { game: CompetitionGame }) {
 const COURTSIDE_UNLOCK_MS = 2000;
 
 function HoldToUnlockButton({ onUnlock }: { onUnlock: () => void }) {
+  const intl = useIntl();
   const [progress, setProgress] = useState(0);
   const timer = useRef<number | null>(null);
   const startedAt = useRef<number | null>(null);
@@ -109,7 +115,7 @@ function HoldToUnlockButton({ onUnlock }: { onUnlock: () => void }) {
     <button
       type="button"
       className="relative min-h-11 overflow-hidden rounded-full border border-primary/50 bg-card px-4 text-sm font-semibold select-none touch-none focus-visible:outline-2"
-      aria-label="Hold 2 seconds to unlock courtside screen"
+      aria-label={intl.formatMessage({ id: "scoreboard.unlockAria" })}
       onPointerDown={start}
       onPointerUp={stop}
       onPointerLeave={stop}
@@ -130,7 +136,10 @@ function HoldToUnlockButton({ onUnlock }: { onUnlock: () => void }) {
         style={{ width: `${Math.round(progress * 100)}%` }}
       />
       <span className="relative">
-        {progress > 0 ? "Keep holding to unlock…" : "Hold 2s to unlock"}
+        {intl.formatMessage({
+          id:
+            progress > 0 ? "scoreboard.keepHolding" : "scoreboard.holdToUnlock",
+        })}
       </span>
     </button>
   );
@@ -192,6 +201,7 @@ function Scoreboard({
   refresh: () => void;
   refreshing: boolean;
 }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const confirmAbandon = useRef<HTMLDialogElement>(null);
   const location = useLocation();
@@ -227,8 +237,9 @@ function Scoreboard({
   const point = useMutation({
     mutationFn: (action: PointAction) =>
       awardPoint(competition.id, game.id, action),
-    onSuccess: (saved, action) =>
-      refreshSaved(
+    onSuccess: (saved, action) => {
+      const scoredName = displayName(competition, action.playerId, intl);
+      return refreshSaved(
         saved.historyVersion !== undefined && !saved.history
           ? {
               ...saved,
@@ -236,13 +247,16 @@ function Scoreboard({
                 version: saved.historyVersion,
                 undo: {
                   targetId: action.actionId,
-                  label: `Point for ${displayName(competition, action.playerId)}`,
+                  kind: "award_point",
+                  playerName: scoredName,
+                  label: `Point for ${scoredName}`,
                 },
                 redo: null,
               },
             }
           : saved,
-      ),
+      );
+    },
     onError: refresh,
   });
 
@@ -440,9 +454,10 @@ function Scoreboard({
   if (showCourtsideOverlay) {
     const endedRemotely =
       !live && (game.status === "abandoned" || competition.status !== "open");
+    const undoTarget = canCorrect ? correction.target("undo") : null;
     return (
       <section
-        aria-label="Courtside scoreboard"
+        aria-label={intl.formatMessage({ id: "scoreboard.courtsideAria" })}
         className="fixed inset-0 z-50 flex flex-col gap-3 bg-background p-3 sm:p-5"
       >
         <header className="flex flex-wrap items-center justify-between gap-2">
@@ -453,14 +468,21 @@ function Scoreboard({
                 className="min-h-10 rounded-full border px-3 text-sm font-medium hover:bg-secondary"
                 onClick={() => setCourtsideFullscreen(false)}
               >
-                Standard view
+                {intl.formatMessage({ id: "scoreboard.standardView" })}
               </button>
             )}
             <span className="rounded-full border border-primary/40 bg-secondary px-3 py-1 text-xs font-semibold text-primary">
-              {courtsideLocked ? "Courtside · Locked" : "Courtside device"}
+              {intl.formatMessage({
+                id: courtsideLocked
+                  ? "scoreboard.courtsideLocked"
+                  : "scoreboard.courtsideDevice",
+              })}
             </span>
             <span className="truncate text-sm font-medium text-muted-foreground">
-              {competition.name} · To {game.target}
+              {intl.formatMessage(
+                { id: "scoreboard.courtsideTitle" },
+                { competition: competition.name, target: game.target },
+              )}
             </span>
             <GameClock game={game} />
           </div>
@@ -475,7 +497,7 @@ function Scoreboard({
                     setCourtsideFullscreen(false);
                   }}
                 >
-                  Unlock & return
+                  {intl.formatMessage({ id: "scoreboard.unlockReturn" })}
                 </button>
               ) : (
                 <HoldToUnlockButton
@@ -499,7 +521,7 @@ function Scoreboard({
                         }
                       }}
                     >
-                      Fullscreen
+                      {intl.formatMessage({ id: "scoreboard.fullscreen" })}
                     </button>
                   )}
                 <button
@@ -507,7 +529,7 @@ function Scoreboard({
                   className="min-h-10 rounded-full border border-primary/50 bg-secondary px-3 text-sm font-semibold text-primary hover:bg-secondary/80"
                   onClick={() => setCourtsideLocked(true)}
                 >
-                  Lock screen
+                  {intl.formatMessage({ id: "scoreboard.lockScreen" })}
                 </button>
               </>
             )}
@@ -519,7 +541,7 @@ function Scoreboard({
             role="status"
             className="rounded-xl bg-[var(--uchiva-live)] px-4 py-2 text-center text-base font-bold text-[var(--uchiva-live-text)]"
           >
-            ⇄ Switch hands
+            {intl.formatMessage({ id: "scoreboard.switchHandsCue" })}
           </p>
         )}
 
@@ -529,7 +551,7 @@ function Scoreboard({
               ({ id }) => id === player.id,
             );
             const tintIndex = originalIndex >= 0 ? originalIndex : index;
-            const name = displayName(competition, player.id);
+            const name = displayName(competition, player.id, intl);
             const member = competition.roster.find(
               ({ id }) => id === player.id,
             );
@@ -552,11 +574,14 @@ function Scoreboard({
               <button
                 key={player.id}
                 type="button"
-                aria-label={
-                  canScore
-                    ? `Add one point for ${name}, current score ${player.score}`
-                    : `${name}, score ${player.score}`
-                }
+                aria-label={intl.formatMessage(
+                  {
+                    id: canScore
+                      ? "scoreboard.addPointCourtsideAria"
+                      : "scoreboard.playerScoreAria",
+                  },
+                  { name, score: player.score },
+                )}
                 disabled={
                   !canScore ||
                   gameWritePending ||
@@ -578,7 +603,7 @@ function Scoreboard({
                   <span className="text-xl font-bold sm:text-2xl">{name}</span>
                   {guest && (
                     <span className="rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                      Guest
+                      {intl.formatMessage({ id: "competitions.role.guest" })}
                     </span>
                   )}
                 </div>
@@ -604,10 +629,10 @@ function Scoreboard({
                           }}
                         />
                       </span>
-                      Serves next
+                      {intl.formatMessage({ id: "scoreboard.servesNext" })}
                     </>
                   ) : winner ? (
-                    "★ Winner"
+                    intl.formatMessage({ id: "scoreboard.winnerBadge" })
                   ) : (
                     ""
                   )}
@@ -626,9 +651,12 @@ function Scoreboard({
                     className="mt-2 rounded-full px-6 py-2 text-base font-semibold text-white"
                     style={{ backgroundColor: accentVar }}
                   >
-                    {pendingPoint?.playerId === player.id
-                      ? "Saving…"
-                      : "+1 point"}
+                    {intl.formatMessage({
+                      id:
+                        pendingPoint?.playerId === player.id
+                          ? "app.saving"
+                          : "scoreboard.plusOnePoint",
+                    })}
                   </span>
                 )}
               </button>
@@ -643,7 +671,16 @@ function Scoreboard({
                 error={point.error}
                 {...(retryAction && {
                   retry: () => point.mutate(retryAction),
-                  retryLabel: `Retry point for ${displayName(competition, retryAction.playerId)}`,
+                  retryLabel: intl.formatMessage(
+                    { id: "scoreboard.retryPoint" },
+                    {
+                      name: displayName(
+                        competition,
+                        retryAction.playerId,
+                        intl,
+                      ),
+                    },
+                  ),
                 })}
               />
             )}
@@ -660,11 +697,16 @@ function Scoreboard({
               className="min-h-10 rounded-full px-4 text-sm font-semibold hover:bg-secondary"
               onClick={() => setSwappedSides((current) => !current)}
             >
-              ⇄ Swap
+              {intl.formatMessage({ id: "scoreboard.swapShort" })}
             </button>
             {(["undo", "redo"] as const).map((direction) => {
               const target = canCorrect ? correction.target(direction) : null;
-              const label = direction === "undo" ? "↶ Undo" : "↷ Redo";
+              const label = intl.formatMessage({
+                id:
+                  direction === "undo"
+                    ? "scoreboard.undoShort"
+                    : "scoreboard.redoShort",
+              });
               return (
                 <Fragment key={direction}>
                   <span
@@ -699,7 +741,11 @@ function Scoreboard({
                   disabled={gameWritePending || correctionBusy}
                   onClick={() => startRematch(courtsideLocked)}
                 >
-                  {rematch.isPending ? "Starting rematch…" : "Rematch"}
+                  {intl.formatMessage({
+                    id: rematch.isPending
+                      ? "scoreboard.startingRematch"
+                      : "scoreboard.rematch",
+                  })}
                 </button>
               </>
             )}
@@ -719,13 +765,20 @@ function Scoreboard({
                   })
                 }
               >
-                {finish.isPending ? "Finishing…" : "Finish"}
+                {intl.formatMessage({
+                  id: finish.isPending
+                    ? "scoreboard.finishing"
+                    : "scoreboard.finish",
+                })}
               </button>
             )}
           </div>
-          {live && canCorrect && correction.target("undo") && (
+          {live && undoTarget && (
             <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-              Last: {correction.target("undo")?.label}
+              {intl.formatMessage(
+                { id: "scoreboard.lastAction" },
+                { target: formatCorrectionTargetLabel(intl, undoTarget) },
+              )}
             </span>
           )}
           {game.status === "abandoned" && <StatusBadge status="abandoned" />}
@@ -735,25 +788,34 @@ function Scoreboard({
   }
 
   return (
-    <section aria-label="Scoreboard" className="panel space-y-4">
+    <section
+      aria-label={intl.formatMessage({ id: "scoreboard.aria" })}
+      className="panel space-y-4"
+    >
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium text-muted-foreground">
-            First to {game.target} · Win by 2
+            {intl.formatMessage(
+              { id: "scoreboard.firstToWinByTwo" },
+              { target: game.target },
+            )}
           </p>
           {courtside && (
             <span className="rounded-full border border-primary/40 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Courtside device
+              {intl.formatMessage({ id: "scoreboard.courtsideDevice" })}
             </span>
           )}
           {isOperatorScoring ? (
             <span className="rounded-full border border-primary/40 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Operator · You are keeping score
+              {intl.formatMessage({ id: "scoreboard.operatorKeepingScore" })}
             </span>
           ) : (
             scorerIsOperator && (
               <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                Operator: {displayName(competition, game.creatorId)}
+                {intl.formatMessage(
+                  { id: "scoreboard.operatorName" },
+                  { name: displayName(competition, game.creatorId, intl) },
+                )}
               </span>
             )
           )}
@@ -763,7 +825,7 @@ function Scoreboard({
               className="rounded-full border border-primary/50 bg-secondary px-3 py-0.5 text-xs font-semibold text-primary hover:bg-secondary/80"
               onClick={() => setCourtsideFullscreen(true)}
             >
-              Open courtside screen
+              {intl.formatMessage({ id: "scoreboard.openCourtside" })}
             </button>
           )}
         </div>
@@ -774,7 +836,10 @@ function Scoreboard({
             {game.status === "finished" && (
               <StatusBadge
                 status={game.status}
-                label={`${displayName(competition, game.winnerId)} wins`}
+                label={intl.formatMessage(
+                  { id: "game.result.wins" },
+                  { name: displayName(competition, game.winnerId, intl) },
+                )}
               />
             )}
             {game.status === "abandoned" && (
@@ -783,9 +848,9 @@ function Scoreboard({
           </div>
           <button
             type="button"
-            aria-label="Refresh game"
+            aria-label={intl.formatMessage({ id: "scoreboard.refreshGame" })}
             aria-busy={refreshing}
-            title="Refresh game"
+            title={intl.formatMessage({ id: "scoreboard.refreshGame" })}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border hover:bg-secondary focus-visible:outline-2 disabled:opacity-50"
             onClick={refresh}
             disabled={refreshing}
@@ -801,7 +866,7 @@ function Scoreboard({
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-6">
         {displayedPlayers.map((player, index) => {
-          const name = displayName(competition, player.id);
+          const name = displayName(competition, player.id, intl);
           const member = competition.roster.find(({ id }) => id === player.id);
           const guest = member?.role === "guest";
           const winner = game.winnerId === player.id;
@@ -826,18 +891,24 @@ function Scoreboard({
                 {name}
                 {guest && (
                   <span className="mt-1 block text-xs font-medium text-muted-foreground">
-                    Guest
+                    {intl.formatMessage({ id: "competitions.role.guest" })}
                   </span>
                 )}
                 {nextServerId && (
                   <span className="mt-1 block min-h-5 text-xs leading-5 font-semibold text-primary">
-                    {nextServerId === player.id && " Serves next"}
+                    {nextServerId === player.id &&
+                      ` ${intl.formatMessage({ id: "scoreboard.servesNext" })}`}
                   </span>
                 )}
               </h2>
               <p className="uchiva-score">
                 {player.score}
-                {winner && <span className="sr-only"> · Winner</span>}
+                {winner && (
+                  <span className="sr-only">
+                    {" "}
+                    {intl.formatMessage({ id: "scoreboard.winnerSr" })}
+                  </span>
+                )}
               </p>
               {(canScore || savedPoint?.playerId === player.id) && (
                 <p
@@ -845,15 +916,19 @@ function Scoreboard({
                   className="min-h-5 text-xs leading-5 font-semibold"
                 >
                   {pendingPoint?.playerId === player.id
-                    ? "Saving point…"
-                    : savedPoint?.playerId === player.id && "Point saved"}
+                    ? intl.formatMessage({ id: "scoreboard.savingPoint" })
+                    : savedPoint?.playerId === player.id &&
+                      intl.formatMessage({ id: "scoreboard.pointSaved" })}
                 </p>
               )}
               {canScore && (
                 <button
                   type="button"
                   className="action mt-auto w-full max-w-36"
-                  aria-label={`Add one point for ${name}`}
+                  aria-label={intl.formatMessage(
+                    { id: "scoreboard.addPointAria" },
+                    { name },
+                  )}
                   onClick={() => {
                     if (
                       !point.isPending &&
@@ -886,7 +961,7 @@ function Scoreboard({
             className="min-h-10 rounded-full border px-4 text-sm font-medium hover:bg-secondary focus-visible:outline-2"
             onClick={() => setSwappedSides((current) => !current)}
           >
-            ⇄ Swap table sides
+            {intl.formatMessage({ id: "scoreboard.swapSides" })}
           </button>
         </div>
       )}
@@ -895,14 +970,27 @@ function Scoreboard({
           <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-2">
             {(["undo", "redo"] as const).map((direction) => {
               const target = canCorrect ? correction.target(direction) : null;
-              const label = direction === "undo" ? "Undo" : "Redo";
+              const actionLabel = intl.formatMessage({
+                id:
+                  direction === "undo" ? "scoreboard.undo" : "scoreboard.redo",
+              });
+              const targetLabel = target
+                ? formatCorrectionTargetLabel(intl, target)
+                : undefined;
               return (
                 <button
                   type="button"
                   key={direction}
                   className="flex min-h-14 min-w-0 flex-col items-center justify-center rounded-md border border-input px-2 py-2 text-sm leading-5 font-medium hover:bg-secondary disabled:border-border disabled:opacity-50"
-                  aria-label={target ? `${label}: ${target.label}` : label}
-                  title={target?.label}
+                  aria-label={
+                    targetLabel
+                      ? intl.formatMessage(
+                          { id: "scoreboard.actionWithTarget" },
+                          { action: actionLabel, target: targetLabel },
+                        )
+                      : actionLabel
+                  }
+                  title={targetLabel}
                   disabled={
                     !target ||
                     gameWritePending ||
@@ -911,10 +999,10 @@ function Scoreboard({
                   }
                   onClick={() => correction.correct(direction)}
                 >
-                  {label}
+                  {actionLabel}
                   <span className="flex h-8 w-full items-center justify-center text-xs leading-4 text-muted-foreground">
                     <span className="line-clamp-2 wrap-anywhere">
-                      {target?.label}
+                      {targetLabel}
                     </span>
                   </span>
                 </button>
@@ -924,29 +1012,43 @@ function Scoreboard({
         )}
       <div role="status" className="wrap-anywhere font-semibold">
         <span className={game.tied ? undefined : "sr-only"}>
-          {gameResult(competition, game)}
+          {gameResult(competition, game, intl)}
         </span>
         <span className="sr-only">
-          . Score {game.players.map(({ score }) => score).join(" to ")}.
+          {intl.formatMessage(
+            { id: "scoreboard.scoreAnnouncement" },
+            {
+              first: game.players[0]?.score ?? 0,
+              second: game.players[1]?.score ?? 0,
+            },
+          )}
         </span>
         {pendingPoint && (
           <span className="sr-only">
-            {` Saving point for ${displayName(competition, pendingPoint.playerId)}.`}
+            {" "}
+            {intl.formatMessage(
+              { id: "scoreboard.savingPointSr" },
+              { name: displayName(competition, pendingPoint.playerId, intl) },
+            )}
           </span>
         )}
         {savedPoint && (
           <span className="sr-only">
-            {` Point for ${displayName(competition, savedPoint.playerId)} saved.`}
+            {" "}
+            {intl.formatMessage(
+              { id: "scoreboard.pointSavedSr" },
+              { name: displayName(competition, savedPoint.playerId, intl) },
+            )}
           </span>
         )}
         {correction.pending && (
           <span className="ml-2 text-sm font-normal text-muted-foreground">
-            Saving correction…
+            {intl.formatMessage({ id: "scoreboard.savingCorrection" })}
           </span>
         )}
         {switchHands && (
           <p className="rounded-md bg-[var(--uchiva-live)] px-3 py-2 text-center text-[var(--uchiva-live-text)]">
-            Switch hands
+            {intl.formatMessage({ id: "scoreboard.switchHands" })}
           </p>
         )}
       </div>
@@ -955,7 +1057,10 @@ function Scoreboard({
           error={point.error}
           {...(retryAction && {
             retry: () => point.mutate(retryAction),
-            retryLabel: `Retry point for ${displayName(competition, retryAction.playerId)}`,
+            retryLabel: intl.formatMessage(
+              { id: "scoreboard.retryPoint" },
+              { name: displayName(competition, retryAction.playerId, intl) },
+            ),
           })}
         />
       )}
@@ -964,14 +1069,20 @@ function Scoreboard({
           role="status"
           className="rounded-md border px-3 py-2 text-center font-medium wrap-anywhere"
         >
-          {displayName(competition, game.creatorId)} is now scoring
+          {intl.formatMessage(
+            { id: "scoreboard.nowScoring" },
+            { name: displayName(competition, game.creatorId, intl) },
+          )}
         </p>
       )}
       {canTakeOver && (
         <div className="flex flex-col items-center gap-2">
           {newScorerId !== game.creatorId && (
             <p className="text-sm text-muted-foreground wrap-anywhere">
-              {displayName(competition, game.creatorId)} is scoring this game.
+              {intl.formatMessage(
+                { id: "scoreboard.isScoringGame" },
+                { name: displayName(competition, game.creatorId, intl) },
+              )}
             </p>
           )}
           <button
@@ -982,7 +1093,11 @@ function Scoreboard({
               if (!takeOver.isPending) takeOver.mutate();
             }}
           >
-            {takeOver.isPending ? "Taking over…" : "Take over scoring"}
+            {intl.formatMessage({
+              id: takeOver.isPending
+                ? "scoreboard.takingOver"
+                : "scoreboard.takeOverScoring",
+            })}
           </button>
         </div>
       )}
@@ -994,11 +1109,13 @@ function Scoreboard({
           game.modeVersion !== undefined) && (
           <div className="flex flex-col items-center gap-2">
             <p className="text-sm text-muted-foreground" role="status">
-              {twoWatch
-                ? "Each player scores their own points"
-                : courtside
-                  ? "Courtside device (off your watch)"
-                  : "One scorer"}
+              {intl.formatMessage({
+                id: twoWatch
+                  ? "scoreboard.mode.twoWatch"
+                  : courtside
+                    ? "scoreboard.mode.courtside"
+                    : "scoreboard.mode.single",
+              })}
             </p>
             {canSwitchMode && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -1011,9 +1128,11 @@ function Scoreboard({
                       submitScoringMode(twoWatch ? "single" : "two-watch")
                     }
                   >
-                    {twoWatch
-                      ? "Switch to one scorer"
-                      : "Enable two-watch scoring"}
+                    {intl.formatMessage({
+                      id: twoWatch
+                        ? "scoreboard.switchToSingle"
+                        : "scoreboard.enableTwoWatch",
+                    })}
                   </button>
                 )}
                 <button
@@ -1024,16 +1143,18 @@ function Scoreboard({
                     submitScoringMode(courtside ? "single" : "courtside")
                   }
                 >
-                  {courtside
-                    ? "Switch to one scorer"
-                    : "Switch to courtside device"}
+                  {intl.formatMessage({
+                    id: courtside
+                      ? "scoreboard.switchToSingle"
+                      : "scoreboard.switchToCourtside",
+                  })}
                 </button>
               </div>
             )}
             {modeChange.data?.scoringMode === "single" &&
               modeChange.data.modeVersion === game.modeVersion && (
                 <p className="text-sm" role="status">
-                  Check any pending rally with the other player before scoring.
+                  {intl.formatMessage({ id: "scoreboard.checkPendingRally" })}
                 </p>
               )}
             {modeChange.error && <RequestError error={modeChange.error} />}
@@ -1047,7 +1168,12 @@ function Scoreboard({
           disabled={gameWritePending || correction.pending}
           onClick={correction.retry.submit}
         >
-          Retry correction: {correction.retry.label}
+          {intl.formatMessage(
+            { id: "scoreboard.retryCorrection" },
+            {
+              label: formatCorrectionTargetLabel(intl, correction.retry.target),
+            },
+          )}
         </button>
       )}
       {canAbandon && (
@@ -1058,7 +1184,7 @@ function Scoreboard({
             disabled={gameWritePending || correctionBusy}
             onClick={() => confirmAbandon.current?.showModal()}
           >
-            Abandon game
+            {intl.formatMessage({ id: "scoreboard.abandonGame" })}
           </button>
         </div>
       )}
@@ -1071,10 +1197,10 @@ function Scoreboard({
         }}
       >
         <h2 id="abandon-game-title" className="text-lg font-semibold">
-          Abandon this game?
+          {intl.formatMessage({ id: "scoreboard.abandonDialogTitle" })}
         </h2>
         <p className="my-3">
-          The score and elapsed time will be saved. Other games can continue.
+          {intl.formatMessage({ id: "scoreboard.abandonDialogBody" })}
         </p>
         {abandon.error && <RequestError error={abandon.error} />}
         <div className="flex flex-wrap justify-center gap-2">
@@ -1084,7 +1210,7 @@ function Scoreboard({
             disabled={abandon.isPending}
             onClick={() => confirmAbandon.current?.close()}
           >
-            Keep playing
+            {intl.formatMessage({ id: "scoreboard.keepPlaying" })}
           </button>
           <button
             type="button"
@@ -1092,7 +1218,11 @@ function Scoreboard({
             disabled={gameWritePending || correctionBusy || !canAbandon}
             onClick={() => abandon.mutate()}
           >
-            {abandon.isPending ? "Abandoning…" : "Abandon game"}
+            {intl.formatMessage({
+              id: abandon.isPending
+                ? "scoreboard.abandoning"
+                : "scoreboard.abandonGame",
+            })}
           </button>
         </div>
       </dialog>
@@ -1114,7 +1244,11 @@ function Scoreboard({
                 })
               }
             >
-              {finish.isPending ? "Finishing…" : "Finish"}
+              {intl.formatMessage({
+                id: finish.isPending
+                  ? "scoreboard.finishing"
+                  : "scoreboard.finish",
+              })}
             </button>
           )}
           {canRematch && (
@@ -1141,7 +1275,11 @@ function Scoreboard({
                 }
               }}
             >
-              {rematch.isPending ? "Starting rematch…" : "Rematch"}
+              {intl.formatMessage({
+                id: rematch.isPending
+                  ? "scoreboard.startingRematch"
+                  : "scoreboard.rematch",
+              })}
             </button>
           )}
           <button
@@ -1150,7 +1288,7 @@ function Scoreboard({
             disabled={rematch.isPending}
             onClick={() => navigate(competitionHref(competition.id))}
           >
-            Exit Game
+            {intl.formatMessage({ id: "scoreboard.exitGame" })}
           </button>
         </div>
       )}
@@ -1160,7 +1298,7 @@ function Scoreboard({
         onToggle={(event) => setShowHistory(event.currentTarget.open)}
       >
         <summary className="min-h-11 cursor-pointer py-3 font-semibold">
-          Game history
+          {intl.formatMessage({ id: "history.heading" })}
         </summary>
         {showHistory && (
           <GameHistory
@@ -1176,12 +1314,13 @@ function Scoreboard({
 }
 
 export function CompetitionScoreboard({ playerId }: { playerId: string }) {
+  const intl = useIntl();
   const { id = "", gameId } = useParams();
   return (
     <CompetitionView
       viewerId={playerId}
       backTo={competitionHref(id)}
-      backLabel="Back to competition"
+      backLabel={intl.formatMessage({ id: "competitions.backToOne" })}
       showHeaderRefresh={false}
       refreshEnded
     >
@@ -1200,7 +1339,7 @@ export function CompetitionScoreboard({ playerId }: { playerId: string }) {
               />
             ) : (
               <p role="alert">
-                This game could not be found in the competition.
+                {intl.formatMessage({ id: "scoreboard.gameNotFound" })}
               </p>
             )}
           </>

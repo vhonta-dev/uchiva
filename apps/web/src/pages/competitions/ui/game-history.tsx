@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { useIntl } from "react-intl";
 import {
   type Competition,
   type CompetitionGame,
@@ -20,6 +21,7 @@ export function GameHistory({
   viewerId: string;
   refresh: () => void;
 }) {
+  const intl = useIntl();
   const historyVersion = game.historyVersion;
   const history = useQuery(
     gameHistoryQuery(viewerId, competition.id, game.id, historyVersion),
@@ -40,11 +42,18 @@ export function GameHistory({
 
   const [first, second] = game.players;
   return (
-    <section aria-label="Game history" className="space-y-3 pt-2">
-      <h2 className="sr-only">Game history</h2>
+    <section
+      aria-label={intl.formatMessage({ id: "history.heading" })}
+      className="space-y-3 pt-2"
+    >
+      <h2 className="sr-only">
+        {intl.formatMessage({ id: "history.heading" })}
+      </h2>
       {history.isError || historyVersion === undefined ? (
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <p role="status">Game history unavailable.</p>
+          <p role="status">
+            {intl.formatMessage({ id: "history.unavailable" })}
+          </p>
           <button
             type="button"
             className="min-h-11 underline"
@@ -53,21 +62,23 @@ export function GameHistory({
               else void history.refetch();
             }}
           >
-            Retry history
+            {intl.formatMessage({ id: "history.retry" })}
           </button>
         </div>
       ) : rallies === undefined ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Loading game history…
+          {intl.formatMessage({ id: "history.loading" })}
         </p>
       ) : rallies.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No points recorded yet.</p>
+        <p className="text-sm text-muted-foreground">
+          {intl.formatMessage({ id: "history.empty" })}
+        </p>
       ) : (
         <>
           {game.status === "finished" && first && second && (
             <ScoreProgression
-              firstName={displayName(competition, first.id)}
-              secondName={displayName(competition, second.id)}
+              firstName={displayName(competition, first.id, intl)}
+              secondName={displayName(competition, second.id, intl)}
               scores={rallies.map(({ scores }) => ({
                 first: scores[first.id] ?? 0,
                 second: scores[second.id] ?? 0,
@@ -80,7 +91,12 @@ export function GameHistory({
               return (
                 <li key={score}>
                   <span className="flex flex-wrap justify-between gap-x-3 wrap-anywhere">
-                    <span>{displayName(competition, playerId)} scored</span>
+                    <span>
+                      {intl.formatMessage(
+                        { id: "history.playerScored" },
+                        { name: displayName(competition, playerId, intl) },
+                      )}
+                    </span>
                     <span className="tabular-nums">{score}</span>
                   </span>
                 </li>

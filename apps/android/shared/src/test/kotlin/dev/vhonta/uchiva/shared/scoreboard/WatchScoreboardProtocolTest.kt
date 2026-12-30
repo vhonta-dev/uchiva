@@ -71,4 +71,37 @@ class WatchScoreboardProtocolTest {
         )
         assertEquals(create, WatchCreateGame.read(create.json()))
     }
+
+    @Test
+    fun watchCorrectionAndBridgeErrorRoundTripAndRemainBackwardCompatible() {
+        val targetId = "44444444-4444-4444-8444-444444444444"
+        val playerId = "55555555-5555-4555-8555-555555555555"
+        val structured = WatchCorrection(
+            targetId = targetId,
+            label = "Point for Maya",
+            playerId = playerId,
+            kind = WatchCorrectionKind.AwardPoint,
+            playerName = "Maya",
+        )
+        assertEquals(structured, WatchCorrection.read(structured.json()))
+
+        val legacyJson = org.json.JSONObject()
+            .put("targetId", targetId)
+            .put("label", "Abandon game")
+        val decodedLegacy = WatchCorrection.read(legacyJson)
+        assertEquals(targetId, decodedLegacy.targetId)
+        assertEquals("Abandon game", decodedLegacy.label)
+        assertEquals(null, decodedLegacy.kind)
+        assertEquals(null, decodedLegacy.playerName)
+
+        val error = WatchBridgeError(
+            status = "rejected",
+            code = "INVALID_ROSTER",
+            messageKey = "roster.min_competitors",
+            params = mapOf("min" to "2"),
+            legacyMessage = "Choose at least two competitors for the roster.",
+        )
+        val decodedError = WatchBridgeError.read(error.writeTo())
+        assertEquals(error, decodedError)
+    }
 }

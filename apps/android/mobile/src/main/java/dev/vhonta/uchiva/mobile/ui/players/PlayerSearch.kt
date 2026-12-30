@@ -13,7 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import dev.vhonta.uchiva.mobile.R
+import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.players.Player
+import dev.vhonta.uchiva.mobile.ui.i18n.ApiErrorMapper
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -51,7 +57,7 @@ internal fun PlayerSearch(state: PlayerSearchState, enabled: Boolean) {
     OutlinedTextField(
         value = state.input,
         onValueChange = { if (it.length <= 160) state.input = it },
-        label = { Text("Find a player by name") },
+        label = { Text(stringResource(R.string.players_search_label)) },
         singleLine = true,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
@@ -59,11 +65,19 @@ internal fun PlayerSearch(state: PlayerSearchState, enabled: Boolean) {
     if (state.query.isBlank()) return
     val result = state.current
     when {
-        result == null -> Text("Searching…")
+        result == null -> Text(stringResource(R.string.players_searching))
         result.isFailure -> {
-            Text(result.exceptionOrNull()?.message ?: "Could not search for players.", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { state.retry++ }, enabled = enabled) { Text("Retry search") }
+            val failure = result.exceptionOrNull()
+            val errorText = if (failure is ApiFailure) {
+                ApiErrorMapper.map(failure, UiText.Resource(R.string.players_search_failed)).asString()
+            } else {
+                stringResource(R.string.players_search_failed)
+            }
+            Text(errorText, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { state.retry++ }, enabled = enabled) {
+                Text(stringResource(R.string.players_retry_search))
+            }
         }
-        state.players.isEmpty() -> Text("No matching players.")
+        state.players.isEmpty() -> Text(stringResource(R.string.players_no_matches))
     }
 }

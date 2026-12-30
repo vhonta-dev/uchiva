@@ -40,6 +40,7 @@ extension View {
 /// that stays clear of hardware corners and vertical-page scroll indicators.
 struct SwitchHandsOverlay: View {
     let startedAt: Date?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         if let startedAt {
@@ -78,7 +79,7 @@ struct SwitchHandsOverlay: View {
                             Image(systemName: "arrow.left.arrow.right")
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(rose)
-                            Text("Switch hands")
+                            Text(watchLocalized("watch.switch_hands", locale: locale))
                                 .font(UchivaFont.subheading(14, relativeTo: .headline))
                                 .foregroundStyle(ice)
                         }

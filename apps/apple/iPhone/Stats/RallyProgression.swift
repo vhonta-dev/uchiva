@@ -18,7 +18,14 @@ private struct RallyAnalysis {
     let decisive: Int?
     let moments: [RallyMoment]
 
-    init(scores: [RallyValue], firstName: String, secondName: String, finished: Bool, turningPoint: Int?) {
+    init(
+        scores: [RallyValue],
+        firstName: String,
+        secondName: String,
+        finished: Bool,
+        turningPoint: Int?,
+        locale: Locale
+    ) {
         let margins = scores.map(\.margin)
         let finalMargin = margins.last ?? 0
         let winner = finalMargin > 0 ? firstName : secondName
@@ -28,16 +35,26 @@ private struct RallyAnalysis {
         let firstLead = max(0, margins.max() ?? 0)
         let secondLead = min(0, margins.min() ?? 0)
         var entries: [Int: String] = [:]
-        if firstLead > 0, let index = margins.firstIndex(of: firstLead) { entries[index + 1] = "\(firstName)’s biggest lead" }
-        if secondLead < 0, let index = margins.firstIndex(of: secondLead) { entries[index + 1] = "\(secondName)’s biggest lead" }
+        if firstLead > 0, let index = margins.firstIndex(of: firstLead) {
+            entries[index + 1] = localized("rally.biggest_lead \(firstName)", locale: locale)
+        }
+        if secondLead < 0, let index = margins.firstIndex(of: secondLead) {
+            entries[index + 1] = localized("rally.biggest_lead \(secondName)", locale: locale)
+        }
         let deficit = sign > 0 ? secondLead : firstLead
         if finished, sign != 0, deficit != 0, let start = margins.firstIndex(of: deficit),
            let recovery = margins.indices.first(where: { $0 > start && margins[$0] == 0 }) {
-            entries[recovery + 1] = "Level again"
+            entries[recovery + 1] = localized("rally.level_again", locale: locale)
         }
-        if let tie = margins.lastIndex(of: 0) { entries[tie + 1] = finished ? "Last tie" : "Latest tie" }
-        if let decisive, scores.indices.contains(decisive - 1) { entries[decisive] = "\(winner) took the final lead" }
-        entries[scores.count] = finished ? (sign == 0 ? "Final score" : "\(winner) won") : "Latest rally"
+        if let tie = margins.lastIndex(of: 0) {
+            entries[tie + 1] = localized(finished ? "rally.last_tie" : "rally.latest_tie", locale: locale)
+        }
+        if let decisive, scores.indices.contains(decisive - 1) {
+            entries[decisive] = localized("rally.took_final_lead \(winner)", locale: locale)
+        }
+        entries[scores.count] = finished
+            ? (sign == 0 ? localized("rally.final_score", locale: locale) : localized("stats.player_won \(winner)", locale: locale))
+            : localized("rally.latest_rally", locale: locale)
         moments = entries.keys.sorted().compactMap { rally in entries[rally].map { RallyMoment(rally: rally, label: $0) } }
     }
 }
@@ -47,6 +64,7 @@ struct ScoreProgressionChart: View {
     let rows: [[String: Int]]
     var finished = true
     var turningPoint: Int? = nil
+    @Environment(\.locale) private var locale
     @State private var selection: Int?
 
     private let firstInk = UchivaColor.chartFirst
@@ -60,35 +78,55 @@ struct ScoreProgressionChart: View {
         if players.count == 2, !rows.isEmpty {
             let firstName = players[0].name, secondName = players[1].name
             let scores = rows.map { RallyValue(first: $0[players[0].id] ?? 0, second: $0[players[1].id] ?? 0) }
-            let analysis = RallyAnalysis(scores: scores, firstName: firstName, secondName: secondName, finished: finished, turningPoint: turningPoint)
+            let analysis = RallyAnalysis(
+                scores: scores,
+                firstName: firstName,
+                secondName: secondName,
+                finished: finished,
+                turningPoint: turningPoint,
+                locale: locale
+            )
             let rally = min(scores.count, max(1, selection ?? analysis.decisive ?? scores.count))
             VStack(alignment: .leading, spacing: 10) {
                 inspectedScore(scores, rally: rally, firstName: firstName, secondName: secondName, decisive: analysis.decisive)
-                Text("\(firstName) ahead").font(.caption.weight(.semibold)).foregroundStyle(firstInk)
+                Text(localized("rally.ahead \(firstName)", locale: locale))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(firstInk)
                 leadChart(scores, rally: rally, firstName: firstName, secondName: secondName)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(secondName) ahead").font(.caption.weight(.semibold)).foregroundStyle(secondInk)
+                    Text(localized("rally.ahead \(secondName)", locale: locale))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(secondInk)
                     Spacer(minLength: 8)
-                    Text("Dots mark ties · Rally").font(.caption).foregroundStyle(axis)
+                    Text(localized("rally.dots_mark_ties", locale: locale)).font(.caption).foregroundStyle(axis)
                 }
                 if scores.count > 1 {
                     HStack {
-                        Text("Inspect rally").font(.subheadline.weight(.semibold))
+                        Text(localized("rally.inspect", locale: locale)).font(.subheadline.weight(.semibold))
                         Spacer()
                         Text("\(rally) / \(scores.count)").font(.subheadline.monospacedDigit()).foregroundStyle(axis)
                     }
                     Slider(value: Binding(get: { Double(rally) }, set: { selection = Int($0.rounded()) }), in: 1...Double(scores.count), step: 1)
                         .tint(firstInk)
-                        .accessibilityLabel("Inspect rally")
-                        .accessibilityValue("Rally \(rally), \(firstName) \(scores[rally - 1].first), \(secondName) \(scores[rally - 1].second)")
+                        .accessibilityLabel(localized("rally.inspect", locale: locale))
+                        .accessibilityValue(
+                            localized(
+                                "rally.inspect_a11y \(rally) \(firstName) \(scores[rally - 1].first) \(secondName) \(scores[rally - 1].second)",
+                                locale: locale
+                            )
+                        )
                 }
-                Text("Key moments").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(localized("rally.key_moments", locale: locale))
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(analysis.moments) { moment in
                     let score = scores[moment.rally - 1]
                     Button { selection = moment.rally } label: {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Rally \(moment.rally)").font(.caption).foregroundStyle(axis)
+                                Text(localized("stats.rally_number \(moment.rally)", locale: locale))
+                                    .font(.caption)
+                                    .foregroundStyle(axis)
                                 Text(moment.label)
                                     .font(.subheadline.weight(moment.rally == rally ? .semibold : .regular))
                                     .foregroundStyle(UchivaColor.text)
@@ -113,16 +151,26 @@ struct ScoreProgressionChart: View {
         let score = scores[rally - 1]
         let previous = rally > 1 ? scores[rally - 2] : RallyValue(first: 0, second: 0)
         let scorer = score.first > previous.first ? firstName : secondName
-        let event = rally == decisive ? "Final lead established" : finished && rally == scores.count ? "Game ended" : score.margin == 0 ? "Tied" : "\(score.margin > 0 ? firstName : secondName) ahead by \(abs(score.margin))"
+        let event: String = {
+            if rally == decisive { return localized("rally.final_lead_established", locale: locale) }
+            if finished && rally == scores.count { return localized("rally.game_ended", locale: locale) }
+            if score.margin == 0 { return localized("rally.tied", locale: locale) }
+            let leader = score.margin > 0 ? firstName : secondName
+            return localized("rally.ahead_by \(leader) \(abs(score.margin))", locale: locale)
+        }()
         return VStack(alignment: .leading, spacing: 5) {
-            Text("Rally \(rally) of \(scores.count)").font(.caption.weight(.medium)).foregroundStyle(axis)
+            Text(localized("rally.of_total \(rally) \(scores.count)", locale: locale))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(axis)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(firstName) \(score.first)").foregroundStyle(firstInk)
                 Text("–").foregroundStyle(axis)
                 Text("\(score.second) \(secondName)").foregroundStyle(secondInk)
             }
             .font(.title3.weight(.semibold).monospacedDigit())
-            Text("\(scorer) scored · \(event)").font(.footnote).foregroundStyle(axis)
+            Text(localized("rally.scored_event \(scorer) \(event)", locale: locale))
+                .font(.footnote)
+                .foregroundStyle(axis)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,6 +228,6 @@ struct ScoreProgressionChart: View {
         }
         .chartLegend(.hidden)
         .frame(height: 182)
-        .accessibilityLabel("Lead margin by rally. \(firstName) ahead above zero, \(secondName) ahead below zero, dots mark ties. Inspect rally for exact scores.")
+        .accessibilityLabel(localized("rally.chart_a11y \(firstName) \(secondName)", locale: locale))
     }
 }

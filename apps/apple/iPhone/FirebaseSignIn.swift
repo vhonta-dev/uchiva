@@ -54,8 +54,15 @@ final class FirebaseSignIn: NSObject, FirebaseProofProvider, ASAuthorizationCont
             return try await result.user.getIDToken(forcingRefresh: false)
         } catch let error as NSError where error.domain == kGIDSignInErrorDomain && error.code == -5 {
             return nil
+        } catch let error as APIError {
+            throw error
         } catch {
-            throw APIError(status: 0, code: nil, message: "Could not complete sign-in. If the account is linked to another provider, use that provider or contact Uchiva support.")
+            throw APIError(
+                status: 0,
+                code: nil,
+                message: "Could not complete sign-in. If the account is linked to another provider, use that provider or contact Uchiva support.",
+                messageKey: "client.sign_in_failed"
+            )
         }
     }
 
@@ -64,7 +71,14 @@ final class FirebaseSignIn: NSObject, FirebaseProofProvider, ASAuthorizationCont
         GIDSignIn.sharedInstance.signOut()
     }
 
-    private var unavailable: APIError { APIError(status: 0, code: nil, message: "Sign-in is unavailable. Try again.") }
+    private var unavailable: APIError {
+        APIError(
+            status: 0,
+            code: nil,
+            message: "Sign-in is unavailable. Try again.",
+            messageKey: "client.sign_in_unavailable"
+        )
+    }
 
     private var activeWindow: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

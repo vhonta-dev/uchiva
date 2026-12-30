@@ -6,12 +6,14 @@ import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
+import dev.vhonta.uchiva.wear.R
 import dev.vhonta.uchiva.wear.data.CommandPreferences
 import dev.vhonta.uchiva.wear.data.InvitationPhone
 import dev.vhonta.uchiva.wear.data.LegacyInvitation
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
+import dev.vhonta.uchiva.wear.ui.i18n.WatchUiText
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -253,15 +255,30 @@ class PointQueueTest {
         runCurrent()
         phone.reply(saved(points[0]))
         runCurrent()
-        phone.reply(JSONObject().put("status", "rejected").put("message", "This game is no longer in progress."))
+        phone.reply(JSONObject().put("status", "rejected").put("code", "GAME_NOT_IN_PROGRESS").put("message", "This game is no longer in progress."))
         runCurrent()
         assertEquals("snapshot", phone.requests.last().first)
         phone.reply(JSONObject().put("status", "ok").put("snapshot", snapshot(points[0]).json()))
         runCurrent()
         assertTrue(queue.points.isEmpty())
         val rolledBack = events.last() as PointQueueEvent.RolledBack
-        assertEquals("This game is no longer in progress.", rolledBack.message)
+        assertEquals(WatchUiText.Resource(R.string.error_game_not_in_progress), rolledBack.message)
         assertEquals(2, phone.sentActionIds.size)
+    }
+
+    @Test
+    fun legacyRejectionWithoutCodeUsesLocalizedGenericFallback() = runTest {
+        val queue = queue()
+        queue.start()
+        val first = point()
+        queue.append(first)
+        runCurrent()
+        phone.reply(JSONObject().put("status", "rejected").put("message", "Some unrecognized English message"))
+        runCurrent()
+        phone.reply(JSONObject().put("status", "ok").put("snapshot", snapshot().json()))
+        runCurrent()
+        val rolledBack = events.last() as PointQueueEvent.RolledBack
+        assertEquals(WatchUiText.Resource(R.string.error_point_not_saved), rolledBack.message)
     }
 
     @Test

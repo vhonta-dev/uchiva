@@ -153,4 +153,9 @@ private fun JSONObject.toGameHistory() = GameHistory(
     redo = optJSONObject("redo")?.toCorrectionTarget(),
 )
 
-private fun JSONObject.toCorrectionTarget() = CorrectionTarget(getString("targetId"), getString("label"))
+private fun JSONObject.toCorrectionTarget() = CorrectionTarget(
+    targetId = getString("targetId"),
+    label = getString("label"),
+    kind = if (isNull("kind")) null else CorrectionKind.read(optString("kind")),
+    playerName = if (isNull("playerName")) null else optString("playerName").takeIf { it.isNotBlank() },
+)

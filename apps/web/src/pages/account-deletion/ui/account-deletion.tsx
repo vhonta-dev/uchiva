@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useIntl } from "react-intl";
 import { forgetPushSubscription } from "@/entities/push-subscription";
 import { SocialSignIn } from "@/pages/sign-in";
 import { ApiError } from "@/shared/api/request";
 import { finishWebDeletion } from "@/shared/api/web-session";
+import { LanguagePicker } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import {
   accountDeletionOptions,
@@ -12,13 +14,15 @@ import {
 } from "../api/account-deletion.client";
 
 export function AccountDeletion() {
+  const intl = useIntl();
   const client = useQueryClient();
   const [proof, setProof] = useState<string>();
   const [verification, setVerification] = useState(0);
   const options = useQuery({
     queryKey: ["account-deletion", verification],
     queryFn: ({ signal }) => {
-      if (!proof) throw new Error("Sign in again.");
+      if (!proof)
+        throw new ApiError("Sign in again.", 401, "SIGN_IN_AGAIN_REQUIRED");
       return accountDeletionOptions(signal, proof);
     },
     enabled: Boolean(proof),
@@ -34,7 +38,8 @@ export function AccountDeletion() {
       playerId: string | null;
       handoffs: Handoff[];
     }) => {
-      if (!proof) throw new Error("Sign in again.");
+      if (!proof)
+        throw new ApiError("Sign in again.", 401, "SIGN_IN_AGAIN_REQUIRED");
       return queueAccountDeletion(playerId, handoffs, proof);
     },
     onSuccess: () => {
@@ -69,18 +74,17 @@ export function AccountDeletion() {
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
       <section className="panel space-y-4">
-        <h1 className="text-2xl font-semibold">Delete your Uchiva account</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-semibold">
+            {intl.formatMessage({ id: "deletion.heading" })}
+          </h1>
+          <LanguagePicker variant="pill" />
+        </div>
         {pending ? (
-          <p role="status">
-            Your deletion request is queued. Your account is signed out and
-            cleanup will continue in the background.
-          </p>
+          <p role="status">{intl.formatMessage({ id: "deletion.queued" })}</p>
         ) : needsSignIn ? (
           <>
-            <p>
-              Verify the Google or Apple account you want to delete. Sign in
-              again even if you already have an Uchiva session.
-            </p>
+            <p>{intl.formatMessage({ id: "deletion.verifyPrompt" })}</p>
             <SocialSignIn
               onProof={async (fresh) => {
                 deletion.reset();
@@ -92,7 +96,7 @@ export function AccountDeletion() {
             />
           </>
         ) : options.isPending ? (
-          <Loading>Checking your account…</Loading>
+          <Loading>{intl.formatMessage({ id: "deletion.checking" })}</Loading>
         ) : options.error ? (
           <RequestError
             error={options.error}
@@ -121,29 +125,26 @@ export function AccountDeletion() {
             }}
           >
             <p>
-              Signed in as <strong>{options.data.email}</strong>.
+              {intl.formatMessage(
+                { id: "deletion.signedInAs" },
+                { email: <strong>{options.data.email}</strong> },
+              )}
             </p>
             {options.data.player && (
               <p>
-                Uchiva profile to delete{" "}
-                <strong>{options.data.player.displayName}</strong>.
+                {intl.formatMessage(
+                  { id: "deletion.profileToDelete" },
+                  { name: <strong>{options.data.player.displayName}</strong> },
+                )}
               </p>
             )}
-            <p>
-              Deletion removes your Uchiva identity and any associated profile,
-              photos, friendships, matches and history. Affected live games
-              stop, and your account is signed out on every device. Your Google
-              or Apple account remains available.
-            </p>
+            <p>{intl.formatMessage({ id: "deletion.summary" })}</p>
             {options.data.competitions.length > 0 && (
               <fieldset className="space-y-2" disabled={deletion.isPending}>
                 <legend className="font-semibold">
-                  Competitions you organize
+                  {intl.formatMessage({ id: "deletion.competitionsHeading" })}
                 </legend>
-                <p>
-                  Choose an organizer to keep a competition open. A competition
-                  without an eligible successor closes.
-                </p>
+                <p>{intl.formatMessage({ id: "deletion.competitionsHelp" })}</p>
                 {options.data.competitions.map((competition) => (
                   <label className="field wrap-anywhere" key={competition.id}>
                     {competition.name}
@@ -157,7 +158,11 @@ export function AccountDeletion() {
                         }));
                       }}
                     >
-                      <option value="">Close competition</option>
+                      <option value="">
+                        {intl.formatMessage({
+                          id: "deletion.closeCompetition",
+                        })}
+                      </option>
                       {competition.successors.map((player) => (
                         <option key={player.id} value={player.id}>
                           {player.displayName}
@@ -176,7 +181,7 @@ export function AccountDeletion() {
                 disabled={deletion.isPending}
                 onChange={(event) => setConfirmed(event.currentTarget.checked)}
               />
-              I understand this permanently deletes my Uchiva account.
+              {intl.formatMessage({ id: "deletion.confirmCheckbox" })}
             </label>
             {deletion.error && (
               <RequestError
@@ -192,13 +197,17 @@ export function AccountDeletion() {
               className="action text-destructive"
               disabled={!confirmed || deletion.isPending}
             >
-              {deletion.isPending ? "Submitting…" : "Delete account"}
+              {intl.formatMessage({
+                id: deletion.isPending
+                  ? "deletion.submitting"
+                  : "deletion.submit",
+              })}
             </button>
           </form>
         )}
         <p>
           <a className="underline" href="/delete-account">
-            Deletion information and sign-in help
+            {intl.formatMessage({ id: "deletion.infoLink" })}
           </a>
         </p>
       </section>

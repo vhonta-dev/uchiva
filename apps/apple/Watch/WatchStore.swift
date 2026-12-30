@@ -20,8 +20,11 @@ final class WatchStore {
     var rosterCompetitionId: String?
     private(set) var loadingSetup = false
     private(set) var startingMatch = false
-    private(set) var status: String?
-    private(set) var feedback: String?
+    private(set) var status: WatchNotice?
+    private(set) var feedback: WatchNotice?
+
+    func statusText(locale: Locale) -> String? { status?.text(locale: locale) }
+    func feedbackText(locale: Locale) -> String? { feedback?.text(locale: locale) }
     private(set) var switchCue = false
     private(set) var switchWaveAt: Date?
     private(set) var victoryAt: Date?
@@ -139,7 +142,7 @@ final class WatchStore {
 
     init() {
         do { outbox = try WatchStorage.loadSync() }
-        catch { status = "Uchiva could not read saved watch actions." }
+        catch { status = .key("watch.error.read_saved_actions") }
 
         link.onHint = { [weak self] hint in
             guard let self else { return }
@@ -241,7 +244,7 @@ final class WatchStore {
         if snapshot.twoWatch && !wearer { return }
         if snapshot.twoWatch && reconcilingOnWake && canInput {
             bufferedWakeTap = BufferedWakeTap(beganAt: beganAt, expectedHistoryVersion: snapshot.historyVersion)
-            feedback = "Checking latest score…"
+            feedback = .key("watch.feedback.checking_latest_score")
             return
         }
         recordPoint(playerId: player.id, upwardHaptic: wearer, beganAt: beganAt)
@@ -282,14 +285,14 @@ final class WatchStore {
                 clearCue()
                 rearmBoundary()
                 haptic(.success)
-                feedback = "Rally undone"
+                feedback = .key("watch.feedback.rally_undone")
             } else {
                 state.deferredUndo = latest
                 persist(state)
-                feedback = "Checking the last point"
+                feedback = .key("watch.feedback.checking_last_point")
                 kickOutbox()
             }
-        } else if let target = snapshot.undo, target.label.hasPrefix("Point for ") {
+        } else if let target = snapshot.undo, target.isAwardPoint {
             enqueue(.init(action: .undo, target: target.targetId, version: snapshot.historyVersion,
                           modeVersion: snapshot.modeVersion.flatMap { $0 > 0 ? $0 : nil }))
         }
@@ -333,12 +336,12 @@ final class WatchStore {
                 ))
                 guard reply.account == account, outbox.account == account, reply.status == .ok else {
                     handleAccount(reply)
-                    feedback = reply.message ?? "This invitation could not be opened."
+                    feedback = WatchNotice.fromReply(reply, fallback: .key("watch.feedback.invitation_failed"))
                     return
                 }
-                feedback = "Open the invitation in Uchiva on iPhone."
+                feedback = .key("watch.feedback.open_invitation_on_iphone")
             } catch {
-                feedback = "Connect to iPhone to open the invitation."
+                feedback = .key("watch.feedback.connect_iphone_invitation")
             }
         }
     }
@@ -368,7 +371,7 @@ final class WatchStore {
         guard let pendingTap, active, let snapshot, snapshot.twoWatch else { return }
         if snapshotSettled && snapshot.historyVersion != pendingTap.expectedHistoryVersion {
             haptic(.click)
-            feedback = "Score updated"
+            feedback = .key("watch.feedback.score_updated")
         } else if let account = outbox.account,
                   let player = snapshot.players.first(where: { $0.id == account.playerId }) {
             recordPoint(playerId: player.id, upwardHaptic: true, beganAt: pendingTap.beganAt)
@@ -426,7 +429,7 @@ final class WatchStore {
     private func deliverPendingCreateGame() async {
         guard active, !startingMatch, let request = outbox.pendingCreateGame else { return }
         guard link.ready else {
-            status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
+            status = .key(link.hasCompanion ? "watch.status.waiting_for_iphone" : "watch.status.install_on_iphone")
             return
         }
         if outbox.account == nil { await refreshState() }
@@ -458,21 +461,21 @@ final class WatchStore {
                 state.pendingCreateGame = nil
                 persist(state)
                 haptic(.failure)
-                feedback = reply.message ?? "Could not start the match."
+                feedback = WatchNotice.fromReply(reply, fallback: .key("watch.feedback.could_not_start_match"))
                 await refreshWatchSetup()
             default:
                 handleAccount(reply)
-                status = reply.message ?? "Checking match creation…"
+                status = WatchNotice.fromReply(reply, fallback: .key("watch.status.checking_match_creation"))
             }
         } catch WatchLink.LinkError.incompatible {
             var state = outbox
             state.pendingCreateGame = nil
             persist(state)
-            status = "Update Uchiva on both devices."
+            status = .key("watch.status.update_both_devices")
         } catch {
             if active {
-                status = "Waiting for iPhone"
-                feedback = "Match start unconfirmed. Reconnecting…"
+                status = .key("watch.status.waiting_for_iphone")
+                feedback = .key("watch.feedback.match_start_unconfirmed")
             }
         }
     }
@@ -480,7 +483,7 @@ final class WatchStore {
     private func refreshState() async {
         guard active else { return }
         guard link.ready else {
-            status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
+            status = .key(link.hasCompanion ? "watch.status.waiting_for_iphone" : "watch.status.install_on_iphone")
             reachable = false
             return
         }
@@ -511,10 +514,10 @@ final class WatchStore {
             snapshot = nil
             offers = nil
             openCompetitions = []
-            status = "Update Uchiva on both devices."
+            status = .key("watch.status.update_both_devices")
         } catch {
             if active {
-                status = "Waiting for iPhone"
+                status = .key("watch.status.waiting_for_iphone")
                 reachable = false
                 discardEffectsOnRefresh = true
             }
@@ -525,7 +528,7 @@ final class WatchStore {
         let reply = try await link.request(WatchRequest(operation: .offers))
         guard reply.status == .ok, let account = reply.account, let offers = reply.offers else {
             handleAccount(reply)
-            status = reply.message ?? "Waiting for iPhone"
+            status = WatchNotice.fromReply(reply, fallback: .key("watch.status.waiting_for_iphone"))
             return
         }
         setAccount(account)
@@ -547,7 +550,7 @@ final class WatchStore {
         guard active, !deliveringOutbox else { return }
         guard outbox.management != nil || !outbox.points.isEmpty else { return }
         guard link.ready else {
-            status = link.hasCompanion ? "Waiting for iPhone" : "Install Uchiva on the paired iPhone."
+            status = .key(link.hasCompanion ? "watch.status.waiting_for_iphone" : "watch.status.install_on_iphone")
             reachable = false
             return
         }
@@ -575,10 +578,10 @@ final class WatchStore {
             snapshot = nil
             offers = nil
             openCompetitions = []
-            status = "Update Uchiva on both devices."
+            status = .key("watch.status.update_both_devices")
         } catch {
             if active {
-                status = "Waiting for iPhone"
+                status = .key("watch.status.waiting_for_iphone")
                 reachable = false
                 discardEffectsOnRefresh = true
             }
@@ -594,16 +597,16 @@ final class WatchStore {
             return true
         case .missing, .rejected:
             guard reply.account == account, outbox.account == account else { return false }
-            discardUnavailable(selected, message: reply.message)
+            discardUnavailable(selected, notice: WatchNotice.fromReply(reply, fallback: .key("watch.feedback.game_unavailable")))
             return true
         default:
             handleAccount(reply)
-            status = reply.message ?? "Waiting for iPhone"
+            status = WatchNotice.fromReply(reply, fallback: .key("watch.status.waiting_for_iphone"))
             return false
         }
     }
 
-    private func discardUnavailable(_ game: GameReference, message: String?) {
+    private func discardUnavailable(_ game: GameReference, notice: WatchNotice?) {
         let isSelected = selected == game
         var state = outbox
         if isSelected { state.selected = nil }
@@ -612,7 +615,7 @@ final class WatchStore {
         if state.deferredUndo?.game == game { state.deferredUndo = nil }
         persist(state)
         if isSelected { resetDisplay() }
-        feedback = message ?? "This game is unavailable."
+        feedback = notice ?? .key("watch.feedback.game_unavailable")
     }
 
     private func deliverPoint(_ head: QueuedWatchAction, account: WatchAccount) async throws -> Bool {
@@ -636,11 +639,10 @@ final class WatchStore {
             lastFreshSyncAt = Date()
             return true
         case .missing:
-            discardUnavailable(head.game, message: reply.message)
+            discardUnavailable(head.game, notice: WatchNotice.fromReply(reply, fallback: .key("watch.feedback.game_unavailable")))
             return true
         case .rejected:
-            let message = reply.code == "SCORING_MODE_CHANGED"
-                ? "Point not saved. Check the rally with the organizer." : reply.message
+            let notice = WatchNotice.fromReply(reply, fallback: .key("watch.feedback.point_not_saved"))
             let read = try await link.request(WatchRequest(operation: .snapshot, account: account, game: head.game))
             guard outbox.account == account else { return false }
             if let saved = read.snapshot, saved.matches(head.game, account: account), read.account == account {
@@ -648,10 +650,10 @@ final class WatchStore {
                     apply(saved, account: account, silent: false)
                     return outbox.points.first?.command.id != head.command.id
                 }
-                rollback(head.game, message: message)
+                rollback(head.game, notice: notice)
                 apply(saved, account: account, silent: false)
             } else if read.status == .missing || read.status == .rejected {
-                discardUnavailable(head.game, message: read.message ?? message)
+                discardUnavailable(head.game, notice: WatchNotice.fromReply(read, fallback: notice))
             } else {
                 handleAccount(read)
                 return false
@@ -659,7 +661,7 @@ final class WatchStore {
             return true
         default:
             handleAccount(reply)
-            status = reply.message ?? "Waiting to confirm the score"
+            status = WatchNotice.fromReply(reply, fallback: .key("watch.status.waiting_confirm_score"))
             return false
         }
     }
@@ -668,12 +670,17 @@ final class WatchStore {
         if pending.attempted, pending.command.action == .takeover {
             let read = try await link.request(WatchRequest(operation: .snapshot, account: account, game: pending.game))
             if read.account == account, outbox.account == account, read.status == .missing || read.status == .rejected {
-                discardUnavailable(pending.game, message: read.message)
+                discardUnavailable(pending.game, notice: WatchNotice.fromReply(read, fallback: .key("watch.feedback.game_unavailable")))
                 return
             }
             guard let snapshot = read.snapshot, read.account == account, snapshot.matches(pending.game, account: account),
                   outbox.account == account else { handleAccount(read); return }
-            completeManagement(pending, message: snapshot.organizerId == account.playerId && !snapshot.twoWatch ? "Scoring from this watch" : "Takeover was unconfirmed. Try again.")
+            completeManagement(
+                pending,
+                notice: .key(snapshot.organizerId == account.playerId && !snapshot.twoWatch
+                    ? "watch.feedback.scoring_from_this_watch"
+                    : "watch.feedback.takeover_unconfirmed")
+            )
             apply(snapshot, account: account, silent: false)
             return
         }
@@ -692,12 +699,12 @@ final class WatchStore {
             guard reply.actionId == pending.command.id else { return }
             if pending.command.action == .scoringMode {
                 guard let saved = reply.snapshot, saved.matches(pending.game, account: account) else { return }
-                let message = saved.scoringMode == .single ? "Check any pending rally with the other player before scoring." : nil
-                completeManagement(pending, message: message)
+                let notice: WatchNotice? = saved.scoringMode == .single ? .key("watch.feedback.check_pending_rally") : nil
+                completeManagement(pending, notice: notice)
                 apply(saved, account: account, silent: false)
                 return
             }
-            completeManagement(pending, message: nil)
+            completeManagement(pending, notice: nil)
             if let saved = reply.snapshot, saved.matches(pending.game, account: account) {
                 apply(saved, account: account, silent: false)
             }
@@ -709,25 +716,25 @@ final class WatchStore {
                 leave()
             }
         case .missing:
-            discardUnavailable(pending.game, message: reply.message)
+            discardUnavailable(pending.game, notice: WatchNotice.fromReply(reply, fallback: .key("watch.feedback.game_unavailable")))
         case .rejected:
-            completeManagement(pending, message: reply.message ?? "The action could not be saved.")
+            completeManagement(pending, notice: WatchNotice.fromReply(reply, fallback: .key("watch.feedback.action_not_saved")))
         default:
             handleAccount(reply)
-            status = reply.message ?? "Checking the game action"
+            status = WatchNotice.fromReply(reply, fallback: .key("watch.status.checking_game_action"))
         }
     }
 
-    private func completeManagement(_ action: QueuedWatchAction, message: String?) {
+    private func completeManagement(_ action: QueuedWatchAction, notice: WatchNotice?) {
         var state = outbox
         guard state.management?.command.id == action.command.id else { return }
         state.management = nil
         persist(state)
-        feedback = message
-        if message == nil && action.command.action == .undo {
+        feedback = notice
+        if notice == nil && action.command.action == .undo {
             clearCue()
             haptic(.success)
-            feedback = "Rally undone"
+            feedback = .key("watch.feedback.rally_undone")
         }
     }
 
@@ -741,14 +748,14 @@ final class WatchStore {
         if let waiting = state.deferredUndo, waiting.game == reference,
            !state.points.contains(where: { $0.command.id == waiting.command.id }) {
             state.deferredUndo = nil
-            if saved.undo?.targetId == waiting.command.id, saved.undo?.label.hasPrefix("Point for ") == true,
+            if saved.undo?.targetId == waiting.command.id, saved.undo?.isAwardPoint == true,
                (waiting.command.modeVersion ?? 0) == (saved.modeVersion ?? 0), state.management == nil {
                 state.management = QueuedWatchAction(
                     game: reference, command: .init(action: .undo, target: waiting.command.id, version: saved.historyVersion,
                                                    modeVersion: waiting.command.modeVersion)
                 )
             } else {
-                feedback = "The last rally can no longer be undone."
+                feedback = .key("watch.feedback.last_rally_cannot_undo")
             }
         }
         if state != outbox {
@@ -804,7 +811,7 @@ final class WatchStore {
         discardEffectsOnRefresh = false
     }
 
-    private func rollback(_ game: GameReference, message: String?) {
+    private func rollback(_ game: GameReference, notice: WatchNotice?) {
         var state = outbox
         state.discardPoints(in: game)
         if state.deferredUndo?.game == game { state.deferredUndo = nil }
@@ -812,7 +819,7 @@ final class WatchStore {
         clearCue()
         rearmBoundary()
         haptic(.failure)
-        feedback = message ?? "The point could not be saved."
+        feedback = notice ?? .key("watch.feedback.point_not_saved")
     }
 
     private func handleAccount(_ reply: WatchReply) {
@@ -858,7 +865,7 @@ final class WatchStore {
                 return true
             } catch {
                 await MainActor.run { [weak self] in
-                    self?.feedback = "This watch could not save the pending action."
+                    self?.feedback = .key("watch.error.save_pending_action")
                 }
                 return false
             }

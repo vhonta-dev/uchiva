@@ -1,25 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { type IntlShape, useIntl } from "react-intl";
 import { Link } from "react-router";
 import { competitionGameHref } from "@/entities/competition";
+import { formatElapsedMs, formatPercent, formatWeekday } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { headToHeadQuery, opponentsQuery } from "../api/stats.queries";
 import type { Best, Bucket, HeadToHead, Opponent, Pair } from "../model/stats";
-import { elapsed, notEnoughGames, percent } from "./format";
 import { GameList } from "./game-list";
 import { MetricTable } from "./metric-table";
 import { Trends } from "./trends";
 
 const sides = ["v", "o"] as const;
-const weekdays = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
 
 function RecordPanel({
   data,
@@ -28,10 +20,13 @@ function RecordPanel({
   data: HeadToHead;
   names: Pair<string>;
 }) {
+  const intl = useIntl();
   const { record, form } = data;
   return (
     <section className="panel space-y-4">
-      <h2 className="text-lg font-semibold">Head-to-head record</h2>
+      <h2 className="text-lg font-semibold">
+        {intl.formatMessage({ id: "stats.recordHeading" })}
+      </h2>
       <div className="grid grid-cols-2 gap-2 sm:gap-4">
         {sides.map((side) => (
           <div
@@ -39,8 +34,12 @@ function RecordPanel({
             className={`min-w-0 space-y-2 rounded-xl p-3 sm:p-5 ${side === "v" ? "bg-[var(--uchiva-player-0)]" : "bg-[var(--uchiva-player-1)]"}`}
           >
             <h3 className="wrap-anywhere font-semibold">
-              {names[side]}
-              {side === "v" && " (you)"}
+              {side === "v"
+                ? intl.formatMessage(
+                    { id: "stats.youSuffix" },
+                    { name: names[side] },
+                  )
+                : names[side]}
             </h3>
             <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
               <strong
@@ -48,44 +47,82 @@ function RecordPanel({
               >
                 {record.wins[side]}
               </strong>
-              <span>{record.wins[side] === 1 ? "win" : "wins"}</span>
+              <span>
+                {intl.formatMessage(
+                  { id: "stats.winsLabel" },
+                  { count: record.wins[side] },
+                )}
+              </span>
             </p>
             <div className="text-sm">
               <p>
-                {record.points[side]} points ·{" "}
-                {record.pointShare[side] === null
-                  ? notEnoughGames
-                  : `${percent(record.pointShare[side])} won`}
+                {intl.formatMessage(
+                  { id: "stats.pointsAndShare" },
+                  {
+                    points: record.points[side],
+                    share:
+                      record.pointShare[side] === null
+                        ? intl.formatMessage({ id: "stats.notEnoughGames" })
+                        : intl.formatMessage(
+                            { id: "stats.percentWon" },
+                            {
+                              percent: formatPercent(
+                                intl,
+                                record.pointShare[side],
+                              ),
+                            },
+                          ),
+                  },
+                )}
               </p>
-              <p>Longest win streak {record.longestStreak[side]}</p>
+              <p>
+                {intl.formatMessage(
+                  { id: "stats.longestStreak" },
+                  { count: record.longestStreak[side] },
+                )}
+              </p>
             </div>
           </div>
         ))}
       </div>
       {record.currentStreak && (
         <p className="text-sm">
-          <strong>Current streak</strong> {names[record.currentStreak.side]} won{" "}
-          {record.currentStreak.length} in a row.
+          <strong>{intl.formatMessage({ id: "stats.currentStreak" })}</strong>{" "}
+          {intl.formatMessage(
+            { id: "stats.currentStreakBody" },
+            {
+              name: names[record.currentStreak.side],
+              count: record.currentStreak.length,
+            },
+          )}
         </p>
       )}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">
-          Recent form{" "}
+          {intl.formatMessage({ id: "stats.recentForm" })}{" "}
           <span className="font-normal text-muted-foreground">
-            · Newest first
+            {intl.formatMessage({ id: "stats.newestFirst" })}
           </span>
         </h3>
         <ol
           className="flex flex-wrap gap-1.5"
-          aria-label="Your recent results, newest first"
+          aria-label={intl.formatMessage({ id: "stats.recentFormAria" })}
         >
           {form.map(({ gameId, winner }) => (
             <li
               key={gameId}
               className={`grid size-8 place-items-center rounded-lg text-sm font-semibold ${winner === "v" ? "bg-[var(--uchiva-open)] text-[var(--uchiva-open-text)]" : "bg-[var(--uchiva-abandoned)] text-[var(--uchiva-abandoned-text)]"}`}
             >
-              <span className="sr-only">{winner === "v" ? "Win" : "Loss"}</span>
-              <span aria-hidden="true">{winner === "v" ? "W" : "L"}</span>
+              <span className="sr-only">
+                {intl.formatMessage({
+                  id: winner === "v" ? "stats.win" : "stats.loss",
+                })}
+              </span>
+              <span aria-hidden="true">
+                {intl.formatMessage({
+                  id: winner === "v" ? "stats.winInitial" : "stats.lossInitial",
+                })}
+              </span>
             </li>
           ))}
         </ol>
@@ -94,13 +131,13 @@ function RecordPanel({
   );
 }
 
-function bestGame(best: Best | null) {
+function bestGame(best: Best | null, intl: IntlShape) {
   return best ? (
     <Link
       className="underline"
       to={competitionGameHref(best.competitionId, best.gameId)}
     >
-      {best.points} points
+      {intl.formatMessage({ id: "stats.pointsCount" }, { count: best.points })}
     </Link>
   ) : (
     "—"
@@ -114,64 +151,83 @@ function DecisiveAndRuns({
   data: HeadToHead;
   names: Pair<string>;
 }) {
-  const columns = ["Metric", names.v, names.o];
+  const intl = useIntl();
+  const columns = [
+    intl.formatMessage({ id: "stats.metric" }),
+    names.v,
+    names.o,
+  ];
   const { deuceWins, gamePoints } = data.decisive;
+  const notEnough = intl.formatMessage({ id: "stats.notEnoughGames" });
+  const noOpportunities = intl.formatMessage({ id: "stats.noOpportunities" });
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <section className="panel space-y-2">
-        <h2 className="text-lg font-semibold">Decisive moments</h2>
+        <h2 className="text-lg font-semibold">
+          {intl.formatMessage({ id: "stats.decisiveMoments" })}
+        </h2>
         <MetricTable
-          label="Decisive moments"
+          label={intl.formatMessage({ id: "stats.decisiveMoments" })}
           columns={columns}
           rows={[
-            { label: "Deuce wins", cells: [deuceWins.v, deuceWins.o] },
             {
-              label: "Game points",
+              label: intl.formatMessage({ id: "stats.deuceWins" }),
+              cells: [deuceWins.v, deuceWins.o],
+            },
+            {
+              label: intl.formatMessage({ id: "stats.gamePoints" }),
               cells: sides.map((side) => gamePoints[side].opportunities),
             },
             {
-              label: "Converted",
+              label: intl.formatMessage({ id: "stats.converted" }),
               cells: sides.map((side) => gamePoints[side].converted),
             },
             {
-              label: "Conversion rate",
+              label: intl.formatMessage({ id: "stats.conversionRate" }),
               cells: sides.map((side) =>
-                percent(
+                formatPercent(
+                  intl,
                   gamePoints[side].conversionRate,
                   data.record.pointShare[side] === null
-                    ? notEnoughGames
-                    : "No opportunities yet",
+                    ? notEnough
+                    : noOpportunities,
                 ),
               ),
             },
             {
-              label: "Opponent’s game points saved",
+              label: intl.formatMessage({
+                id: "stats.opponentGamePointsSaved",
+              }),
               cells: sides.map((side) => gamePoints[side].saved),
             },
           ]}
         />
       </section>
       <section className="panel space-y-2">
-        <h2 className="text-lg font-semibold">Runs and comebacks</h2>
+        <h2 className="text-lg font-semibold">
+          {intl.formatMessage({ id: "stats.runsAndComebacks" })}
+        </h2>
         <p className="text-sm text-muted-foreground">
-          A comeback is a win after trailing by at least four points.
+          {intl.formatMessage({ id: "stats.comebackDefinition" })}
         </p>
         <MetricTable
-          label="Runs and comebacks"
+          label={intl.formatMessage({ id: "stats.runsAndComebacks" })}
           columns={columns}
           rows={[
             {
-              label: "Longest rally run",
-              cells: sides.map((side) => bestGame(data.longestRuns[side])),
+              label: intl.formatMessage({ id: "stats.longestRallyRun" }),
+              cells: sides.map((side) =>
+                bestGame(data.longestRuns[side], intl),
+              ),
             },
             {
-              label: "Comeback wins",
+              label: intl.formatMessage({ id: "stats.comebackWins" }),
               cells: sides.map((side) => data.comebacks[side].count),
             },
             {
-              label: "Biggest comeback deficit",
+              label: intl.formatMessage({ id: "stats.biggestComebackDeficit" }),
               cells: sides.map((side) =>
-                bestGame(data.comebacks[side].biggest),
+                bestGame(data.comebacks[side].biggest, intl),
               ),
             },
           ]}
@@ -182,48 +238,51 @@ function DecisiveAndRuns({
 }
 
 function Tempo({ tempo }: { tempo: HeadToHead["tempo"] }) {
+  const intl = useIntl();
   return (
     <section className="panel space-y-3">
-      <h2 className="text-lg font-semibold">Tempo and fatigue</h2>
+      <h2 className="text-lg font-semibold">
+        {intl.formatMessage({ id: "stats.tempoHeading" })}
+      </h2>
       <div className="grid gap-2 sm:grid-cols-2">
         <p className="rounded-lg bg-secondary p-3 text-sm">
-          Median interval{" "}
+          {intl.formatMessage({ id: "stats.medianInterval" })}{" "}
           <strong className="block text-lg">
-            {elapsed(tempo.medianIntervalMs)}
+            {formatElapsedMs(intl, tempo.medianIntervalMs)}
           </strong>
         </p>
         <p className="rounded-lg bg-secondary p-3 text-sm">
-          Mean interval{" "}
+          {intl.formatMessage({ id: "stats.meanInterval" })}{" "}
           <strong className="block text-lg">
-            {elapsed(tempo.meanIntervalMs)}
+            {formatElapsedMs(intl, tempo.meanIntervalMs)}
           </strong>
         </p>
       </div>
       <p className="text-sm text-muted-foreground">
-        Intervals use server receipt times, which can include delays when a
-        watch reconnects. Gaps over three minutes are left out of interval
-        averages.
+        {intl.formatMessage({ id: "stats.tempoNote" })}
       </p>
-      <h3 className="font-semibold">Games within a session</h3>
+      <h3 className="font-semibold">
+        {intl.formatMessage({ id: "stats.sessionGamesHeading" })}
+      </h3>
       <p className="text-sm text-muted-foreground">
-        A new session starts after a gap longer than three hours.
+        {intl.formatMessage({ id: "stats.sessionGapNote" })}
       </p>
       <MetricTable
-        label="Games within a session"
+        label={intl.formatMessage({ id: "stats.sessionGamesHeading" })}
         columns={[
-          "Game",
-          "Played",
-          "Your wins",
-          "Your point share",
-          "Median interval",
+          intl.formatMessage({ id: "stats.col.game" }),
+          intl.formatMessage({ id: "stats.col.played" }),
+          intl.formatMessage({ id: "stats.col.yourWins" }),
+          intl.formatMessage({ id: "stats.col.yourPointShare" }),
+          intl.formatMessage({ id: "stats.medianInterval" }),
         ]}
         rows={tempo.sessions.map((session) => ({
           label: `${session.position}${session === tempo.sessions.at(-1) ? "+" : ""}`,
           cells: [
             session.games,
             session.wins,
-            percent(session.pointShare),
-            elapsed(session.medianIntervalMs),
+            formatPercent(intl, session.pointShare),
+            formatElapsedMs(intl, session.medianIntervalMs),
           ],
         }))}
       />
@@ -240,20 +299,27 @@ function CalendarTable({
   buckets: Bucket[];
   bucketName: (index: number) => string;
 }) {
+  const intl = useIntl();
   return (
     <div className="min-w-0 space-y-1">
       <h3 className="font-semibold">{label}</h3>
       {buckets.length ? (
         <MetricTable
           label={label}
-          columns={[label, "Games", "Your win share"]}
+          columns={[
+            label,
+            intl.formatMessage({ id: "stats.col.games" }),
+            intl.formatMessage({ id: "stats.col.yourWinShare" }),
+          ]}
           rows={buckets.map(({ bucket, games, winShare }) => ({
             label: bucketName(bucket),
-            cells: [games, percent(winShare)],
+            cells: [games, formatPercent(intl, winShare)],
           }))}
         />
       ) : (
-        <p className="text-sm text-muted-foreground">{notEnoughGames}</p>
+        <p className="text-sm text-muted-foreground">
+          {intl.formatMessage({ id: "stats.notEnoughGames" })}
+        </p>
       )}
     </div>
   );
@@ -266,9 +332,11 @@ function PairStats({
   viewer: Opponent;
   opponent: Opponent;
 }) {
+  const intl = useIntl();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const query = useQuery(headToHeadQuery(viewer.id, opponent.id, timeZone));
-  if (query.isPending) return <Loading>Loading head-to-head stats…</Loading>;
+  if (query.isPending)
+    return <Loading>{intl.formatMessage({ id: "stats.loading" })}</Loading>;
   if (query.isError && !query.data)
     return (
       <RequestError error={query.error} retry={() => void query.refetch()} />
@@ -283,12 +351,17 @@ function PairStats({
         <RequestError error={query.error} retry={() => void query.refetch()} />
       )}
       <p role="status" className="text-sm text-muted-foreground">
-        {count} finished {count === 1 ? "game" : "games"} · {data.excludedGames}{" "}
-        excluded (active or abandoned)
+        {intl.formatMessage(
+          { id: "stats.gamesSummary" },
+          { count, excluded: data.excludedGames },
+        )}
       </p>
       {count === 0 ? (
         <p className="panel">
-          No finished games with {opponent.displayName} yet.
+          {intl.formatMessage(
+            { id: "stats.noFinishedWith" },
+            { name: opponent.displayName },
+          )}
         </p>
       ) : (
         <>
@@ -303,24 +376,28 @@ function PairStats({
           />
           <details className="space-y-4">
             <summary className="panel cursor-pointer font-semibold">
-              Detailed analytics
+              {intl.formatMessage({ id: "stats.detailedAnalytics" })}
             </summary>
             <DecisiveAndRuns data={data} names={names} />
             <Tempo tempo={data.tempo} />
             <section className="panel space-y-3">
-              <h2 className="text-lg font-semibold">Calendar</h2>
+              <h2 className="text-lg font-semibold">
+                {intl.formatMessage({ id: "stats.calendarHeading" })}
+              </h2>
               <p className="text-sm text-muted-foreground">
-                Game start times in {data.timeZone}. Each weekday or hour needs
-                at least three games.
+                {intl.formatMessage(
+                  { id: "stats.calendarNote" },
+                  { timeZone: data.timeZone },
+                )}
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <CalendarTable
-                  label="Weekday"
+                  label={intl.formatMessage({ id: "stats.weekday" })}
                   buckets={data.calendar.weekdays}
-                  bucketName={(index) => weekdays[index - 1] ?? String(index)}
+                  bucketName={(index) => formatWeekday(intl, index)}
                 />
                 <CalendarTable
-                  label="Hour"
+                  label={intl.formatMessage({ id: "stats.hour" })}
                   buckets={data.calendar.hours}
                   bucketName={(hour) => `${String(hour).padStart(2, "0")}:00`}
                 />
@@ -334,6 +411,7 @@ function PairStats({
 }
 
 export function StatsPage({ viewer }: { viewer: Opponent }) {
+  const intl = useIntl();
   const query = useQuery(opponentsQuery(viewer.id));
   const [selectedId, setSelectedId] = useState("");
   const opponents = query.data?.opponents ?? [];
@@ -343,11 +421,11 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
     <div className="space-y-4">
       <header className="panel flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          Head-to-head stats
+          {intl.formatMessage({ id: "stats.heading" })}
         </h1>
         {selected && (
           <label className="field w-full sm:w-56">
-            Opponent
+            {intl.formatMessage({ id: "stats.opponent" })}
             <select
               value={selected.id}
               onChange={(event) => setSelectedId(event.target.value)}
@@ -362,7 +440,9 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
         )}
       </header>
       {query.isPending ? (
-        <Loading>Loading opponents…</Loading>
+        <Loading>
+          {intl.formatMessage({ id: "stats.loadingOpponents" })}
+        </Loading>
       ) : query.isError && !query.data ? (
         <RequestError error={query.error} retry={() => void query.refetch()} />
       ) : (
@@ -377,8 +457,7 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
             <PairStats key={selected.id} viewer={viewer} opponent={selected} />
           ) : (
             <p className="panel">
-              No finished games yet. Finish a game to see head-to-head stats
-              here.
+              {intl.formatMessage({ id: "stats.noFinishedYet" })}
             </p>
           )}
         </>

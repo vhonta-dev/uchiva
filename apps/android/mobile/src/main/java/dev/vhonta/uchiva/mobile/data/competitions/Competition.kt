@@ -97,7 +97,22 @@ internal enum class CorrectionDirection(val endpoint: String, val label: String)
     Redo("redo", "Redo"),
 }
 
-internal data class CorrectionTarget(val targetId: String, val label: String)
+internal enum class CorrectionKind(val wireValue: String) {
+    AwardPoint("award_point"),
+    Abandon("abandon");
+
+    companion object {
+        fun read(value: String?): CorrectionKind? =
+            entries.firstOrNull { it.wireValue == value }
+    }
+}
+
+internal data class CorrectionTarget(
+    val targetId: String,
+    val label: String,
+    val kind: CorrectionKind? = null,
+    val playerName: String? = null,
+)
 
 internal data class GameHistory(
     val version: Long,

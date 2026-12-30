@@ -15,11 +15,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 
 @Composable
@@ -36,7 +38,7 @@ internal fun GameInvitationNotice(state: GameInvitationState, busy: Boolean, mod
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Game invitation",
+                    stringResource(R.string.invitation_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = palette.action,
@@ -52,11 +54,11 @@ internal fun GameInvitationNotice(state: GameInvitationState, busy: Boolean, mod
                     onClick = { state.open(invitation) },
                     enabled = !busy,
                     modifier = Modifier.weight(1f),
-                ) { Text("Open game") }
+                ) { Text(stringResource(R.string.invitation_open_game)) }
                 OutlinedButton(
                     onClick = { state.dismiss(invitation) },
                     enabled = !busy,
-                ) { Text("Dismiss") }
+                ) { Text(stringResource(R.string.invitation_dismiss)) }
             }
         }
     }

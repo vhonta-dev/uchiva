@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Text
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
+import dev.vhonta.uchiva.wear.R
 import dev.vhonta.uchiva.wear.ui.theme.WatchPlusJakartaSans
 import kotlin.math.sin
 
@@ -72,11 +74,12 @@ internal fun SwitchHandsBanner(visible: Boolean, sequence: Int) {
         else -> 1f
     }
 
+    val switchHandsDesc = stringResource(R.string.a11y_switch_hands)
     Box(
         Modifier
             .fillMaxSize()
             .semantics {
-                stateDescription = "Switch hands"
+                stateDescription = switchHandsDesc
                 liveRegion = LiveRegionMode.Polite
             }
             .drawBehind {
@@ -102,7 +105,7 @@ internal fun SwitchHandsBanner(visible: Boolean, sequence: Int) {
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             Text(
-                "⇄ Switch hands",
+                stringResource(R.string.pill_switch_hands),
                 color = ice,
                 fontFamily = WatchPlusJakartaSans,
                 fontWeight = FontWeight.Bold,

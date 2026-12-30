@@ -688,7 +688,12 @@ test("NestJS player and competition API persists and authorizes requests through
       ...saved,
       history: {
         ...saved.history,
-        undo: { targetId: manualPoint, label: "Point for Sam Updated" },
+        undo: {
+          targetId: manualPoint,
+          kind: "award_point",
+          playerName: "Sam Updated",
+          label: "Point for Sam Updated",
+        },
       },
     })),
   );

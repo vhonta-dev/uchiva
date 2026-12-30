@@ -12,11 +12,11 @@ enum LiveActivityMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .auto: "Off on Apple Watch"
-        case .always: "Always on"
-        case .off: "Off"
+        case .auto: localized("live_activity_mode.auto", locale: locale)
+        case .always: localized("live_activity_mode.always", locale: locale)
+        case .off: localized("live_activity_mode.off", locale: locale)
         }
     }
 }
@@ -125,11 +125,30 @@ final class LiveActivityManager {
         let servingIndex = nextServerId.flatMap { server in ordered.firstIndex(where: { $0.id == server }) }
         let serveTurn = isLive ? ScoringRules.serveTurn(scores, target: game.target) : nil
         let isMatchPoint = isLive ? ScoringRules.isMatchPoint(scores, target: game.target) : false
-        let resultText = isLive ? nil : game.result(in: competition)
+        let locale = LocaleStore.shared.effectiveLocale
+        let languageCode = LocaleStore.shared.effectiveLanguage.code
+        let finishInfo: (kind: String?, winner: String?, text: String?) = {
+            guard !isLive else { return (nil, nil, nil) }
+            switch game.status {
+            case .abandoned:
+                return ("abandoned", nil, localized("game.status.abandoned", locale: locale))
+            case .finished:
+                if let winnerId = game.winnerId {
+                    let winnerName = competition.playerName(winnerId, locale: locale)
+                    return ("winner", winnerName, localized("game.status.winner \(winnerName)", locale: locale))
+                }
+                if game.tied {
+                    return ("tied", nil, localized("game.status.tied", locale: locale))
+                }
+                return ("finished", nil, localized("game.status.finished", locale: locale))
+            case .live:
+                return ("finished", nil, localized("game.status.finished", locale: locale))
+            }
+        }()
 
         let state = UchivaLiveActivityAttributes.ContentState(
-            firstPlayerName: competition.playerName(ordered[0].id),
-            secondPlayerName: competition.playerName(ordered[1].id),
+            firstPlayerName: competition.playerName(ordered[0].id, locale: locale),
+            secondPlayerName: competition.playerName(ordered[1].id, locale: locale),
             firstScore: ordered[0].score,
             secondScore: ordered[1].score,
             servingIndex: servingIndex,
@@ -137,7 +156,10 @@ final class LiveActivityManager {
             servesTotal: serveTurn?.total ?? 0,
             switchHands: isLive && (game.switchHands == true),
             isMatchPoint: isMatchPoint,
-            resultText: resultText
+            resultText: finishInfo.text,
+            languageCode: languageCode,
+            finishKind: finishInfo.kind,
+            winnerName: finishInfo.winner
         )
 
         if !isLive {
@@ -230,6 +252,23 @@ final class LiveActivityManager {
         let servingIndex = nextServerId.flatMap { server in ordered.firstIndex(where: { $0.id == server }) }
         let serveTurn = isLive ? ScoringRules.serveTurn(scores, target: snapshot.target) : nil
         let isMatchPoint = isLive ? ScoringRules.isMatchPoint(scores, target: snapshot.target) : false
+        let locale = LocaleStore.shared.effectiveLocale
+        let languageCode = LocaleStore.shared.effectiveLanguage.code
+        let finishInfo: (kind: String?, winner: String?, text: String?) = {
+            guard !isLive else { return (nil, nil, nil) }
+            if let winnerId = snapshot.winnerId,
+               let winner = snapshot.players.first(where: { $0.id == winnerId }) {
+                return ("winner", winner.name, localized("game.status.winner \(winner.name)", locale: locale))
+            }
+            if snapshot.result == "Game abandoned" {
+                return ("abandoned", nil, localized("game.status.abandoned", locale: locale))
+            }
+            if ScoringRules.hasWinner(scores, target: snapshot.target) {
+                let winner = ordered[0].score > ordered[1].score ? ordered[0].name : ordered[1].name
+                return ("winner", winner, localized("game.status.winner \(winner)", locale: locale))
+            }
+            return ("finished", nil, localized("game.status.finished", locale: locale))
+        }()
 
         let state = UchivaLiveActivityAttributes.ContentState(
             firstPlayerName: ordered[0].name,
@@ -241,7 +280,10 @@ final class LiveActivityManager {
             servesTotal: serveTurn?.total ?? 0,
             switchHands: isLive && ScoringRules.switchHands(scores, target: snapshot.target),
             isMatchPoint: isMatchPoint,
-            resultText: isLive ? nil : (snapshot.result ?? "Game finished")
+            resultText: finishInfo.text,
+            languageCode: languageCode,
+            finishKind: finishInfo.kind,
+            winnerName: finishInfo.winner
         )
 
         if !isLive {
@@ -280,6 +322,35 @@ final class LiveActivityManager {
         for activity in Activity<UchivaLiveActivityAttributes>.activities
         where activity.attributes.competitionId == game.competitionId && activity.attributes.gameId == game.gameId {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        #endif
+    }
+
+    func updateLanguage(_ languageCode: String) {
+        #if canImport(ActivityKit) && os(iOS)
+        guard !isRunningTests else { return }
+        for activity in Activity<UchivaLiveActivityAttributes>.activities {
+            let current = activity.content.state
+            guard current.languageCode != languageCode else { continue }
+            let updated = UchivaLiveActivityAttributes.ContentState(
+                firstPlayerName: current.firstPlayerName,
+                secondPlayerName: current.secondPlayerName,
+                firstScore: current.firstScore,
+                secondScore: current.secondScore,
+                servingIndex: current.servingIndex,
+                servesRemaining: current.servesRemaining,
+                servesTotal: current.servesTotal,
+                switchHands: current.switchHands,
+                isMatchPoint: current.isMatchPoint,
+                resultText: current.resultText,
+                languageCode: languageCode,
+                finishKind: current.finishKind,
+                winnerName: current.winnerName
+            )
+            let key = "\(activity.attributes.competitionId):\(activity.attributes.gameId)"
+            lastSyncedState[key] = try? JSONEncoder().encode(updated)
+            let content = ActivityContent(state: updated, staleDate: .now.addingTimeInterval(3600))
+            Task { await activity.update(content) }
         }
         #endif
     }

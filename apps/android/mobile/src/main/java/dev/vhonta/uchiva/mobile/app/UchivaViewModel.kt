@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.invitations.InvitationWatchHandoff
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
@@ -16,6 +17,7 @@ import dev.vhonta.uchiva.mobile.data.stats.StatsRepository
 import dev.vhonta.uchiva.mobile.ui.RequestState
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDestination
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScreenState
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
 import dev.vhonta.uchiva.mobile.ui.invitations.GameInvitationState
 import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
 import dev.vhonta.uchiva.mobile.ui.stats.StatsScreenState
@@ -25,11 +27,12 @@ import kotlinx.coroutines.launch
 
 internal class UchivaViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as UchivaApplication
+    val language = app.language
     val session = app.session
     val directory = PlayerDirectoryState(app.players, session, application.contentResolver)
     private val requests = RequestState(viewModelScope, ::resetProfile)
     val stats = StatsScreenState(viewModelScope, session, StatsRepository()) {
-        requests.handleError(it, "Could not load stats. Try again.")
+        requests.handleError(it, UiText.Resource(R.string.error_stats_load))
     }
     var scoreboardFromStats by mutableStateOf(false)
         private set
@@ -82,12 +85,13 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
 
     fun retryProfile() = loadProfile()
 
-    fun signIn(activity: Activity, provider: SignInProvider) = requests.run(fallback = "Could not complete sign-in. Try again.") {
-        if (session.signIn(activity, provider)) {
-            clearPlayerState()
-            if (session.account?.player != null) loadCompetitions()
+    fun signIn(activity: Activity, provider: SignInProvider) =
+        requests.run(fallback = UiText.Resource(R.string.error_sign_in_failed)) {
+            if (session.signIn(activity, provider)) {
+                clearPlayerState()
+                if (session.account?.player != null) loadCompetitions()
+            }
         }
-    }
 
     fun register(name: String) = requests.run {
         if (session.register(name)) loadCompetitions()
@@ -97,7 +101,7 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
         if (session.register(null)) loadCompetitions()
     }
 
-    fun signOut() = requests.run(fallback = "Signed out on this device. Try again to finish signing out on the server.") {
+    fun signOut() = requests.run(fallback = UiText.Resource(R.string.error_sign_out_partial)) {
         session.expire()
         clearPlayerState()
         session.signOut()
@@ -138,12 +142,12 @@ internal class UchivaViewModel(application: Application) : AndroidViewModel(appl
         directory.updateFriendship(playerId, accept)
     }
 
-    fun saveAvatar(photo: ByteArray?) = requests.run(fallback = "Could not update your photo. Try again.") {
+    fun saveAvatar(photo: ByteArray?) = requests.run(fallback = UiText.Resource(R.string.error_photo_update)) {
         directory.saveAvatar(photo)
     }
 
     fun saveProfile(ownerId: String, update: ProfileUpdate, onSaved: () -> Unit) =
-        requests.run(fallback = "Could not update your profile. Try again.") {
+        requests.run(fallback = UiText.Resource(R.string.error_profile_update)) {
             session.updatePlayerProfile(ownerId, update)
             onSaved()
             coroutineScope {

@@ -3,13 +3,16 @@ import UchivaCore
 
 struct WatchGameView: View {
     let store: WatchStore
+    let localeStore: LocaleStore
     let snapshot: WatchSnapshot
     let interactive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.locale) private var locale
     @State private var page = 0
     @State private var choosingGesture = false
+    @State private var choosingLanguage = false
     @State private var confirmingAbandon = false
     @State private var touchedActionPage = UUID()
     @State private var victoryStamped = false
@@ -61,7 +64,7 @@ struct WatchGameView: View {
     var body: some View {
         TabView(selection: $page) {
             Group {
-                if let result = snapshot.result {
+                if let result = snapshot.watchResultText(locale: locale) {
                     final(result)
                 } else {
                     live
@@ -72,6 +75,12 @@ struct WatchGameView: View {
             Group {
                 if choosingGesture {
                     gestureSelection
+                } else if choosingLanguage {
+                    WatchLanguageSelectionList(
+                        localeStore: localeStore,
+                        backTitle: watchLocalized("common.back_to_actions", locale: locale),
+                        onClose: closeSelection
+                    )
                 } else if confirmingAbandon {
                     abandonConfirmation
                 } else {
@@ -98,11 +107,12 @@ struct WatchGameView: View {
                 resetGesture()
             } else {
                 choosingGesture = false
+                choosingLanguage = false
                 confirmingAbandon = false
             }
         }
-        .task(id: [page, touchedActionPage.hashValue, choosingGesture ? 1 : 0, confirmingAbandon ? 1 : 0]) {
-            guard page == 1, !choosingGesture, !confirmingAbandon, snapshot.result == nil, !voiceOver, interactive else { return }
+        .task(id: [page, touchedActionPage.hashValue, choosingGesture ? 1 : 0, choosingLanguage ? 1 : 0, confirmingAbandon ? 1 : 0]) {
+            guard page == 1, !choosingGesture, !choosingLanguage, !confirmingAbandon, snapshot.result == nil, !voiceOver, interactive else { return }
             do {
                 try await Task.sleep(for: .seconds(8))
                 if !voiceOver, store.snapshot?.result == nil {
@@ -189,20 +199,30 @@ struct WatchGameView: View {
                 if store.canInput {
                     if snapshot.isOperator {
                         if let first = ordered.first {
-                            Button("Point for \(first.name)") { store.operatorPoint(top: true, beganAt: ContinuousClock().now) }
+                            Button(watchLocalized("watch.point_for \(first.name)", locale: locale)) {
+                                store.operatorPoint(top: true, beganAt: ContinuousClock().now)
+                            }
                         }
                         if ordered.count > 1 {
-                            Button("Point for \(ordered[1].name)") { store.operatorPoint(top: false, beganAt: ContinuousClock().now) }
+                            Button(watchLocalized("watch.point_for \(ordered[1].name)", locale: locale)) {
+                                store.operatorPoint(top: false, beganAt: ContinuousClock().now)
+                            }
                         }
                     } else {
-                        Button("Point for me") { store.point(wearer: true, beganAt: ContinuousClock().now) }
+                        Button(watchLocalized("watch.point_for_me", locale: locale)) {
+                            store.point(wearer: true, beganAt: ContinuousClock().now)
+                        }
                         if !snapshot.twoWatch {
-                            Button("Point for opponent") { store.point(wearer: false, beganAt: ContinuousClock().now) }
+                            Button(watchLocalized("watch.point_for_opponent", locale: locale)) {
+                                store.point(wearer: false, beganAt: ContinuousClock().now)
+                            }
                         }
                     }
                 }
-                if store.canHold { Button("Undo last rally", action: store.hold) }
-                Button("Game actions", action: showManagement)
+                if store.canHold {
+                    Button(watchLocalized("watch.undo_last_rally", locale: locale), action: store.hold)
+                }
+                Button(watchLocalized("watch.game_actions", locale: locale), action: showManagement)
             }
         }
     }
@@ -285,18 +305,19 @@ struct WatchGameView: View {
                                     .fill(index < turn.remaining ? ink : ink.opacity(0.30))
                                     .frame(width: 6, height: 6)
                             }
-                            Text("SERVES")
+                            Text(watchLocalized("watch.serves", locale: locale))
                                 .font(.system(size: 9.5, weight: .bold))
                                 .tracking(0.4)
                                 .foregroundStyle(ink.opacity(0.88))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                     } else if player.isGuest == true {
-                        Text("Guest · to \(target)")
+                        Text(watchLocalized("watch.guest_to \(target)", locale: locale))
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(mutedInk.opacity(0.72))
                     } else {
-                        Text("to \(target)")
+                        Text(watchLocalized("watch.to_short \(target)", locale: locale))
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(mutedInk.opacity(0.72))
                     }
@@ -310,7 +331,7 @@ struct WatchGameView: View {
                     .foregroundStyle(serves || isWearer ? ink : ink.opacity(0.80))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                    .accessibilityLabel("Score \(player.score)")
+                    .accessibilityLabel(watchLocalized("watch.score_a11y \(player.score)", locale: locale))
             }
             .padding(.horizontal, compact ? 11 : 13)
             .padding(.vertical, compact ? 6 : 8)
@@ -334,23 +355,32 @@ struct WatchGameView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(shape)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(player.name), \(player.score)\(serves ? ", serves next" : "")")
+        .accessibilityLabel(
+            serves
+                ? watchLocalized("watch.player_card_serving_a11y \(player.name) \(player.score)", locale: locale)
+                : watchLocalized("watch.player_card_a11y \(player.name) \(player.score)", locale: locale)
+        )
     }
 
     private var statusPillText: String? {
-        if let feedback = store.feedback { return feedback }
-        if store.reconcilingOnWake { return "Syncing…" }
-        if store.pendingAction != nil { return "Checking…" }
-        if store.switchCue { return "Switch hands" }
-        if store.queuedCount > 0 { return "\(store.queuedCount) waiting" }
-        if let status = store.status { return status }
+        if let feedback = store.feedbackText(locale: locale) { return feedback }
+        if store.reconcilingOnWake { return watchLocalized("watch.syncing", locale: locale) }
+        if store.pendingAction != nil { return watchLocalized("watch.checking", locale: locale) }
+        if store.switchCue { return watchLocalized("watch.switch_hands", locale: locale) }
+        if store.queuedCount > 0 { return watchLocalized("watch.waiting_count \(store.queuedCount)", locale: locale) }
+        if let status = store.statusText(locale: locale) { return status }
         if !snapshot.canScore {
-            return snapshot.isCourtside ? "Scored courtside" : "\(snapshot.organizerName ?? "Opponent") scoring"
+            if snapshot.isCourtside { return watchLocalized("watch.scored_courtside", locale: locale) }
+            let scorerName = snapshot.organizerName.flatMap { $0.isEmpty ? nil : $0 }
+                ?? watchLocalized("watch.opponent_fallback", locale: locale)
+            return watchLocalized("watch.opponent_scoring \(scorerName)", locale: locale)
         }
-        if isMatchPoint { return "Match point" }
-        if snapshot.isOperator { return "OP · Tap player" }
-        if snapshot.twoWatch { return store.swipeForPoint ? "Swipe left to score" : "Tap to score" }
-        return "Tap: you · Swipe: opp"
+        if isMatchPoint { return watchLocalized("watch.match_point", locale: locale) }
+        if snapshot.isOperator { return watchLocalized("watch.op_tap_player", locale: locale) }
+        if snapshot.twoWatch {
+            return watchLocalized(store.swipeForPoint ? "watch.swipe_left_to_score" : "watch.tap_to_score", locale: locale)
+        }
+        return watchLocalized("watch.tap_you_swipe_opp", locale: locale)
     }
 
     private func final(_ result: String) -> some View {
@@ -393,20 +423,23 @@ struct WatchGameView: View {
 
                 VStack(spacing: 5) {
                     if otherGames.count == 1, let activeGame = otherGames.first {
-                        Button("Resume game") { store.select(activeGame.game) }
+                        Button(watchLocalized("watch.resume_game", locale: locale)) { store.select(activeGame.game) }
                             .watchGlassButton(prominent: true)
                             .tint(wearerCranberry)
                     } else if !otherGames.isEmpty {
-                        Button("Games", action: store.leave)
+                        Button(watchLocalized("watch.games", locale: locale), action: store.leave)
                             .watchGlassButton(prominent: true)
                             .tint(wearerCranberry)
                     } else if snapshot.canRematch || store.pendingAction == .rematch {
-                        Button(store.pendingAction == .rematch ? "Checking rematch…" : "Rematch") { store.manage(.rematch) }
+                        Button(watchLocalized(
+                            store.pendingAction == .rematch ? "watch.checking_rematch" : "watch.rematch",
+                            locale: locale
+                        )) { store.manage(.rematch) }
                             .watchGlassButton(prominent: true)
                             .tint(wearerCranberry)
                             .disabled(store.pendingAction != nil || !interactive)
                     } else if !canSwitchOpponent {
-                        Button("Games", action: store.leave)
+                        Button(watchLocalized("watch.games", locale: locale), action: store.leave)
                             .watchGlassButton(prominent: false)
                     }
                     if canSwitchOpponent {
@@ -414,9 +447,9 @@ struct WatchGameView: View {
                             store.openRoster(for: snapshot.game.competitionId)
                         } label: {
                             HStack(spacing: 5) {
-                                Text("Next opponent")
+                                Text(watchLocalized("watch.next_opponent", locale: locale))
                                 if let free = competitionSetup?.availableCount, free > 0 {
-                                    Text("\(free) free")
+                                    Text(watchLocalized("watch.free_count \(free)", locale: locale))
                                         .font(.system(size: 9.5, weight: .bold))
                                         .foregroundStyle(Color(uchiva: 0x6EE7B7))
                                         .padding(.horizontal, 6)
@@ -450,15 +483,19 @@ struct WatchGameView: View {
 
     private var actions: some View {
         List {
-            Section("Game actions") {
-                if let result = snapshot.result { Text(result).font(.caption).foregroundStyle(mutedInk) }
+            Section(watchLocalized("watch.game_actions", locale: locale)) {
+                if let result = snapshot.watchResultText(locale: locale) {
+                    Text(result).font(.caption).foregroundStyle(mutedInk)
+                }
                 if let text = statusPillText { Text(text).font(.caption2).foregroundStyle(mutedInk) }
                 if store.queuedCount > 0 || store.pendingAction != nil {
-                    Button("Check saved score", action: store.kick)
+                    Button(watchLocalized("watch.check_saved_score", locale: locale), action: store.kick)
                 }
                 if snapshot.competitionOpen {
                     if snapshot.isCourtside && snapshot.result == nil {
-                        Text("Scored on courtside device").font(.caption).foregroundStyle(mutedInk)
+                        Text(watchLocalized("watch.scored_on_courtside", locale: locale))
+                            .font(.caption)
+                            .foregroundStyle(mutedInk)
                     }
                     if snapshot.isOperator && !snapshot.isCourtside && snapshot.result == nil {
                         Button {
@@ -466,7 +503,7 @@ struct WatchGameView: View {
                             touchedActionPage = UUID()
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Swap players")
+                                Text(watchLocalized("watch.swap_players", locale: locale))
                                 if ordered.count == 2 {
                                     Text("\(ordered[0].name) ↔ \(ordered[1].name)")
                                         .font(.caption2)
@@ -476,7 +513,9 @@ struct WatchGameView: View {
                         }
                     }
                     if snapshot.canChangeScoringMode == true || (snapshot.modeVersion ?? 0) > 0 {
-                        Text((snapshot.scoringMode ?? .single).title).font(.caption).foregroundStyle(mutedInk)
+                        Text((snapshot.scoringMode ?? .single).watchTitle(locale: locale))
+                            .font(.caption)
+                            .foregroundStyle(mutedInk)
                     }
                     if snapshot.twoWatch && snapshot.result == nil {
                         Button {
@@ -484,31 +523,39 @@ struct WatchGameView: View {
                             touchedActionPage = UUID()
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Scoring gesture")
-                                Text(store.swipeForPoint ? "Swipe left to score" : "Tap to score")
-                                    .font(.caption2)
-                                    .foregroundStyle(mutedInk)
+                                Text(watchLocalized("watch.scoring_gesture", locale: locale))
+                                Text(watchLocalized(
+                                    store.swipeForPoint ? "watch.swipe_left_to_score" : "watch.tap_to_score",
+                                    locale: locale
+                                ))
+                                .font(.caption2)
+                                .foregroundStyle(mutedInk)
                             }
                         }
                     }
                     if snapshot.canChangeScoringMode == true {
-                        Button(snapshot.twoWatch ? "Switch to one scorer" : "Enable two-watch scoring") { manage(.scoringMode) }
+                        Button(watchLocalized(
+                            snapshot.twoWatch ? "watch.switch_to_one_scorer" : "watch.enable_two_watch",
+                            locale: locale
+                        )) { manage(.scoringMode) }
                             .disabled(store.pendingAction != nil)
                     }
                     if store.pendingAction == .scoringMode {
-                        Text("Checking scoring mode…").font(.caption2).foregroundStyle(mutedInk)
+                        Text(watchLocalized("watch.checking_scoring_mode", locale: locale))
+                            .font(.caption2)
+                            .foregroundStyle(mutedInk)
                     }
                     if snapshot.canTakeOver {
-                        Button("Score from this watch") { manage(.takeover) }
+                        Button(watchLocalized("watch.score_from_this_watch", locale: locale)) { manage(.takeover) }
                             .disabled(store.pendingAction != nil || store.queuedCount > 0)
                     }
                     if snapshot.twoWatch && store.queuedCount > 0 && store.canHold {
-                        Button("Undo waiting point", action: store.hold)
+                        Button(watchLocalized("watch.undo_waiting_point", locale: locale), action: store.hold)
                     } else if let undo = snapshot.undo {
                         Button { manage(.undo) } label: {
                             VStack(alignment: .leading) {
-                                Text("Undo")
-                                Text(undo.label).font(.caption2).foregroundStyle(mutedInk)
+                                Text(watchLocalized("watch.undo", locale: locale))
+                                Text(undo.watchLabel(locale: locale)).font(.caption2).foregroundStyle(mutedInk)
                             }
                         }
                         .disabled(store.pendingAction != nil || store.queuedCount > 0)
@@ -516,30 +563,42 @@ struct WatchGameView: View {
                     if let redo = snapshot.redo {
                         Button { manage(.redo) } label: {
                             VStack(alignment: .leading) {
-                                Text("Redo")
-                                Text(redo.label).font(.caption2).foregroundStyle(mutedInk)
+                                Text(watchLocalized("watch.redo", locale: locale))
+                                Text(redo.watchLabel(locale: locale)).font(.caption2).foregroundStyle(mutedInk)
                             }
                         }
                         .disabled(store.pendingAction != nil || store.queuedCount > 0)
                     }
                 }
                 if snapshot.canAbandon == true {
-                    Button("Abandon game", role: .destructive) {
+                    Button(watchLocalized("watch.abandon_game", locale: locale), role: .destructive) {
                         confirmingAbandon = true
                         touchedActionPage = UUID()
                     }
                     .disabled(store.pendingAction != nil || store.queuedCount > 0)
                 }
                 if snapshot.canFinish {
-                    Button("Finish") { manage(.finish) }
+                    Button(watchLocalized("watch.finish", locale: locale)) { manage(.finish) }
                         .disabled(store.pendingAction != nil || store.queuedCount > 0)
                 }
             }
             Section {
-                Button("Back to score") { withAnimation { page = 0 } }
-                Button("Games", action: store.leave)
+                Button(watchLocalized("watch.back_to_score", locale: locale)) { withAnimation { page = 0 } }
+                Button(watchLocalized("watch.games", locale: locale), action: store.leave)
                 Button(action: store.toggleVictoryHaptics) {
-                    LabeledContent("Victory haptics", value: store.victoryHaptics ? "On" : "Off")
+                    LabeledContent(
+                        watchLocalized("settings.victory_haptics", locale: locale),
+                        value: watchLocalized(store.victoryHaptics ? "common.on" : "common.off", locale: locale)
+                    )
+                }
+                Button {
+                    choosingLanguage = true
+                    touchedActionPage = UUID()
+                } label: {
+                    LabeledContent(
+                        watchLocalized("language.title", locale: locale),
+                        value: "\(localeStore.currentFlag) \(localeStore.effectiveLanguage.code.uppercased())"
+                    )
                 }
             }
         }
@@ -548,10 +607,10 @@ struct WatchGameView: View {
 
     private var gestureSelection: some View {
         List {
-            Section("Scoring gesture") {
-                gestureChoice("Tap to score", swipe: false)
-                gestureChoice("Swipe left to score", swipe: true)
-                Button("Back to actions", action: closeSelection)
+            Section(watchLocalized("watch.scoring_gesture", locale: locale)) {
+                gestureChoice(watchLocalized("watch.tap_to_score", locale: locale), swipe: false)
+                gestureChoice(watchLocalized("watch.swipe_left_to_score", locale: locale), swipe: true)
+                Button(watchLocalized("common.back_to_actions", locale: locale), action: closeSelection)
             }
         }
         .containerBackground(Color(uchiva: UchivaTokens.Dark.panel).gradient, for: .tabView)
@@ -577,14 +636,16 @@ struct WatchGameView: View {
 
     private var abandonConfirmation: some View {
         List {
-            Section("Abandon game?") {
-                Text("The current score will be saved.").font(.caption).foregroundStyle(mutedInk)
-                Button("Abandon game", role: .destructive) {
+            Section(watchLocalized("watch.abandon_game_confirm", locale: locale)) {
+                Text(watchLocalized("watch.abandon_game_message", locale: locale))
+                    .font(.caption)
+                    .foregroundStyle(mutedInk)
+                Button(watchLocalized("watch.abandon_game", locale: locale), role: .destructive) {
                     store.manage(.abandon)
                     closeSelection()
                 }
                 .disabled(snapshot.canAbandon != true || store.pendingAction != nil || store.queuedCount > 0)
-                Button("Cancel", action: closeSelection)
+                Button(watchLocalized("common.cancel", locale: locale), action: closeSelection)
             }
         }
         .containerBackground(Color(uchiva: UchivaTokens.Dark.panel).gradient, for: .tabView)
@@ -592,6 +653,7 @@ struct WatchGameView: View {
 
     private func closeSelection() {
         choosingGesture = false
+        choosingLanguage = false
         confirmingAbandon = false
         touchedActionPage = UUID()
     }

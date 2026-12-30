@@ -111,6 +111,7 @@ export class AccountDeletionController {
         400,
         "INVALID_INPUT",
         "Choose the verified profile to delete.",
+        { messageKey: "input.profile_to_delete_required" },
       );
     return this.deletion.ownerConfirm(
       await this.verifiedDeletionIdentity(request),

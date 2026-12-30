@@ -104,7 +104,11 @@ function targetView(
   if (!target) return null;
   return {
     targetId: target.command_id,
+    kind: target.kind,
     ...(includePlayer && target.player_id && { playerId: target.player_id }),
+    ...(target.kind === "award_point" && target.player_name
+      ? { playerName: target.player_name }
+      : {}),
     label:
       target.kind === "abandon"
         ? "Abandon game"

@@ -3,6 +3,7 @@ package dev.vhonta.uchiva.mobile.ui.competitions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.competitions.Competition
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionEvent
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
@@ -12,6 +13,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionRepository
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionAction
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionKind
 import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
 import dev.vhonta.uchiva.mobile.data.competitions.FirstServeStrategy
 import dev.vhonta.uchiva.mobile.data.competitions.GameHistory
@@ -22,6 +24,8 @@ import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.data.players.RosterRole
 import dev.vhonta.uchiva.mobile.ui.RequestState
+import dev.vhonta.uchiva.mobile.ui.i18n.ApiErrorMapper
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import kotlinx.coroutines.CancellationException
@@ -59,7 +63,7 @@ internal class CompetitionScreenState(
     private var confirmedPoint by mutableStateOf<ConfirmedPoint?>(null)
     var refreshingCompetition by mutableStateOf(false)
         private set
-    var competitionRefreshProblem by mutableStateOf<String?>(null)
+    var competitionRefreshProblem by mutableStateOf<UiText?>(null)
         private set
     var liveConnected by mutableStateOf(false)
         private set
@@ -163,7 +167,7 @@ internal class CompetitionScreenState(
     fun canFinish(game: CompetitionGame) =
         competition?.canFinish(game, session.account?.player?.id) == true
 
-    fun finishGame(game: CompetitionGame) = requests.run("Finish unconfirmed. Check the game before retrying.") {
+    fun finishGame(game: CompetitionGame) = requests.run(UiText.Resource(R.string.error_finish_unconfirmed)) {
         val current = competition ?: return@run
         val version = game.historyVersion ?: return@run
         val sessionVersion = session.version
@@ -345,7 +349,7 @@ internal class CompetitionScreenState(
                         if (selected != null && snapshot.games.none { it.id == selected }) {
                             courtsideLocked = false
                             confirmedPoint = null
-                            requests.showMessage("This game is unavailable.")
+                            requests.showMessage(UiText.Resource(R.string.error_game_unavailable))
                         }
                         if (selected != null && competitionGameId == null) {
                             navigate(CompetitionDestination.Detail)
@@ -366,16 +370,20 @@ internal class CompetitionScreenState(
                 if (refreshGeneration == generation && session.version == sessionVersion &&
                     competition?.summary?.id == id && viewingDetail) {
                     if (error is ApiFailure && (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED")) {
-                        requests.handleError(error, "Could not refresh the competition.")
+                        requests.handleError(error, UiText.Resource(R.string.error_competition_refresh))
                     } else if (error is ApiFailure && error.status == 404) {
                         courtsideLocked = false
                         confirmedPoint = null
                         competitions = competitions?.filterNot { it.id == id }
                         savedCompetition.clear()
                         stopCompetitionWatch()
-                        requests.showMessage("This competition is unavailable.")
+                        requests.showMessage(UiText.Resource(R.string.error_competition_unavailable))
                     } else if (reportError) {
-                        competitionRefreshProblem = error.message ?: "Could not refresh the competition."
+                        competitionRefreshProblem = if (error is ApiFailure) {
+                            ApiErrorMapper.map(error, UiText.Resource(R.string.error_competition_refresh))
+                        } else {
+                            UiText.Resource(R.string.error_competition_refresh)
+                        }
                     }
                 }
             } finally {
@@ -424,7 +432,7 @@ internal class CompetitionScreenState(
                     throw cancelled
                 } catch (error: ApiFailure) {
                     if (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED") {
-                        requests.handleError(error, "Live updates are unavailable.")
+                        requests.handleError(error, UiText.Resource(R.string.error_live_updates))
                         break
                     }
                     if (error.status == 404) {
@@ -516,7 +524,7 @@ internal class CompetitionScreenState(
     }
 
     private fun sendCompetitionPoint(gameId: String, action: PointAction) = requests.run(
-        fallback = "Could not confirm the point. Retry the same point.",
+        fallback = UiText.Resource(R.string.error_point_unconfirmed),
     ) {
         val current = competition ?: return@run
         confirmedPoint = null
@@ -525,10 +533,15 @@ internal class CompetitionScreenState(
         try {
             val saved = session.authenticated { repository.awardPoint(it, current.summary.id, gameId, action) }
             val synthesizedHistory = if (saved.history == null && saved.historyVersion != null) {
-                val playerName = current.summary.roster.firstOrNull { it.id == action.playerId }?.displayName ?: "Player"
+                val playerName = current.summary.roster.firstOrNull { it.id == action.playerId }?.displayName
                 GameHistory(
                     version = saved.historyVersion,
-                    undo = CorrectionTarget(action.actionId, "Point for $playerName"),
+                    undo = CorrectionTarget(
+                        targetId = action.actionId,
+                        label = if (playerName != null) "Point for $playerName" else "Point",
+                        kind = CorrectionKind.AwardPoint,
+                        playerName = playerName,
+                    ),
                     redo = null,
                 )
             } else {
@@ -564,7 +577,7 @@ internal class CompetitionScreenState(
     }
 
     private fun sendCorrection(gameId: String, action: CorrectionAction) = requests.run(
-        fallback = "Could not confirm the correction. Retry the same correction.",
+        fallback = UiText.Resource(R.string.error_correction_unconfirmed),
     ) {
         val current = competition ?: return@run
         val game = competitionGame ?: return@run

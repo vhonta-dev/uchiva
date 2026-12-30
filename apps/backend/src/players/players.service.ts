@@ -25,6 +25,7 @@ export class PlayersService {
         403,
         "REGISTRATION_REQUIRED",
         "Register a player profile to continue.",
+        { messageKey: "registration.profile_required" },
       );
     }
     if (player.approval_status !== "approved")
@@ -62,6 +63,7 @@ export class PlayersService {
         503,
         "DATABASE_UNAVAILABLE",
         "Unable to save the player profile.",
+        { messageKey: "profile.save_failed" },
       );
     }
     return { player: privatePlayer(saved) };

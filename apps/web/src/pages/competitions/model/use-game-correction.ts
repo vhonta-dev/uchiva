@@ -8,6 +8,7 @@ import {
   type CompetitionGame,
   type CorrectionAction,
   type CorrectionDirection,
+  type CorrectionTarget,
   competitionQuery,
   correctGame,
   refreshCompetition,
@@ -18,7 +19,7 @@ import { ApiError } from "@/shared/api/request";
 type Correction = {
   direction: CorrectionDirection;
   action: CorrectionAction;
-  label: string;
+  target: CorrectionTarget;
 };
 
 export function useGameCorrection(
@@ -35,7 +36,11 @@ export function useGameCorrection(
     mutationKey,
     mutationFn: ({ direction, action }: Correction) => {
       if (!isCurrentViewer())
-        throw new ApiError("Sign in again to continue.", 401);
+        throw new ApiError(
+          "Sign in again to continue.",
+          401,
+          "SIGN_IN_AGAIN_REQUIRED",
+        );
       return correctGame(competitionId, game.id, direction, action);
     },
     retry: false,
@@ -82,7 +87,7 @@ export function useGameCorrection(
     error,
     pending: mutation.isPending || last?.status === "pending",
     retry: retry
-      ? { label: retry.label, submit: () => submit(retry) }
+      ? { target: retry.target, submit: () => submit(retry) }
       : undefined,
     target: (direction: CorrectionDirection) =>
       rejectedTarget ? null : game.history?.[direction],
@@ -92,7 +97,7 @@ export function useGameCorrection(
       if (!history || !target || rejectedTarget || retry) return;
       submit({
         direction,
-        label: target.label,
+        target,
         action: {
           actionId: crypto.randomUUID(),
           expectedSequence: history.version,

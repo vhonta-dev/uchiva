@@ -3,10 +3,12 @@ package dev.vhonta.uchiva.mobile.ui.invitations
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.ui.RequestState
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +54,7 @@ internal class GameInvitationState(
                         throw cancelled
                     } catch (error: ApiFailure) {
                         if (error.requiresSignIn || error.code == "REGISTRATION_REQUIRED") {
-                            requests.handleError(error, "Could not check invitations.")
+                            requests.handleError(error, UiText.Resource(R.string.error_invitations_check))
                             break
                         }
                     } catch (_: Exception) {
@@ -80,12 +82,12 @@ internal class GameInvitationState(
         return invitations
     }
 
-    fun open(invitation: GameInvitation) = requests.run(fallback = "Could not open the game. Try again.") {
+    fun open(invitation: GameInvitation) = requests.run(fallback = UiText.Resource(R.string.error_invitation_open)) {
         openGame(invitation)
         acknowledge(invitation)
     }
 
-    fun dismiss(invitation: GameInvitation) = requests.run(fallback = "Could not dismiss the invitation. Try again.") {
+    fun dismiss(invitation: GameInvitation) = requests.run(fallback = UiText.Resource(R.string.error_invitation_dismiss)) {
         acknowledge(invitation)
     }
 

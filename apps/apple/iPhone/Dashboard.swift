@@ -12,6 +12,7 @@ struct Dashboard: View {
     let session: SessionStore
     let player: Player
     let bridge: PhoneWatchBridge
+    let localeStore: LocaleStore
     @Binding var deepLinkGame: GameReference?
     @State private var competitions: CompetitionStore
     @State private var directory: Directory
@@ -22,11 +23,19 @@ struct Dashboard: View {
     @State private var creating = false
     @State private var actingOnInvitation = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
-    init(session: SessionStore, player: Player, bridge: PhoneWatchBridge, deepLinkGame: Binding<GameReference?> = .constant(nil)) {
+    init(
+        session: SessionStore,
+        player: Player,
+        bridge: PhoneWatchBridge,
+        localeStore: LocaleStore = .shared,
+        deepLinkGame: Binding<GameReference?> = .constant(nil)
+    ) {
         self.session = session
         self.player = player
         self.bridge = bridge
+        self.localeStore = localeStore
         _deepLinkGame = deepLinkGame
         _competitions = State(initialValue: CompetitionStore(session: session, bridge: bridge))
         _directory = State(initialValue: Directory(session: session))
@@ -36,24 +45,26 @@ struct Dashboard: View {
         TabView(selection: $page) {
             NavigationStack(path: $competitionsPath) {
                 CompetitionListView(store: competitions, directory: directory, pick: { competitionsPath.append(.competition($0)) })
-                    .navigationTitle("Competitions")
+                    .navigationTitle(localized("tab.competitions", locale: locale))
                     .navigationBarTitleDisplayMode(.large)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { menu }
                         ToolbarItem(placement: .primaryAction) {
-                            Button("New competition", systemImage: "plus") { creating = true }
+                            Button(localized("action.new_competition", locale: locale), systemImage: "plus") {
+                                creating = true
+                            }
                         }
                     }
                     .navigationDestination(for: Route.self) { route in
                         destination(route, path: $competitionsPath)
                     }
             }
-            .tabItem { Label("Competitions", systemImage: "trophy") }
+            .tabItem { Label(localized("tab.competitions", locale: locale), systemImage: "trophy") }
             .tag(Page.competitions)
 
             NavigationStack(path: $playersPath) {
                 PlayersView(directory: directory, player: player)
-                    .navigationTitle("Players")
+                    .navigationTitle(localized("tab.players", locale: locale))
                     .navigationBarTitleDisplayMode(.large)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { menu }
@@ -62,12 +73,12 @@ struct Dashboard: View {
                         destination(route, path: $playersPath)
                     }
             }
-            .tabItem { Label("Players", systemImage: "person.2") }
+            .tabItem { Label(localized("tab.players", locale: locale), systemImage: "person.2") }
             .tag(Page.players)
 
             NavigationStack(path: $statsPath) {
                 StatsView(session: session, viewer: player) { statsPath.append(.statsGame($0, opponent: $1)) }
-                    .navigationTitle("Stats")
+                    .navigationTitle(localized("tab.stats", locale: locale))
                     .navigationBarTitleDisplayMode(.large)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) { menu }
@@ -76,7 +87,7 @@ struct Dashboard: View {
                         destination(route, path: $statsPath)
                     }
             }
-            .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
+            .tabItem { Label(localized("tab.stats", locale: locale), systemImage: "chart.bar.xaxis") }
             .tag(Page.stats)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { invitationNotice }
@@ -138,25 +149,36 @@ struct Dashboard: View {
         Menu {
             Text(player.displayName)
             Divider()
+            Menu {
+                LanguageMenuOptions(localeStore: localeStore)
+            } label: {
+                Text("\(localeStore.currentFlag) \(localized("language.title", locale: locale))")
+            }
             Picker(
-                "Live Activities",
+                localized("menu.live_activities", locale: locale),
                 selection: Binding(
                     get: { LiveActivityManager.shared.mode },
                     set: { LiveActivityManager.shared.setMode($0) }
                 )
             ) {
                 ForEach(LiveActivityMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+                    Text(mode.localizedTitle(locale: locale)).tag(mode)
                 }
             }
             Divider()
-            if let privacy = try? session.api.url("/privacy") { Link("Privacy policy", destination: privacy) }
-            if let deletion = try? session.api.url("/delete-account") { Link("Delete account", destination: deletion) }
+            if let privacy = try? session.api.url("/privacy") {
+                Link(localized("link.privacy", locale: locale), destination: privacy)
+            }
+            if let deletion = try? session.api.url("/delete-account") {
+                Link(localized("link.delete_account", locale: locale), destination: deletion)
+            }
             Divider()
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+            Button(localized("menu.sign_out", locale: locale), role: .destructive) {
+                Task { await session.signOut() }
+            }
         } label: {
             Image(systemName: "person.crop.circle")
-                .accessibilityLabel("Account menu")
+                .accessibilityLabel(localized("menu.account_a11y", locale: locale))
         }
         .disabled(session.busy)
     }
@@ -167,9 +189,12 @@ struct Dashboard: View {
         } else if let invitation = bridge.handoff ?? competitions.invitations.first {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(bridge.handoff?.id == invitation.id ? "WATCH HANDOFF" : "GAME INVITATION")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(UchivaColor.action)
+                    Text(localized(
+                        bridge.handoff?.id == invitation.id ? "notice.watch_handoff" : "notice.game_invitation",
+                        locale: locale
+                    ))
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(UchivaColor.action)
                     Spacer()
                 }
                 Text(invitation.competitionName)
@@ -179,10 +204,10 @@ struct Dashboard: View {
                     Text(problem).font(.footnote).foregroundStyle(UchivaColor.mutedText)
                 }
                 HStack(spacing: 10) {
-                    Button("Open game") { acknowledge(invitation, open: true) }
+                    Button(localized("action.open_game", locale: locale)) { acknowledge(invitation, open: true) }
                         .uchivaGlassButton(prominent: true)
                         .tint(UchivaColor.action)
-                    Button("Dismiss") { acknowledge(invitation, open: false) }
+                    Button(localized("common.dismiss", locale: locale)) { acknowledge(invitation, open: false) }
                         .uchivaGlassButton(prominent: false)
                 }
                 .disabled(actingOnInvitation)

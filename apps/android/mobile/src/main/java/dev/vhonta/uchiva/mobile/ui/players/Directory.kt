@@ -28,11 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.players.FriendshipStatus
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardColors
@@ -88,19 +91,19 @@ internal fun Directory(
                                 contentColor = palette.action,
                             )
                             Column(Modifier.weight(1f)) {
-                                Text("Your profile", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                                Text(stringResource(R.string.players_your_profile), style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
                                 Text(profile.displayName, style = MaterialTheme.typography.titleLarge)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { editingProfile = true }, enabled = !busy) { Text("Edit name") }
+                            Button(onClick = { editingProfile = true }, enabled = !busy) { Text(stringResource(R.string.players_edit_name)) }
                             OutlinedButton(
                                 enabled = !busy,
                                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            ) { Text("Photo") }
+                            ) { Text(stringResource(R.string.players_photo)) }
                             if (directory.selfHasPhoto) {
                                 TextButton(onClick = { saveAvatar(null) }, enabled = !busy) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -108,15 +111,15 @@ internal fun Directory(
                 }
             }
             item {
-                Text("Friends and requests", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.players_friends_and_requests), style = MaterialTheme.typography.titleMedium)
                 val error = directory.relationshipError
                 if (error != null) {
-                    Text(error, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = refresh, enabled = !busy) { Text("Retry relationships") }
+                    Text(error.asString(), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = refresh, enabled = !busy) { Text(stringResource(R.string.players_retry_relationships)) }
                 } else if (directory.relationships == null) {
-                    Text("Loading relationships…")
+                    Text(stringResource(R.string.players_loading_relationships))
                 } else if (relationships.isEmpty()) {
-                    Text("No friends or requests yet.", color = palette.mutedText)
+                    Text(stringResource(R.string.players_no_relationships), color = palette.mutedText)
                 }
             }
             items(relationships, key = { it.playerId }) { relationship ->
@@ -125,7 +128,7 @@ internal fun Directory(
             item {
                 PlayerSearch(search, enabled = !busy)
                 if (search.players.isNotEmpty() && matches.isEmpty()) {
-                    Text("Matching players are in your relationships above.", color = palette.mutedText)
+                    Text(stringResource(R.string.players_matches_above), color = palette.mutedText)
                 }
             }
             items(matches, key = { it.id }) { player ->
@@ -167,16 +170,16 @@ private fun DirectoryPlayerRow(
             PlayerAvatar(directory::avatar, player, size = 38.dp)
             Text(player.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
             when (status) {
-                FriendshipStatus.Friends -> Text("Friends", style = MaterialTheme.typography.labelMedium, color = palette.openFg)
-                FriendshipStatus.Outgoing -> Text("Requested", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                FriendshipStatus.Friends -> Text(stringResource(R.string.players_status_friends), style = MaterialTheme.typography.labelMedium, color = palette.openFg)
+                FriendshipStatus.Outgoing -> Text(stringResource(R.string.players_status_requested), style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
                 FriendshipStatus.Incoming -> TextButton(
                     onClick = { updateFriendship(player.id, true) },
                     enabled = !busy,
-                ) { Text("Accept") }
+                ) { Text(stringResource(R.string.players_accept)) }
                 null -> TextButton(
                     onClick = { updateFriendship(player.id, false) },
                     enabled = !busy,
-                ) { Text("Add friend") }
+                ) { Text(stringResource(R.string.players_add_friend)) }
             }
         }
     }

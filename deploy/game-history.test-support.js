@@ -272,6 +272,8 @@ export async function checkGameHistoryApi({
   assert.equal(winningWrite.historyVersion, finished.historyVersion);
   assert.deepEqual(finished.history.undo, {
     targetId: originalWin,
+    kind: "award_point",
+    playerName: "Pat",
     label: "Point for Pat",
   });
 

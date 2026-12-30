@@ -223,6 +223,7 @@ function staleCorrection() {
     409,
     "STALE_GAME_HISTORY",
     "Refresh the game before correcting it.",
+    { messageKey: "game.history.stale_correction" },
   );
 }
 
@@ -382,6 +383,7 @@ export class CompetitionsService {
         403,
         "NOT_GAME_PARTICIPANT",
         "Only the players or competition operators can open this scoreboard on a watch.",
+        { messageKey: "game.access.watch" },
       );
     }
 
@@ -498,6 +500,7 @@ export class CompetitionsService {
         400,
         "INVALID_ROSTER",
         "Choose at least two competitors for the roster.",
+        { messageKey: "roster.min_competitors", params: { min: 2 } },
       );
     }
     const allRegisteredIds = [...playerIds, ...operatorIds];
@@ -506,6 +509,7 @@ export class CompetitionsService {
         400,
         "INVALID_ROSTER",
         "Choose distinct players for the roster.",
+        { messageKey: "roster.distinct_players" },
       );
     }
     if (
@@ -516,6 +520,7 @@ export class CompetitionsService {
         400,
         "INVALID_ROSTER",
         "Include yourself on the roster as a player or operator.",
+        { messageKey: "roster.include_self" },
       );
     }
     const guestNames = new Set<string>();
@@ -526,6 +531,7 @@ export class CompetitionsService {
           400,
           "INVALID_ROSTER",
           "Guest names must be non-blank and unique within a competition.",
+          { messageKey: "roster.invalid_guests" },
         );
       }
       guestNames.add(normalized);
@@ -547,6 +553,7 @@ export class CompetitionsService {
         400,
         "INVALID_ROSTER",
         "Choose registered players for the roster.",
+        { messageKey: "roster.registered_players" },
       );
     }
     const { revision: _, ...body } = await this.detail(id, viewer);
@@ -571,6 +578,7 @@ export class CompetitionsService {
         403,
         "REGISTRATION_REQUIRED",
         "An approved player account is required to join as an operator.",
+        { messageKey: "registration.operator_required" },
       );
     }
     return this.detail(competitionId, viewer);
@@ -739,6 +747,12 @@ export class CompetitionsService {
         creator?.role === "operator"
           ? "Choose two distinct competitors from the roster."
           : "Choose yourself and one distinct competitor from the roster.",
+        {
+          messageKey:
+            creator?.role === "operator"
+              ? "game.players.operator"
+              : "game.players.player",
+        },
       );
     }
 
@@ -769,6 +783,7 @@ export class CompetitionsService {
           409,
           "GAME_NOT_ELIGIBLE_FOR_REMATCH",
           "The game organizer must be a player or competition operator.",
+          { messageKey: "game.rematch.organizer_ineligible" },
         );
       }
       const { command, successor } = detail;
@@ -805,6 +820,7 @@ export class CompetitionsService {
             409,
             "STALE_GAME_HISTORY",
             "The result changed. Check the game before starting a rematch.",
+            { messageKey: "game.history.stale_rematch" },
           );
         throw apiError(
           409,
@@ -821,6 +837,7 @@ export class CompetitionsService {
           409,
           "STALE_GAME_HISTORY",
           "The result changed. Check the game before starting a rematch.",
+          { messageKey: "game.history.stale_rematch" },
         );
       }
       return { competition, game, successor };
@@ -868,6 +885,7 @@ export class CompetitionsService {
       409,
       "GAME_NOT_ELIGIBLE_FOR_REMATCH",
       "The game is no longer available for a rematch.",
+      { messageKey: "game.rematch.unavailable" },
     );
   }
 
@@ -1136,6 +1154,7 @@ export class CompetitionsService {
         403,
         "NOT_GAME_PARTICIPANT",
         "Only the players or competition operators can score this game.",
+        { messageKey: "game.access.score" },
       );
     }
     if (savedCompetition.ended_at !== null) {
@@ -1313,6 +1332,7 @@ export class CompetitionsService {
         403,
         "NOT_GAME_PARTICIPANT",
         "Only the players, active scorer, or competition organizer can abandon this game.",
+        { messageKey: "game.access.abandon" },
       );
     }
     if (abandoned || current.status === "abandoned") {

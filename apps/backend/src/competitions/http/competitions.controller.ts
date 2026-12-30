@@ -148,6 +148,7 @@ export class CompetitionsController {
         403,
         "ORIGIN_MISMATCH",
         "Open live updates from the app origin.",
+        { messageKey: "origin.live_updates" },
       );
     }
     const viewer = competitionViewer(request);

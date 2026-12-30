@@ -16,7 +16,8 @@
     "build": "npm run build --workspaces",
     "start": "npm run start -w @uchiva/backend",
     "check:tokens": "node design/uchiva/generate.mjs --check",
-    "check": "npm run check:tokens && biome check . && npm run check --workspaces && npm test",
+    "check:i18n": "node scripts/check-localization.mjs",
+    "check": "npm run check:tokens && npm run check:i18n && biome check . && npm run check --workspaces && npm test",
     "test": "npm run build -w @uchiva/backend && node --test deploy/*.test.js"
   },
   "type": "module",

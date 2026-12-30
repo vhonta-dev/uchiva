@@ -31,6 +31,8 @@ internal class ApiFailure(
     val status: Int,
     val code: String?,
     message: String,
+    val messageKey: String? = null,
+    val params: Map<String, String> = emptyMap(),
 ) : Exception(message) {
     val requiresSignIn: Boolean
         get() = status in 300..399 || status == 401 || (status == 403 && (code == null || code == "ACCOUNT_DELETION_PENDING"))
@@ -90,10 +92,26 @@ internal fun requestBytes(
             val error = response.body?.byteStream()?.use { stream ->
                 runCatching { JSONObject(stream.readLimited(16 * 1024).toString(Charsets.UTF_8)) }.getOrNull()
             }
+            val code = error?.optString("code")?.takeIf { it.isNotBlank() }
+            val messageKey = error?.optString("messageKey")?.takeIf { it.isNotBlank() }
+            val params = buildMap {
+                val paramsObj = error?.optJSONObject("params")
+                if (paramsObj != null) {
+                    val keys = paramsObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (!paramsObj.isNull(key)) {
+                            put(key, paramsObj.get(key).toString())
+                        }
+                    }
+                }
+            }
             throw ApiFailure(
-                status,
-                error?.optString("code")?.takeIf { it.isNotBlank() },
-                error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP $status).",
+                status = status,
+                code = code,
+                message = error?.optString("message")?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP $status).",
+                messageKey = messageKey,
+                params = params,
             )
         }
         val responseBody = response.body ?: return ByteArray(0)

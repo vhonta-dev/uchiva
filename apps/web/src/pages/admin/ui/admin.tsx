@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import type { ApprovalStatus } from "@/entities/player";
 import { ApiError } from "@/shared/api/request";
+import { formatMediumDate } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import {
   type ApprovalAccount,
@@ -88,17 +90,15 @@ function sortAccounts(players: readonly ApprovalAccount[], sort: AdminSort) {
   });
 }
 
-function formatRegistrationDate(createdAt: string) {
-  const parsed = new Date(createdAt);
-  if (Number.isNaN(parsed.getTime())) return createdAt;
-  return parsed.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+const approvalStatusMessageId: Record<ApprovalStatus, string> = {
+  pending: "admin.status.pending",
+  approved: "admin.status.approved",
+  rejected: "admin.status.rejected",
+  suspended: "admin.status.suspended",
+};
 
 export function AdminPage() {
+  const intl = useIntl();
   const client = useQueryClient();
   const accounts = useQuery(adminAccountsQuery);
   const [query, setQuery] = useState("");
@@ -127,9 +127,10 @@ export function AdminPage() {
       await client.invalidateQueries({ queryKey: adminAccountsQuery.queryKey });
     },
   });
-  if (accounts.isPending) return <Loading>Loading account requests…</Loading>;
+  if (accounts.isPending)
+    return <Loading>{intl.formatMessage({ id: "admin.loading" })}</Loading>;
   if (accounts.error instanceof ApiError && accounts.error.status === 403)
-    return <p>Only the Uchiva owner can manage approval requests.</p>;
+    return <p>{intl.formatMessage({ id: "admin.ownerOnly" })}</p>;
   if (accounts.error)
     return (
       <RequestError
@@ -140,30 +141,39 @@ export function AdminPage() {
   const busy = decision.isPending || linking.isPending;
   const normalizedQuery = query.trim().normalize("NFC").toLowerCase();
   const filteredAccounts = normalizedQuery
-    ? accounts.data.players.filter((account) =>
-        [account.displayName, account.email, account.approvalStatus].some(
-          (value) =>
-            value.normalize("NFC").toLowerCase().includes(normalizedQuery),
-        ),
-      )
+    ? accounts.data.players.filter((account) => {
+        const localizedStatus = intl.formatMessage({
+          id: approvalStatusMessageId[account.approvalStatus],
+        });
+        return [
+          account.displayName,
+          account.email,
+          account.approvalStatus,
+          localizedStatus,
+        ].some((value) =>
+          value.normalize("NFC").toLowerCase().includes(normalizedQuery),
+        );
+      })
     : accounts.data.players;
   const visibleAccounts = sortAccounts(filteredAccounts, sort);
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Account administration</h1>
+      <h1 className="text-2xl font-semibold">
+        {intl.formatMessage({ id: "admin.heading" })}
+      </h1>
       <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <label className="field">
-          Search players
+          {intl.formatMessage({ id: "admin.searchLabel" })}
           <input
             type="search"
-            placeholder="Name, email, or status"
+            placeholder={intl.formatMessage({ id: "admin.searchPlaceholder" })}
             value={query}
             maxLength={160}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
         <label className="field">
-          Sort by
+          {intl.formatMessage({ id: "admin.sortLabel" })}
           <select
             value={sort}
             onChange={(event) =>
@@ -171,22 +181,22 @@ export function AdminPage() {
             }
           >
             <option value="status-approved-newest">
-              Status (approved first), newest first
+              {intl.formatMessage({ id: "admin.sort.statusApprovedNewest" })}
             </option>
             <option value="status-approved-oldest">
-              Status (approved first), oldest first
+              {intl.formatMessage({ id: "admin.sort.statusApprovedOldest" })}
             </option>
             <option value="status-rejected-newest">
-              Status (rejected first), newest first
+              {intl.formatMessage({ id: "admin.sort.statusRejectedNewest" })}
             </option>
             <option value="status-rejected-oldest">
-              Status (rejected first), oldest first
+              {intl.formatMessage({ id: "admin.sort.statusRejectedOldest" })}
             </option>
             <option value="date-newest">
-              Registration date (newest first)
+              {intl.formatMessage({ id: "admin.sort.dateNewest" })}
             </option>
             <option value="date-oldest">
-              Registration date (oldest first)
+              {intl.formatMessage({ id: "admin.sort.dateOldest" })}
             </option>
           </select>
         </label>
@@ -195,20 +205,27 @@ export function AdminPage() {
       {linking.error && <RequestError error={linking.error} />}
       {visibleAccounts.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">
-          No matching accounts.
+          {intl.formatMessage({ id: "admin.empty" })}
         </p>
       ) : (
         visibleAccounts.map((account) => (
           <article key={account.id} className="panel space-y-3">
             <div className="flex flex-wrap justify-between gap-2">
               <h2 className="font-semibold">{account.displayName}</h2>
-              <span className="capitalize">{account.approvalStatus}</span>
+              <span>
+                {intl.formatMessage({
+                  id: approvalStatusMessageId[account.approvalStatus],
+                })}
+              </span>
             </div>
             <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
               <p className="break-all">{account.email}</p>
               {account.createdAt && (
                 <time dateTime={account.createdAt}>
-                  Registered {formatRegistrationDate(account.createdAt)}
+                  {intl.formatMessage(
+                    { id: "admin.registeredOn" },
+                    { date: formatMediumDate(intl, account.createdAt) },
+                  )}
                 </time>
               )}
             </div>
@@ -222,7 +239,7 @@ export function AdminPage() {
                     decision.mutate({ id: account.id, status: "approved" })
                   }
                 >
-                  Approve
+                  {intl.formatMessage({ id: "admin.approve" })}
                 </button>
               )}
               {account.approvalStatus === "pending" && (
@@ -234,7 +251,7 @@ export function AdminPage() {
                     decision.mutate({ id: account.id, status: "rejected" })
                   }
                 >
-                  Reject
+                  {intl.formatMessage({ id: "admin.reject" })}
                 </button>
               )}
               {account.approvalStatus === "approved" && (
@@ -246,7 +263,7 @@ export function AdminPage() {
                     decision.mutate({ id: account.id, status: "suspended" })
                   }
                 >
-                  Suspend
+                  {intl.formatMessage({ id: "admin.suspend" })}
                 </button>
               )}
               {!account.linked && (
@@ -260,7 +277,7 @@ export function AdminPage() {
                     setOwnership(false);
                   }}
                 >
-                  Link verified identity
+                  {intl.formatMessage({ id: "admin.linkVerified" })}
                 </button>
               )}
             </div>
@@ -273,12 +290,9 @@ export function AdminPage() {
                     linking.mutate({ id: account.id, uid: uid.trim() });
                 }}
               >
-                <p>
-                  Use the Firebase UID from the verified account after
-                  confirming ownership of this original Uchiva profile.
-                </p>
+                <p>{intl.formatMessage({ id: "admin.linkHelp" })}</p>
                 <label className="field">
-                  Firebase UID
+                  {intl.formatMessage({ id: "admin.firebaseUid" })}
                   <input
                     required
                     maxLength={128}
@@ -292,15 +306,14 @@ export function AdminPage() {
                     checked={ownership}
                     onChange={(event) => setOwnership(event.target.checked)}
                   />
-                  I have independently verified ownership of the original
-                  account.
+                  {intl.formatMessage({ id: "admin.ownershipConfirm" })}
                 </label>
                 <button
                   className="action"
                   type="submit"
                   disabled={busy || !ownership || !uid.trim()}
                 >
-                  Link identity
+                  {intl.formatMessage({ id: "admin.linkSubmit" })}
                 </button>
               </form>
             )}

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIntl } from "react-intl";
 import {
   disableSwitchHandsAlerts,
   enableSwitchHandsAlerts,
@@ -6,8 +7,10 @@ import {
   pushSubscriptionQuery,
   pushSupported,
 } from "@/entities/push-subscription";
+import { formatLocalizedError } from "@/shared/i18n";
 
 export function SwitchHandsAlerts() {
+  const intl = useIntl();
   const client = useQueryClient();
   const supported = pushSupported();
   const subscription = useQuery({
@@ -28,8 +31,7 @@ export function SwitchHandsAlerts() {
   if (needsHomeScreenInstall()) {
     return (
       <p className="px-3 py-2 text-sm text-muted-foreground">
-        For switch-hands alerts, add this dashboard to your Home Screen: tap
-        Share, then Add to Home Screen. Open it from there and sign in.
+        {intl.formatMessage({ id: "alerts.iosInstallHint" })}
       </p>
     );
   }
@@ -52,20 +54,22 @@ export function SwitchHandsAlerts() {
           else enable.mutate(Notification.requestPermission());
         }}
       >
-        {enable.isPending
-          ? "Enabling alerts…"
-          : disable.isPending
-            ? "Turning off alerts…"
-            : on
-              ? "Turn off switch-hands alerts"
-              : "Enable switch-hands alerts"}
+        {intl.formatMessage({
+          id: enable.isPending
+            ? "alerts.enabling"
+            : disable.isPending
+              ? "alerts.disabling"
+              : on
+                ? "alerts.disable"
+                : "alerts.enable",
+        })}
       </button>
       <p role="status" className="px-3 text-xs text-muted-foreground">
-        {on ? "Switch-hands alerts are on for this device." : ""}
+        {on ? intl.formatMessage({ id: "alerts.activeStatus" }) : ""}
       </p>
       {error && (
         <p role="alert" className="px-3 text-xs text-red-700">
-          {error.message}
+          {formatLocalizedError(intl, error)}
         </p>
       )}
     </div>

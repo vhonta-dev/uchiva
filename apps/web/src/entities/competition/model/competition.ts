@@ -1,18 +1,18 @@
+import type { IntlShape } from "react-intl";
 import type { Player } from "@/entities/player";
 
 export const firstServeOptions = {
   alternate: {
-    label: "Alternate",
-    description: "Draw randomly the first time a pair plays, then alternate.",
+    labelId: "competitions.firstServe.alternate.label",
+    descriptionId: "competitions.firstServe.alternate.description",
   },
   "previous-winner": {
-    label: "Previous winner",
-    description:
-      "Draw randomly until the pair has a winner, then use their last winner.",
+    labelId: "competitions.firstServe.previousWinner.label",
+    descriptionId: "competitions.firstServe.previousWinner.description",
   },
   "random-each-game": {
-    label: "Random each game",
-    description: "Draw randomly before every game.",
+    labelId: "competitions.firstServe.randomEachGame.label",
+    descriptionId: "competitions.firstServe.randomEachGame.description",
   },
 } as const;
 
@@ -84,7 +84,12 @@ export type PointAction = {
 };
 
 export type CorrectionDirection = "undo" | "redo";
-export type CorrectionTarget = { targetId: string; label: string };
+export type CorrectionTarget = {
+  targetId: string;
+  kind?: "award_point" | "abandon";
+  playerName?: string;
+  label: string;
+};
 export type GameHistory = {
   version: number;
   undo: CorrectionTarget | null;
@@ -117,20 +122,45 @@ export function coversGame(
   );
 }
 
-export function displayName(competition: CompetitionSummary, playerId: string) {
+export function displayName(
+  competition: CompetitionSummary,
+  playerId: string,
+  intl?: IntlShape,
+) {
   return (
     competition.roster.find((player) => player.id === playerId)?.displayName ??
-    "Player"
+    (intl
+      ? intl.formatMessage({ id: "competitions.playerFallback" })
+      : "Player")
   );
 }
 
-export function gameResult(competition: Competition, game: CompetitionGame) {
+export function gameResult(
+  competition: Competition,
+  game: CompetitionGame,
+  intl?: IntlShape,
+) {
+  if (!intl) {
+    switch (game.status) {
+      case "finished":
+        return `${displayName(competition, game.winnerId)} won`;
+      case "abandoned":
+        return "Abandoned";
+      case "in_progress":
+        return game.tied ? "Tied" : "In progress";
+    }
+  }
   switch (game.status) {
     case "finished":
-      return `${displayName(competition, game.winnerId)} won`;
+      return intl.formatMessage(
+        { id: "game.result.won" },
+        { name: displayName(competition, game.winnerId, intl) },
+      );
     case "abandoned":
-      return "Abandoned";
+      return intl.formatMessage({ id: "game.result.abandoned" });
     case "in_progress":
-      return game.tied ? "Tied" : "In progress";
+      return intl.formatMessage({
+        id: game.tied ? "game.result.tied" : "game.result.inProgress",
+      });
   }
 }

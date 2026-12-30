@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import dev.vhonta.uchiva.mobile.app.UchivaScreen
 import dev.vhonta.uchiva.mobile.app.UchivaViewModel
+import dev.vhonta.uchiva.mobile.ui.i18n.ProvideAppLanguage
 import dev.vhonta.uchiva.mobile.ui.players.LocalPlayerDirectory
 import dev.vhonta.uchiva.mobile.ui.theme.UchivaTheme
 
@@ -33,9 +34,11 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            UchivaTheme(darkTheme = dark) {
-                CompositionLocalProvider(LocalPlayerDirectory provides model.directory) {
-                    UchivaScreen(model) { provider -> model.signIn(this, provider) }
+            ProvideAppLanguage(model.language) {
+                UchivaTheme(darkTheme = dark) {
+                    CompositionLocalProvider(LocalPlayerDirectory provides model.directory) {
+                        UchivaScreen(model) { provider -> model.signIn(this, provider) }
+                    }
                 }
             }
         }
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.language.syncFromSystem()
         model.updateForeground(true)
     }
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import type { Profile, ProfileUpdate } from "@/entities/player";
 import { RequestError } from "@/shared/ui/request-state";
 
@@ -15,6 +16,7 @@ export function ProfileEditor({
   save: (update: ProfileUpdate) => void;
   cancel: () => void;
 }) {
+  const intl = useIntl();
   const [original] = useState(profile);
   const [name, setName] = useState(original.displayName);
   const displayName = name.trim();
@@ -32,7 +34,7 @@ export function ProfileEditor({
       }}
     >
       <label className="field max-w-md">
-        Display name
+        {intl.formatMessage({ id: "registration.displayName" })}
         <input
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
@@ -44,7 +46,9 @@ export function ProfileEditor({
       {error && <RequestError error={error} />}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="action" disabled={!canSave}>
-          {saving ? "Saving…" : "Save profile"}
+          {intl.formatMessage({
+            id: saving ? "app.saving" : "players.saveProfile",
+          })}
         </button>
         <button
           type="button"
@@ -52,7 +56,7 @@ export function ProfileEditor({
           onClick={cancel}
           disabled={saving}
         >
-          Cancel
+          {intl.formatMessage({ id: "app.cancel" })}
         </button>
       </div>
     </form>

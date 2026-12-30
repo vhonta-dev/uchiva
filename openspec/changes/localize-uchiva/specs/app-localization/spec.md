@@ -2,28 +2,28 @@
 
 ## Purpose
 
-Make Uchiva's web, phone, and watch workflows usable in the player's preferred supported language.
+Make Uchiva's web, phone, and watch workflows usable in the player's preferred supported language, with an in-app flag picker to switch languages on demand.
 
 ## ADDED Requirements
 
 ### Requirement: Select an app language
 
-Uchiva SHALL support English, Ukrainian, and Czech on web, Android phone, Wear OS, iPhone, and Apple Watch. The web app SHALL offer a browser-local language override. Native clients SHALL follow the effective platform language for their app or device. Uchiva SHALL use English when no supported language can be selected.
+Uchiva SHALL support English, Ukrainian, Czech, Slovak, Polish, German, French, and Spanish on web, Android phone, Wear OS, iPhone, and Apple Watch. Every client SHALL provide an in-app language picker with a flag for each language (using the UK flag for English) to switch to any supported language or restore browser or platform default matching. Uchiva SHALL use English when no supported language matches.
 
 #### Scenario: Browser prefers a supported regional variant
 
-- **WHEN** a player first opens the web app with Czech (Czechia) as their highest-ranked supported browser language
-- **THEN** the app renders in Czech and declares Czech as the document language
+- **WHEN** a player first opens the web app with Czech (Czechia) or Slovak (Slovakia) as their highest-ranked supported browser language
+- **THEN** the app renders in that language and declares it as the document language
 
-#### Scenario: Player changes the web language
+#### Scenario: Player changes the language using the flag picker
 
-- **WHEN** a player chooses Ukrainian on the web sign-in screen or dashboard
-- **THEN** the web app uses Ukrainian immediately and across visits in that browser
-- **AND** choosing the browser default again restores browser preference matching
+- **WHEN** a player opens the language picker on the sign-in screen, dashboard, or native app settings and selects Ukrainian, Polish, German, French, Spanish, Slovak, Czech, or English (with the UK flag)
+- **THEN** the app switches to the selected language immediately and persists that choice locally across visits or launches
+- **AND** selecting the automatic browser/system default restores preference matching
 
 #### Scenario: Platform language changes
 
-- **WHEN** a native app next opens or resumes after a supported platform language change
+- **WHEN** a native app without a local override next opens or resumes after a supported platform language change
 - **THEN** its interface uses that language and the saved account and game remain available
 
 #### Scenario: Device uses an unsupported language

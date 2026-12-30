@@ -8,12 +8,12 @@ final class SessionStore {
     enum ApprovalStatus: String, Decodable {
         case pending, approved, rejected, suspended
 
-        var message: String {
+        func localizedMessage(locale: Locale) -> String {
             switch self {
-            case .pending: "Your profile is awaiting the owner's approval."
-            case .approved: "Your account has been approved. Continue to Uchiva."
-            case .rejected: "Your request was declined. Contact Uchiva support if you need help."
-            case .suspended: "Your account is currently suspended."
+            case .pending: localized("signin.approval.pending", locale: locale)
+            case .approved: localized("signin.approval.approved", locale: locale)
+            case .rejected: localized("signin.approval.rejected", locale: locale)
+            case .suspended: localized("signin.approval.suspended", locale: locale)
             }
         }
     }
@@ -70,7 +70,11 @@ final class SessionStore {
     private var loaded = false
     private(set) var registration: Registration?
     private(set) var busy = false
-    private(set) var message: String?
+    private(set) var lastError: Error?
+
+    var message: String? {
+        lastError.map { localizedErrorText($0, locale: LocaleStore.shared.effectiveLocale) }
+    }
 
     var player: Player? { stored?.player }
     var scope: UUID? { stored?.scope }
@@ -93,7 +97,7 @@ final class SessionStore {
         guard !busy else { return }
         if loaded {
             if let stored, stored.access.expiresAt <= Date().timeIntervalSince1970 {
-                do { _ = try await credential() } catch { message = error.localizedDescription }
+                do { _ = try await credential() } catch { lastError = error }
             }
             return
         }
@@ -202,7 +206,9 @@ final class SessionStore {
         }
     }
 
-    private var signedOut: APIError { APIError(status: 401, code: nil, message: "Sign in to continue.") }
+    private var signedOut: APIError {
+        APIError(status: 401, code: "AUTHENTICATION_REQUIRED", message: "Sign in to continue.")
+    }
 
     private func credential(replacing failedToken: String? = nil) async throws -> StoredSession {
         guard let current = stored else { throw signedOut }
@@ -263,10 +269,10 @@ final class SessionStore {
     private func run(_ action: () async throws -> Void) async {
         guard !busy else { return }
         busy = true
-        message = nil
+        lastError = nil
         defer { busy = false }
         do { try await action() }
         catch is CancellationError { }
-        catch { message = error.localizedDescription }
+        catch { lastError = error }
     }
 }

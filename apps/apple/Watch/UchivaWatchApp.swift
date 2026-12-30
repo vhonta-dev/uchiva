@@ -3,19 +3,23 @@ import UchivaCore
 
 @main
 struct UchivaWatchApp: App {
+    @State private var localeStore = LocaleStore.shared
     @State private var store = WatchStore()
 
     var body: some Scene {
         WindowGroup {
-            WatchRoot(store: store)
+            WatchRoot(store: store, localeStore: localeStore)
+                .environment(\.locale, localeStore.effectiveLocale)
         }
     }
 }
 
 private struct WatchRoot: View {
     let store: WatchStore
+    let localeStore: LocaleStore
     @Environment(\.scenePhase) private var phase
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.locale) private var locale
 
     private var interactive: Bool { phase == .active && !dimmed }
     private let ink = Color(uchiva: UchivaTokens.Dark.text)
@@ -42,12 +46,20 @@ private struct WatchRoot: View {
                 WatchMatchSetupView(store: store, competitionId: competitionId)
             } else if let selected = store.selected {
                 if let snapshot = store.snapshot {
-                    WatchGameView(store: store, snapshot: snapshot, interactive: interactive).id(selected)
+                    WatchGameView(
+                        store: store,
+                        localeStore: localeStore,
+                        snapshot: snapshot,
+                        interactive: interactive
+                    ).id(selected)
                 } else {
                     VStack(spacing: 10) {
-                        if let status = store.status { Text(status).font(.footnote) }
-                        else { ProgressView("Loading score") }
-                        Button("Games", action: store.leave)
+                        if let status = store.statusText(locale: locale) {
+                            Text(status).font(.footnote)
+                        } else {
+                            ProgressView(watchLocalized("watch.loading_score", locale: locale))
+                        }
+                        Button(watchLocalized("watch.games", locale: locale), action: store.leave)
                             .watchGlassButton(prominent: false)
                     }
                     .multilineTextAlignment(.center)
@@ -59,8 +71,12 @@ private struct WatchRoot: View {
             }
         }
         .task(id: interactive) {
-            if interactive { await store.run() }
-            else { store.deactivate() }
+            if interactive {
+                localeStore.refreshSystemLocale()
+                await store.run()
+            } else {
+                store.deactivate()
+            }
         }
     }
 
@@ -86,12 +102,12 @@ private struct WatchRoot: View {
                        pending != store.offers?.created,
                        store.offers?.activeGames?.contains(where: { $0.game == pending }) != true,
                        store.offers?.invitations.contains(where: { $0.game == pending }) != true {
-                        Button("Resume score change") { store.select(pending) }
+                        Button(watchLocalized("watch.resume_score_change", locale: locale)) { store.select(pending) }
                             .watchGlassButton(prominent: true)
                             .tint(action)
                     }
 
-                    if let feedback = store.feedback {
+                    if let feedback = store.feedbackText(locale: locale) {
                         Text(feedback)
                             .font(.caption)
                             .foregroundStyle(mutedInk)
@@ -102,17 +118,43 @@ private struct WatchRoot: View {
                     // Settings & connection utility tucked cleanly below the fold
                     VStack(spacing: 8) {
                         if store.status != nil {
-                            Button("Check connection", action: store.kick)
+                            Button(watchLocalized("watch.check_connection", locale: locale), action: store.kick)
                                 .watchGlassButton(prominent: false)
                         }
                         Button(action: store.toggleVictoryHaptics) {
                             HStack {
-                                Text("Victory haptics")
+                                Text(watchLocalized("settings.victory_haptics", locale: locale))
                                     .font(.footnote.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                 Spacer()
-                                Text(store.victoryHaptics ? "On" : "Off")
+                                Text(watchLocalized(store.victoryHaptics ? "common.on" : "common.off", locale: locale))
                                     .font(.footnote)
                                     .foregroundStyle(store.victoryHaptics ? rose : mutedInk)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(Color(uchiva: 0x162440), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
+                            WatchLanguageSelectionList(
+                                localeStore: localeStore,
+                                backTitle: nil,
+                                onClose: nil
+                            )
+                            .navigationTitle(watchLocalized("language.title", locale: locale))
+                        } label: {
+                            HStack {
+                                Text(watchLocalized("language.title", locale: locale))
+                                    .font(.footnote.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Spacer()
+                                Text("\(localeStore.currentFlag) \(localeStore.effectiveLanguage.code.uppercased())")
+                                    .font(.footnote)
+                                    .foregroundStyle(mutedInk)
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
@@ -148,12 +190,14 @@ private struct WatchRoot: View {
         ]
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("OPEN COMPETITION")
+                Text(watchLocalized("watch.open_competition", locale: locale))
                     .font(.system(size: 9.5, weight: .bold))
                     .tracking(0.5)
                     .foregroundStyle(gold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                Text("\(competition.availableCount) free")
+                Text(watchLocalized("watch.free_count \(competition.availableCount)", locale: locale))
                     .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(linkedGreenInk)
                     .padding(.horizontal, 7)
@@ -187,16 +231,18 @@ private struct WatchRoot: View {
                 }
                 Spacer(minLength: 4)
                 if let leader = competition.leader, leader.wins > 0 {
-                    Text("\(leader.name) \(leader.wins)W")
+                    Text(watchLocalized("watch.leader_wins \(leader.name) \(leader.wins)", locale: locale))
                         .font(.caption2)
                         .foregroundStyle(mutedInk)
                         .lineLimit(1)
                 }
             }
 
-            Button("Pick opponent") { store.openRoster(for: competition.competitionId) }
-                .watchGlassButton(prominent: primary)
-                .tint(action)
+            Button(watchLocalized("watch.pick_opponent", locale: locale)) {
+                store.openRoster(for: competition.competitionId)
+            }
+            .watchGlassButton(prominent: primary)
+            .tint(action)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -220,12 +266,12 @@ private struct WatchRoot: View {
             }
             .padding(.top, 10)
 
-            Text("Ready to play")
+            Text(watchLocalized("watch.ready_to_play", locale: locale))
                 .font(UchivaFont.heading(18, relativeTo: .title3))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
 
-            Text("Start a match on iPhone or Web")
+            Text(watchLocalized("watch.start_on_phone_or_web", locale: locale))
                 .font(.caption)
                 .foregroundStyle(mutedInk)
                 .multilineTextAlignment(.center)
@@ -235,7 +281,7 @@ private struct WatchRoot: View {
                 Circle()
                     .fill(store.status == nil ? linkedGreen : gold)
                     .frame(width: 6, height: 6)
-                Text(store.status ?? "iPhone linked")
+                Text(store.statusText(locale: locale) ?? watchLocalized("watch.iphone_linked", locale: locale))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(store.status == nil ? linkedGreenInk : gold)
                     .multilineTextAlignment(.center)
@@ -265,13 +311,13 @@ private struct WatchRoot: View {
                 Circle()
                     .fill(activeGame.isOperator ? rose : gold)
                     .frame(width: 6, height: 6)
-                Text(activeGame.isOperator ? "OPERATING" : "LIVE MATCH")
+                Text(watchLocalized(activeGame.isOperator ? "watch.operating" : "watch.live_match", locale: locale))
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.5)
                     .foregroundStyle(activeGame.isOperator ? rose : gold)
             }
 
-            Text(activeGame.displayTitle)
+            Text(activeGame.watchDisplayTitle(locale: locale))
                 .font(UchivaFont.heading(16, relativeTo: .headline))
                 .foregroundStyle(ink)
                 .lineLimit(1)
@@ -289,12 +335,12 @@ private struct WatchRoot: View {
                 .minimumScaleFactor(0.7)
                 .padding(.vertical, 2)
 
-            Button("Resume game") { store.select(activeGame.game) }
+            Button(watchLocalized("watch.resume_game", locale: locale)) { store.select(activeGame.game) }
                 .watchGlassButton(prominent: true)
                 .tint(action)
 
             if let invitation = store.offers?.invitations.first(where: { $0.game == activeGame.game }) {
-                Button("Open on iPhone") { store.openOnPhone(invitation) }
+                Button(watchLocalized("watch.open_on_iphone", locale: locale)) { store.openOnPhone(invitation) }
                     .watchGlassButton(prominent: false)
             }
         }
@@ -309,7 +355,7 @@ private struct WatchRoot: View {
 
     @ViewBuilder
     private var legacyOffersContent: some View {
-        if let status = store.status {
+        if let status = store.statusText(locale: locale) {
             Text(status)
                 .font(.footnote)
                 .foregroundStyle(mutedInk)
@@ -317,9 +363,9 @@ private struct WatchRoot: View {
         }
         if let created = store.offers?.created {
             VStack(spacing: 8) {
-                Text("Game you started")
+                Text(watchLocalized("watch.game_you_started", locale: locale))
                     .font(UchivaFont.subheading(14, relativeTo: .headline))
-                Button("View game") { store.select(created) }
+                Button(watchLocalized("watch.view_game", locale: locale)) { store.select(created) }
                     .watchGlassButton(prominent: true)
                     .tint(action)
             }
@@ -332,10 +378,10 @@ private struct WatchRoot: View {
                 Text(invitation.competitionName)
                     .font(UchivaFont.subheading(14, relativeTo: .headline))
                     .multilineTextAlignment(.center)
-                Button("View game") { store.select(invitation.game) }
+                Button(watchLocalized("watch.view_game", locale: locale)) { store.select(invitation.game) }
                     .watchGlassButton(prominent: true)
                     .tint(action)
-                Button("Open on iPhone") { store.openOnPhone(invitation) }
+                Button(watchLocalized("watch.open_on_iphone", locale: locale)) { store.openOnPhone(invitation) }
                     .watchGlassButton(prominent: false)
             }
             .padding(12)

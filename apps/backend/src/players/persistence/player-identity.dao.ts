@@ -66,6 +66,7 @@ function conflictingIdentity() {
     409,
     "IDENTITY_LINK_REQUIRED",
     "Sign in with the original account or contact Uchiva support to recover access.",
+    { messageKey: "identity.conflict" },
   );
 }
 

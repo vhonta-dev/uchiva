@@ -5,12 +5,13 @@ struct CompetitionListView: View {
     let store: CompetitionStore
     let directory: Directory
     let pick: (String) -> Void
+    @Environment(\.locale) private var locale
 
     var body: some View {
         List {
             if let summaries = store.summaries {
                 if summaries.isEmpty {
-                    ContentUnavailableView("No competitions", systemImage: "trophy")
+                    ContentUnavailableView(localized("competitions.empty", locale: locale), systemImage: "trophy")
                 }
                 let open = summaries.filter(\.isOpen)
                 let ended = summaries.filter { !$0.isOpen }
@@ -20,16 +21,16 @@ struct CompetitionListView: View {
                     }
                 }
                 if !ended.isEmpty {
-                    Section("Past competitions") {
+                    Section(localized("competitions.past", locale: locale)) {
                         ForEach(ended) { competition in competitionRow(competition) }
                     }
                 }
             } else if store.problem == nil {
-                ProgressView("Loading competitions")
+                ProgressView(localized("competitions.loading", locale: locale))
             }
             if let problem = store.problem {
                 Text(problem).foregroundStyle(.secondary)
-                Button("Retry") { Task { await store.list() } }
+                Button(localized("common.retry", locale: locale)) { Task { await store.list() } }
             }
         }
         .scrollContentBackground(.hidden)
@@ -47,8 +48,8 @@ struct CompetitionListView: View {
                         .font(UchivaFont.subheading(15.5, relativeTo: .headline))
                         .foregroundStyle(UchivaColor.text)
                     Text(competition.roster.map { member in
-                        if member.isGuest { return "\(member.displayName) (Guest)" }
-                        if member.isOperator { return "\(member.displayName) (Op)" }
+                        if member.isGuest { return localized("roster.member_guest \(member.displayName)", locale: locale) }
+                        if member.isOperator { return localized("roster.member_op_short \(member.displayName)", locale: locale) }
                         return member.displayName
                     }.joined(separator: ", "))
                         .font(.subheadline)
@@ -56,7 +57,10 @@ struct CompetitionListView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
-                StatusPill(label: competition.isOpen ? "Open" : "Ended", live: competition.isOpen)
+                StatusPill(
+                    label: localized(competition.isOpen ? "competitions.status.open" : "competitions.status.ended", locale: locale),
+                    live: competition.isOpen
+                )
                 Image(systemName: "chevron.right").font(.caption)
                     .foregroundStyle(UchivaColor.mutedText).accessibilityHidden(true)
             }
@@ -85,6 +89,7 @@ struct CreateCompetitionView: View {
     let organizer: Player
     let created: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var name = ""
     @State private var organizerIsOperator = false
     @State private var choices: [String: RosterRole] = [:]
@@ -92,10 +97,10 @@ struct CreateCompetitionView: View {
     @State private var chosenPlayers: [String: Player] = [:]
     @State private var search = PlayerSearch()
     @State private var frequent: [Player] = []
-    @State private var suggestionProblem: String?
+    @State private var suggestionError: Error?
     @State private var guestDraft = ""
     @State private var guests: [String] = []
-    @State private var guestError: String?
+    @State private var guestErrorKey: String?
     @State private var strategy = ServeStrategy.alternate
 
     private var friends: [Player] {
@@ -134,26 +139,26 @@ struct CreateCompetitionView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Competition") {
-                    TextField("Competition name", text: $name)
+                Section(localized("create_comp.section.competition", locale: locale)) {
+                    TextField(localized("create_comp.name_placeholder", locale: locale), text: $name)
                     if let suggestedName, name != suggestedName {
                         Button(suggestedName) { name = suggestedName }
                     }
-                    Picker("Your role", selection: $organizerIsOperator) {
-                        Text("Player").tag(false)
-                        Text("Operator").tag(true)
+                    Picker(localized("create_comp.your_role", locale: locale), selection: $organizerIsOperator) {
+                        Text(localized("role.player", locale: locale)).tag(false)
+                        Text(localized("role.operator", locale: locale)).tag(true)
                     }
                     .pickerStyle(.segmented)
-                    Picker("First serve", selection: $strategy) {
-                        ForEach(ServeStrategy.allCases) { Text($0.title).tag($0) }
+                    Picker(localized("create_comp.first_serve", locale: locale), selection: $strategy) {
+                        ForEach(ServeStrategy.allCases) { Text($0.localizedTitle(locale: locale)).tag($0) }
                     }
                 }
-                Section("Registered members") {
+                Section(localized("create_comp.section.registered", locale: locale)) {
                     if directory.relationshipProblem != nil {
-                        Text("Friend suggestions are unavailable.").foregroundStyle(.secondary)
+                        Text(localized("create_comp.friends_unavailable", locale: locale)).foregroundStyle(.secondary)
                     }
-                    if suggestionProblem != nil {
-                        Text("Frequent opponents are unavailable.").foregroundStyle(.secondary)
+                    if suggestionError != nil {
+                        Text(localized("create_comp.opponents_unavailable", locale: locale)).foregroundStyle(.secondary)
                     }
                     PlayerSearchField(search: search, directory: directory)
                 }
@@ -165,30 +170,30 @@ struct CreateCompetitionView: View {
                 let results = matches.filter { !suggestedIds.contains($0.id) }
                 let shownIds = Set((friends + opponents + results).map(\.id))
                 let selected = chosenPlayers.values.filter { !shownIds.contains($0.id) }.sorted(by: byName)
-                rosterSection("Suggested friends", players: friends)
-                rosterSection("Frequent opponents", players: opponents)
-                rosterSection("Selected players", players: selected)
-                rosterSection("Search results", players: results)
+                rosterSection(localized("create_comp.section.suggested_friends", locale: locale), players: friends)
+                rosterSection(localized("create_comp.section.frequent_opponents", locale: locale), players: opponents)
+                rosterSection(localized("create_comp.section.selected_players", locale: locale), players: selected)
+                rosterSection(localized("create_comp.section.search_results", locale: locale), players: results)
                 if !matches.isEmpty && results.isEmpty {
-                    Text("Matching players are in your suggestions.").foregroundStyle(.secondary)
+                    Text(localized("create_comp.matching_in_suggestions", locale: locale)).foregroundStyle(.secondary)
                 }
-                Section("Guests") {
+                Section(localized("create_comp.section.guests", locale: locale)) {
                     HStack {
-                        TextField("Guest display name", text: $guestDraft)
-                        Button("Add") { addDraftGuest() }
+                        TextField(localized("create_comp.guest_placeholder", locale: locale), text: $guestDraft)
+                        Button(localized("common.add", locale: locale)) { addDraftGuest() }
                             .disabled(guestDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    if let guestError {
-                        Text(guestError).font(.caption).foregroundStyle(.red)
+                    if let guestErrorKey {
+                        Text(localizedKey(guestErrorKey, locale: locale)).font(.caption).foregroundStyle(.red)
                     }
                     ForEach(guests, id: \.self) { guestName in
                         HStack {
                             Text(guestName)
-                            Text("Guest")
+                            Text(localized("role.guest", locale: locale))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(UchivaColor.mutedText)
                             Spacer()
-                            Button("Remove", role: .destructive) {
+                            Button(localized("common.remove", locale: locale), role: .destructive) {
                                 guests.removeAll { $0 == guestName }
                             }
                             .font(.caption)
@@ -197,11 +202,13 @@ struct CreateCompetitionView: View {
                 }
                 if let problem = store.problem { Text(problem).foregroundStyle(.secondary) }
             }
-            .navigationTitle("New competition")
+            .navigationTitle(localized("action.new_competition", locale: locale))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localized("common.cancel", locale: locale)) { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") {
+                    Button(localized("common.create", locale: locale)) {
                         Task {
                             if let competition = await store.create(
                                 name,
@@ -222,22 +229,22 @@ struct CreateCompetitionView: View {
             .task {
                 do { frequent = try await directory.rosterSuggestions() }
                 catch is CancellationError { }
-                catch { if !Task.isCancelled { suggestionProblem = error.localizedDescription } }
+                catch { if !Task.isCancelled { suggestionError = error } }
             }
         }
     }
 
     private func addDraftGuest() {
         let trimmed = guestDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { guestError = "Enter a guest display name."; return }
-        guard trimmed.count <= 160 else { guestError = "Up to 160 characters."; return }
+        guard !trimmed.isEmpty else { guestErrorKey = "create_comp.guest_error.empty"; return }
+        guard trimmed.count <= 160 else { guestErrorKey = "create_comp.guest_error.max_length"; return }
         guard !guests.contains(where: { $0.lowercased() == trimmed.lowercased() }) else {
-            guestError = "Guest already added."
+            guestErrorKey = "create_comp.guest_error.duplicate"
             return
         }
         guests.append(trimmed)
         guestDraft = ""
-        guestError = nil
+        guestErrorKey = nil
     }
 
     @ViewBuilder private func rosterSection(_ title: String, players: [Player]) -> some View {
@@ -250,7 +257,7 @@ struct CreateCompetitionView: View {
                             set: { select(player, role: $0 ? .player : nil) }
                         ))
                         if let role = role(for: player) {
-                            Button(role == .operatorRole ? "Operator" : "Player") {
+                            Button(localized(role == .operatorRole ? "role.operator" : "role.player", locale: locale)) {
                                 select(player, role: role == .operatorRole ? .player : .operatorRole)
                             }
                             .font(.caption.weight(.semibold))
@@ -275,11 +282,11 @@ struct CreateCompetitionView: View {
 
     private var suggestedName: String? {
         guard competitorNames.count >= 2 else { return nil }
-        let date = Date.now.formatted(date: .abbreviated, time: .omitted)
-        let matchup = competitorNames.count == 2
-            ? "\(competitorNames[0]) vs \(competitorNames[1])"
-            : "\(competitorNames[0]), \(competitorNames[1]) +\(competitorNames.count - 2)"
-        return "\(matchup) · \(date)"
+        let date = Date.now.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale))
+        if competitorNames.count == 2 {
+            return localized("create_comp.suggested_pair \(competitorNames[0]) \(competitorNames[1]) \(date)", locale: locale)
+        }
+        return localized("create_comp.suggested_group \(competitorNames[0]) \(competitorNames[1]) \(competitorNames.count - 2) \(date)", locale: locale)
     }
 }
 
@@ -291,6 +298,7 @@ struct CompetitionDetailView: View {
     let openGame: (GameReference) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @State private var setup = false
     @State private var end = false
     @State private var newGuestName = ""
@@ -309,12 +317,12 @@ struct CompetitionDetailView: View {
                 if competition.isOpen && !onRoster {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Watching courtside?")
+                            Text(localized("comp.detail.watching_courtside", locale: locale))
                                 .font(UchivaFont.subheading(15, relativeTo: .headline))
-                            Text("Join the roster as an operator to start and score matches.")
+                            Text(localized("comp.detail.join_operator_desc", locale: locale))
                                 .font(.footnote)
                                 .foregroundStyle(UchivaColor.mutedText)
-                            Button("Join as operator") {
+                            Button(localized("comp.detail.join_operator", locale: locale)) {
                                 Task { await store.joinAsOperator(id) }
                             }
                             .buttonStyle(.borderedProminent)
@@ -325,23 +333,24 @@ struct CompetitionDetailView: View {
                     }
                 }
                 if !active.isEmpty {
-                    Section("Live games") {
+                    Section(localized("comp.detail.live_games", locale: locale)) {
                         ForEach(active) { game in gameRow(game, competition: competition) }
                     }
                 }
                 Section {
                     HStack {
-                        Text("First serve")
+                        Text(localized("create_comp.first_serve", locale: locale))
                         Spacer()
-                        Text((competition.firstServeStrategy ?? .alternate).title).foregroundStyle(UchivaColor.mutedText)
+                        Text((competition.firstServeStrategy ?? .alternate).localizedTitle(locale: locale))
+                            .foregroundStyle(UchivaColor.mutedText)
                     }
                     .listRowBackground(UchivaColor.card)
                     if competition.isOpen && onRoster && competitors.count >= 2 {
-                        Button("Start game", systemImage: "plus") { setup = true }
+                        Button(localized("comp.detail.start_game", locale: locale), systemImage: "plus") { setup = true }
                             .listRowBackground(UchivaColor.card)
                     }
                 }
-                Section("Roster") {
+                Section(localized("comp.detail.roster", locale: locale)) {
                     ForEach(Array(competitors.enumerated()), id: \.element.id) { index, player in
                         HStack(spacing: 10) {
                             PlayerAvatar(player: player, directory: directory, size: 32, tintIndex: index)
@@ -349,7 +358,7 @@ struct CompetitionDetailView: View {
                                 HStack(spacing: 6) {
                                     Text(player.displayName).foregroundStyle(UchivaColor.text)
                                     if player.isOperator {
-                                        Text("Operator")
+                                        Text(localized("role.operator", locale: locale))
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(UchivaColor.action)
                                             .padding(.horizontal, 6)
@@ -357,7 +366,7 @@ struct CompetitionDetailView: View {
                                             .background(UchivaColor.secondary, in: Capsule())
                                     }
                                     if player.isGuest {
-                                        Text("Guest")
+                                        Text(localized("role.guest", locale: locale))
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(UchivaColor.mutedText)
                                             .padding(.horizontal, 6)
@@ -366,14 +375,17 @@ struct CompetitionDetailView: View {
                                     }
                                 }
                                 if player.id == competition.organizer?.id {
-                                    Text("Organizer").font(.caption2).foregroundStyle(UchivaColor.mutedText)
+                                    Text(localized("role.organizer", locale: locale))
+                                        .font(.caption2)
+                                        .foregroundStyle(UchivaColor.mutedText)
                                 }
                             }
                             Spacer()
                             let wins = competition.games?.filter { $0.status == .finished && $0.winnerId == player.id }.count ?? 0
-                            Text(wins == 1 ? "1 win" : "\(wins) wins").foregroundStyle(UchivaColor.mutedText)
+                            Text(localized("comp.detail.wins \(wins)", locale: locale))
+                                .foregroundStyle(UchivaColor.mutedText)
                             if competition.isOpen && player.isOperator && player.id == viewer.id {
-                                Button("Leave op") {
+                                Button(localized("comp.detail.leave_op", locale: locale)) {
                                     Task { await store.leaveOperator(id) }
                                 }
                                 .font(.caption.weight(.semibold))
@@ -384,11 +396,11 @@ struct CompetitionDetailView: View {
                     }
                     if competition.isOpen && viewerMember?.resolvedRole == .player {
                         HStack {
-                            Text("Score games for other players too?")
+                            Text(localized("comp.detail.score_for_others_prompt", locale: locale))
                                 .font(.footnote)
                                 .foregroundStyle(UchivaColor.mutedText)
                             Spacer()
-                            Button("Enable operator") {
+                            Button(localized("comp.detail.enable_operator", locale: locale)) {
                                 Task { await store.joinAsOperator(id) }
                             }
                             .font(.caption.weight(.semibold))
@@ -399,8 +411,8 @@ struct CompetitionDetailView: View {
                     }
                     if competition.isOpen && competition.organizer?.id == viewer.id {
                         HStack {
-                            TextField("Add guest", text: $newGuestName)
-                            Button("Add") {
+                            TextField(localized("comp.detail.add_guest", locale: locale), text: $newGuestName)
+                            Button(localized("common.add", locale: locale)) {
                                 let trimmed = newGuestName.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !trimmed.isEmpty else { return }
                                 newGuestName = ""
@@ -411,40 +423,40 @@ struct CompetitionDetailView: View {
                         .listRowBackground(UchivaColor.card)
                     }
                 }
-                Section("Game history") {
+                Section(localized("comp.detail.game_history", locale: locale)) {
                     ForEach(games.filter { $0.status != .live }) { game in
                         gameRow(game, competition: competition)
                     }
                     if games.allSatisfy({ $0.status == .live }) {
-                        Text(games.isEmpty ? "No games yet" : "No finished or abandoned games yet")
+                        Text(localized(games.isEmpty ? "comp.detail.no_games_yet" : "comp.detail.no_finished_games_yet", locale: locale))
                             .foregroundStyle(UchivaColor.mutedText)
                             .listRowBackground(UchivaColor.card)
                     }
                 }
                 if competition.isOpen, competition.organizer?.id == viewer.id {
                     Section {
-                        Button("End competition", role: .destructive) { end = true }
+                        Button(localized("comp.detail.end_competition", locale: locale), role: .destructive) { end = true }
                             .listRowBackground(UchivaColor.card)
                     }
                 }
             } else if store.problem == nil {
-                ProgressView("Loading competition")
+                ProgressView(localized("comp.detail.loading", locale: locale))
             }
             if let problem = store.problem {
                 Text(problem).font(.callout)
-                Button("Retry") { Task { await store.refreshForDisplay(id) } }
+                Button(localized("common.retry", locale: locale)) { Task { await store.refreshForDisplay(id) } }
             }
         }
         .scrollContentBackground(.hidden)
         .background(UchivaColor.panel)
-        .navigationTitle(store.saved[id]?.name ?? "Competition")
+        .navigationTitle(store.saved[id]?.name ?? localized("create_comp.section.competition", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let competition = store.saved[id], competition.isOpen,
                competition.roster.contains(where: { $0.id == viewer.id }),
                competition.roster.filter(\.isCompetitor).count >= 2 {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Start game", systemImage: "plus") { setup = true }
+                    Button(localized("comp.detail.start_game", locale: locale), systemImage: "plus") { setup = true }
                 }
             }
         }
@@ -458,10 +470,16 @@ struct CompetitionDetailView: View {
                 }
             }
         }
-        .confirmationDialog("End this competition?", isPresented: $end, titleVisibility: .visible) {
-            Button("End competition", role: .destructive) { Task { await store.end(id) } }
+        .confirmationDialog(
+            localized("comp.detail.end_confirm_title", locale: locale),
+            isPresented: $end,
+            titleVisibility: .visible
+        ) {
+            Button(localized("comp.detail.end_competition", locale: locale), role: .destructive) {
+                Task { await store.end(id) }
+            }
         } message: {
-            Text("Unfinished games will be marked abandoned. Their scores will be saved.")
+            Text(localized("comp.detail.end_confirm_message", locale: locale))
         }
     }
 
@@ -469,6 +487,15 @@ struct CompetitionDetailView: View {
         let rosterPlayers = game.players.compactMap { entry in
             competition.roster.first { $0.id == entry.id }
         }
+        let matchup: String = {
+            if game.players.count == 2 {
+                return localized(
+                    "game.matchup \(competition.playerName(game.players[0].id, locale: locale)) \(competition.playerName(game.players[1].id, locale: locale))",
+                    locale: locale
+                )
+            }
+            return game.players.map { competition.playerName($0.id, locale: locale) }.joined(separator: " · ")
+        }()
         return Button {
             openGame(GameReference(competitionId: id, gameId: game.id))
         } label: {
@@ -477,13 +504,13 @@ struct CompetitionDetailView: View {
                     AvatarStack(players: rosterPlayers, directory: directory)
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(game.players.map { competition.playerName($0.id) }.joined(separator: " vs "))
+                    Text(matchup)
                         .font(UchivaFont.subheading(15, relativeTo: .headline))
                         .foregroundStyle(UchivaColor.text)
                     HStack(spacing: 6) {
-                        StatusPill(label: game.result(in: competition), live: game.status == .live, gameStatus: game.status)
+                        StatusPill(label: game.result(in: competition, locale: locale), live: game.status == .live, gameStatus: game.status)
                         if game.isCourtside {
-                            Text("Courtside")
+                            Text(localized("comp.detail.courtside_badge", locale: locale))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(UchivaColor.action)
                         }
@@ -507,6 +534,7 @@ private struct GameSetup: View {
     let store: CompetitionStore
     let started: (GameReference) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var first = ""
     @State private var second = ""
     @State private var target = 11
@@ -538,8 +566,8 @@ private struct GameSetup: View {
     }
 
     private func label(for player: Player) -> String {
-        if player.isGuest { return "\(player.displayName) (Guest)" }
-        if player.isOperator { return "\(player.displayName) (Operator)" }
+        if player.isGuest { return localized("roster.member_guest \(player.displayName)", locale: locale) }
+        if player.isOperator { return localized("roster.member_operator \(player.displayName)", locale: locale) }
         return player.displayName
     }
 
@@ -548,55 +576,55 @@ private struct GameSetup: View {
             Form {
                 if viewerIsOperator {
                     Section {
-                        Label("Operating match · You will keep score", systemImage: "person.badge.shield.checkmark")
+                        Label(localized("game_setup.operating_banner", locale: locale), systemImage: "person.badge.shield.checkmark")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(UchivaColor.action)
                     }
                 }
                 if competitors.count > 2 {
                     if viewerIsOperator {
-                        Picker("Player A", selection: $first) {
-                            Text("Select a player").tag("")
+                        Picker(localized("game_setup.player_a", locale: locale), selection: $first) {
+                            Text(localized("game_setup.select_player", locale: locale)).tag("")
                             ForEach(competitors.filter { $0.id != second }) { Text(label(for: $0)).tag($0.id) }
                         }
-                        Picker("Player B", selection: $second) {
-                            Text("Select a player").tag("")
+                        Picker(localized("game_setup.player_b", locale: locale), selection: $second) {
+                            Text(localized("game_setup.select_player", locale: locale)).tag("")
                             ForEach(competitors.filter { $0.id != first }) { Text(label(for: $0)).tag($0.id) }
                         }
                     } else {
                         HStack {
-                            Text("You")
+                            Text(localized("game_setup.you", locale: locale))
                             Spacer()
                             Text(viewer.displayName).foregroundStyle(UchivaColor.mutedText)
                         }
-                        Picker("Opponent", selection: $second) {
-                            Text("Select a player").tag("")
+                        Picker(localized("game_setup.opponent", locale: locale), selection: $second) {
+                            Text(localized("game_setup.select_player", locale: locale)).tag("")
                             ForEach(competitors.filter { $0.id != viewer.id }) { Text(label(for: $0)).tag($0.id) }
                         }
                     }
-                } else {
-                    Text(competitors.map(label(for:)).joined(separator: " vs "))
+                } else if competitors.count == 2 {
+                    Text(localized("game.matchup \(label(for: competitors[0])) \(label(for: competitors[1]))", locale: locale))
                 }
-                Picker("Play to", selection: $target) {
+                Picker(localized("game_setup.play_to", locale: locale), selection: $target) {
                     Text("11").tag(11)
                     Text("21").tag(21)
                 }
                 .pickerStyle(.segmented)
-                Picker("Scoring", selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
-                    ForEach(availableModes) { Text($0.title).tag($0) }
+                Picker(localized("game_setup.scoring", locale: locale), selection: Binding(get: { scoringMode }, set: { selectedMode = $0 })) {
+                    ForEach(availableModes) { Text($0.localizedTitle(locale: locale)).tag($0) }
                 }
                 if scoringMode == .courtside {
-                    Text("Full-screen split scoreboard on this device; stays off your watch.")
+                    Text(localized("game_setup.courtside_desc", locale: locale))
                         .font(.footnote)
                         .foregroundStyle(UchivaColor.mutedText)
                 } else if !twoWatchAllowed {
-                    Text(involvesGuest ? "Two-watch scoring is unavailable for guest players." : "Two-watch scoring is unavailable when operating for other players.")
+                    Text(localized(involvesGuest ? "game_setup.two_watch_no_guest" : "game_setup.two_watch_no_operator", locale: locale))
                         .font(.footnote)
                         .foregroundStyle(UchivaColor.mutedText)
                 }
                 if let problem = store.problem { Text(problem).foregroundStyle(.secondary) }
             }
-            .navigationTitle("Set up game")
+            .navigationTitle(localized("game_setup.title", locale: locale))
             .task(id: [first, second, String(twoWatchAllowed), String(describing: scenePhase)]) {
                 guard twoWatchAllowed, scenePhase == .active, !first.isEmpty, !second.isEmpty, first != second else { return }
                 let pair = [first, second]
@@ -608,9 +636,11 @@ private struct GameSetup: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localized("common.cancel", locale: locale)) { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") {
+                    Button(localized("common.start", locale: locale)) {
                         Task {
                             if let game = await store.start(competition.id, first: first, second: second, target: target, scoringMode: scoringMode) {
                                 started(game)

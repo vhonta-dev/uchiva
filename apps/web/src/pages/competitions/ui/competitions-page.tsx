@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { useIntl } from "react-intl";
 import { Link, useNavigate } from "react-router";
 import {
   competitionHref,
@@ -16,12 +17,14 @@ import {
   PlayerSearch,
   usePlayerSearch,
 } from "@/entities/player";
+import { formatMediumDate, formatMediumDateTime } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
 
 type RegisteredRole = "player" | "operator";
 
 function CreateCompetitionForm({ organizer }: { organizer: Player }) {
+  const intl = useIntl();
   const organizerId = organizer.id;
   const search = usePlayerSearch(organizerId);
   const frequent = useQuery(rosterSuggestionsQuery(organizerId));
@@ -35,7 +38,11 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
   );
   const [guestDraft, setGuestDraft] = useState("");
   const [guests, setGuests] = useState<string[]>([]);
-  const [guestError, setGuestError] = useState<string>();
+  const [guestErrorId, setGuestErrorId] = useState<
+    | "competitions.guestError.empty"
+    | "competitions.guestError.maxLength"
+    | "competitions.guestError.duplicate"
+  >();
   const client = useQueryClient();
   const navigate = useNavigate();
   const friends = (friendships.data?.relationships ?? [])
@@ -43,7 +50,8 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
     .map(({ playerId, displayName }) => ({ id: playerId, displayName }))
     .sort(
       (a, b) =>
-        a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id),
+        a.displayName.localeCompare(b.displayName, intl.locale) ||
+        a.id.localeCompare(b.id),
     );
   const friendIds = new Set(friends.map(({ id }) => id));
   const opponents = (frequent.data?.players ?? []).filter(
@@ -90,13 +98,16 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
     first &&
     second &&
     (competitorNames.length === 2
-      ? `${first} vs ${second}`
-      : `${first}, ${second} +${competitorNames.length - 2}`);
+      ? intl.formatMessage(
+          { id: "competitions.matchupPair" },
+          { first, second },
+        )
+      : intl.formatMessage(
+          { id: "competitions.matchupMulti" },
+          { first, second, extra: competitorNames.length - 2 },
+        ));
   const suggestion =
-    matchup &&
-    `${matchup} · ${new Intl.DateTimeFormat("en", {
-      dateStyle: "medium",
-    }).format(new Date())}`;
+    matchup && `${matchup} · ${formatMediumDate(intl, new Date())}`;
   const create = useMutation({
     mutationFn: createCompetition,
     onSuccess: (competition) => {
@@ -112,11 +123,11 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
   function addDraftGuest() {
     const trimmed = guestDraft.trim();
     if (!trimmed) {
-      setGuestError("Enter a guest display name.");
+      setGuestErrorId("competitions.guestError.empty");
       return;
     }
     if (trimmed.length > 160) {
-      setGuestError("Enter a guest display name of up to 160 characters.");
+      setGuestErrorId("competitions.guestError.maxLength");
       return;
     }
     if (
@@ -124,12 +135,12 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
         (existing) => existing.toLowerCase() === trimmed.toLowerCase(),
       )
     ) {
-      setGuestError("A guest with this name is already added.");
+      setGuestErrorId("competitions.guestError.duplicate");
       return;
     }
     setGuests((current) => [...current, trimmed]);
     setGuestDraft("");
-    setGuestError(undefined);
+    setGuestErrorId(undefined);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -153,9 +164,11 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
 
   return (
     <form className="panel grid gap-3" onSubmit={submit}>
-      <h2 className="text-lg font-semibold">Create a competition</h2>
+      <h2 className="text-lg font-semibold">
+        {intl.formatMessage({ id: "competitions.createHeading" })}
+      </h2>
       <label className="field">
-        Competition name
+        {intl.formatMessage({ id: "competitions.nameLabel" })}
         <input
           type="text"
           value={name}
@@ -175,19 +188,21 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
         </button>
       )}
       <fieldset className="space-y-1" disabled={create.isPending}>
-        <legend className="text-sm font-medium">Your role</legend>
+        <legend className="text-sm font-medium">
+          {intl.formatMessage({ id: "competitions.yourRole" })}
+        </legend>
         <div className="grid grid-cols-2 gap-2">
           {(
             [
               {
                 value: "player",
-                label: "Player",
-                hint: "Play and keep score",
+                labelId: "competitions.role.player",
+                hintId: "competitions.role.playerHint",
               },
               {
                 value: "operator",
-                label: "Operator",
-                hint: "Play and score for others",
+                labelId: "competitions.role.operator",
+                hintId: "competitions.role.operatorHint",
               },
             ] as const
           ).map((option) => (
@@ -207,9 +222,11 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
                 onChange={() => setOrganizerRole(option.value)}
               />
               <span>
-                <span className="block">{option.label}</span>
+                <span className="block">
+                  {intl.formatMessage({ id: option.labelId })}
+                </span>
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {option.hint}
+                  {intl.formatMessage({ id: option.hintId })}
                 </span>
               </span>
             </label>
@@ -217,7 +234,7 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
         </div>
       </fieldset>
       <label className="field">
-        First serve
+        {intl.formatMessage({ id: "competitions.firstServe" })}
         <select
           value={firstServeStrategy}
           disabled={create.isPending}
@@ -230,49 +247,55 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
         >
           {Object.entries(firstServeOptions).map(([strategy, option]) => (
             <option key={strategy} value={strategy}>
-              {option.label}
+              {intl.formatMessage({ id: option.labelId })}
             </option>
           ))}
         </select>
         <span className="font-normal text-muted-foreground">
-          {firstServeOptions[firstServeStrategy].description}
+          {intl.formatMessage({
+            id: firstServeOptions[firstServeStrategy].descriptionId,
+          })}
         </span>
       </label>
       <fieldset disabled={create.isPending}>
-        <legend className="mb-1 text-sm font-medium">Registered members</legend>
+        <legend className="mb-1 text-sm font-medium">
+          {intl.formatMessage({ id: "competitions.registeredMembers" })}
+        </legend>
         {friendships.isPending && (
-          <Loading>Loading friend suggestions…</Loading>
+          <Loading>
+            {intl.formatMessage({ id: "competitions.loadingFriends" })}
+          </Loading>
         )}
         {friendships.isError && (
           <p className="mb-2 text-sm text-muted-foreground">
-            Friend suggestions are unavailable.
+            {intl.formatMessage({ id: "competitions.friendsUnavailable" })}
           </p>
         )}
         {frequent.isError && (
           <p className="mb-2 text-sm text-muted-foreground">
-            Frequent opponents are unavailable.
+            {intl.formatMessage({ id: "competitions.opponentsUnavailable" })}
           </p>
         )}
         <PlayerSearch search={search} />
         {search.players.length > 0 && results.length === 0 && (
           <p role="status" className="text-sm text-muted-foreground">
-            Matching players are in your suggestions.
+            {intl.formatMessage({ id: "competitions.matchingInSuggestions" })}
           </p>
         )}
         {[
-          { label: "Suggested friends", players: friends },
-          { label: "Frequent opponents", players: opponents },
-          { label: "Selected players", players: selected },
-          { label: "Search results", players: results },
+          { labelId: "competitions.group.friends", players: friends },
+          { labelId: "competitions.group.opponents", players: opponents },
+          { labelId: "competitions.group.selected", players: selected },
+          { labelId: "competitions.group.search", players: results },
         ].map(
           (group) =>
             group.players.length > 0 && (
               <fieldset
-                key={group.label}
+                key={group.labelId}
                 className="mt-2 grid gap-2 sm:grid-cols-2"
               >
                 <legend className="mb-1 text-sm font-medium">
-                  {group.label}
+                  {intl.formatMessage({ id: group.labelId })}
                 </legend>
                 {group.players.map((player) => {
                   const role = selectedRole(player.id);
@@ -303,7 +326,10 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
                       </label>
                       {role !== null && (
                         <select
-                          aria-label={`Role for ${player.displayName}`}
+                          aria-label={intl.formatMessage(
+                            { id: "competitions.roleForPlayerAria" },
+                            { name: player.displayName },
+                          )}
                           className="rounded border bg-background px-2 py-1 text-xs"
                           value={role}
                           onChange={(event) => {
@@ -319,8 +345,16 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
                             );
                           }}
                         >
-                          <option value="player">Player</option>
-                          <option value="operator">Operator</option>
+                          <option value="player">
+                            {intl.formatMessage({
+                              id: "competitions.role.player",
+                            })}
+                          </option>
+                          <option value="operator">
+                            {intl.formatMessage({
+                              id: "competitions.role.operator",
+                            })}
+                          </option>
                         </select>
                       )}
                     </div>
@@ -332,17 +366,21 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
       </fieldset>
       <fieldset className="space-y-2" disabled={create.isPending}>
         <legend className="text-sm font-medium">
-          Guests (no Uchiva account needed)
+          {intl.formatMessage({ id: "competitions.guestsHeading" })}
         </legend>
         <div className="flex flex-wrap gap-2">
           <input
             type="text"
-            aria-label="Guest display name"
-            placeholder="Guest display name"
+            aria-label={intl.formatMessage({
+              id: "competitions.guestNamePlaceholder",
+            })}
+            placeholder={intl.formatMessage({
+              id: "competitions.guestNamePlaceholder",
+            })}
             value={guestDraft}
             onChange={(event) => {
               setGuestDraft(event.target.value);
-              if (guestError) setGuestError(undefined);
+              if (guestErrorId) setGuestErrorId(undefined);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -357,12 +395,12 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
             className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
             onClick={addDraftGuest}
           >
-            + Add guest
+            {intl.formatMessage({ id: "competitions.addGuest" })}
           </button>
         </div>
-        {guestError && (
+        {guestErrorId && (
           <p className="text-sm text-destructive" role="alert">
-            {guestError}
+            {intl.formatMessage({ id: guestErrorId })}
           </p>
         )}
         {guests.length > 0 && (
@@ -373,10 +411,15 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
                 className="inline-flex items-center gap-2 rounded-full border border-dashed px-3 py-1 text-sm"
               >
                 <span>{guestName}</span>
-                <span className="text-xs text-muted-foreground">Guest</span>
+                <span className="text-xs text-muted-foreground">
+                  {intl.formatMessage({ id: "competitions.role.guest" })}
+                </span>
                 <button
                   type="button"
-                  aria-label={`Remove guest ${guestName}`}
+                  aria-label={intl.formatMessage(
+                    { id: "competitions.removeGuestAria" },
+                    { name: guestName },
+                  )}
                   className="rounded-full px-1 text-muted-foreground hover:text-foreground"
                   onClick={() =>
                     setGuests((current) =>
@@ -392,13 +435,15 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
         )}
       </fieldset>
       <p className="text-xs text-muted-foreground">
-        {competitorNames.length}{" "}
-        {competitorNames.length === 1 ? "competitor" : "competitors"} (
-        {selectedPlayerIds.length}{" "}
-        {selectedPlayerIds.length === 1 ? "player" : "players"},{" "}
-        {selectedOperatorIds.length}{" "}
-        {selectedOperatorIds.length === 1 ? "operator" : "operators"},{" "}
-        {guests.length} {guests.length === 1 ? "guest" : "guests"})
+        {intl.formatMessage(
+          { id: "competitions.rosterSummary" },
+          {
+            competitors: competitorNames.length,
+            players: selectedPlayerIds.length,
+            operators: selectedOperatorIds.length,
+            guests: guests.length,
+          },
+        )}
       </p>
       {create.error && <RequestError error={create.error} />}
       <button
@@ -411,28 +456,35 @@ function CreateCompetitionForm({ organizer }: { organizer: Player }) {
           friendships.isPending
         }
       >
-        {create.isPending ? "Creating…" : "Create competition"}
+        {intl.formatMessage({
+          id: create.isPending
+            ? "competitions.creating"
+            : "competitions.create",
+        })}
       </button>
     </form>
   );
 }
 
 export function CompetitionsPage({ organizer }: { organizer: Player }) {
+  const intl = useIntl();
   const competitions = useQuery(competitionsQuery);
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Competitions</h1>
+      <h1 className="text-2xl font-semibold">
+        {intl.formatMessage({ id: "competitions.heading" })}
+      </h1>
       <details
         className="space-y-3"
         open={competitions.data?.competitions.length === 0 || undefined}
       >
         <summary className="action cursor-pointer w-fit list-none">
-          New competition
+          {intl.formatMessage({ id: "competitions.new" })}
         </summary>
         <CreateCompetitionForm key={organizer.id} organizer={organizer} />
       </details>
       {competitions.isPending ? (
-        <Loading>Loading competitions…</Loading>
+        <Loading>{intl.formatMessage({ id: "competitions.loading" })}</Loading>
       ) : competitions.isError ? (
         <RequestError
           error={competitions.error}
@@ -440,7 +492,7 @@ export function CompetitionsPage({ organizer }: { organizer: Player }) {
         />
       ) : competitions.data.competitions.length === 0 ? (
         <p className="text-muted-foreground">
-          Create a competition to invite players and start scoring games.
+          {intl.formatMessage({ id: "competitions.empty" })}
         </p>
       ) : (
         <ul className="grid gap-3">
@@ -465,9 +517,15 @@ export function CompetitionsPage({ organizer }: { organizer: Player }) {
                     {competition.roster
                       .map((player) =>
                         player.role === "guest"
-                          ? `${player.displayName} (Guest)`
+                          ? intl.formatMessage(
+                              { id: "competitions.memberWithGuest" },
+                              { name: player.displayName },
+                            )
                           : player.role === "operator"
-                            ? `${player.displayName} (Operator)`
+                            ? intl.formatMessage(
+                                { id: "competitions.memberWithOperator" },
+                                { name: player.displayName },
+                              )
                             : player.displayName,
                       )
                       .join(", ")}
@@ -476,10 +534,7 @@ export function CompetitionsPage({ organizer }: { organizer: Player }) {
                     dateTime={competition.createdAt}
                     className="block text-sm text-muted-foreground"
                   >
-                    {new Date(competition.createdAt).toLocaleString("en", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
+                    {formatMediumDateTime(intl, competition.createdAt)}
                   </time>
                 </Link>
               </li>

@@ -102,6 +102,7 @@ export class AccountDeletionService implements OnModuleDestroy {
         403,
         "ADMIN_REQUIRED",
         "Owner approval and verified account ownership are required.",
+        { messageKey: "admin.deletion_verification_required" },
       );
     }
     return this.accept(null, playerId, handoffs, {
