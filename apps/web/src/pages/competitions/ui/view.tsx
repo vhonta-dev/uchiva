@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback } from "react";
+import { useIntl } from "react-intl";
 import { Link, useParams } from "react-router";
 import {
   type Competition,
@@ -33,6 +34,7 @@ export function CompetitionView({
     refreshing: boolean,
   ) => ReactNode;
 }) {
+  const intl = useIntl();
   const { id = "" } = useParams();
   const client = useQueryClient();
   const query = useQuery(competitionQuery(id, viewerId));
@@ -78,17 +80,23 @@ export function CompetitionView({
             onClick={refresh}
             disabled={query.isFetching}
           >
-            {query.isFetching ? "Refreshing…" : "Refresh"}
+            {intl.formatMessage({
+              id: query.isFetching ? "app.refreshing" : "app.refresh",
+            })}
           </button>
         )}
       </div>
-      {query.isPending && <Loading>Loading competition…</Loading>}
+      {query.isPending && (
+        <Loading>
+          {intl.formatMessage({ id: "competitions.loadingOne" })}
+        </Loading>
+      )}
       {query.error && !(query.error instanceof CompetitionSnapshotPending) && (
         <RequestError error={query.error} retry={refresh} />
       )}
       {open && !connected && (
         <p role="status" className="text-sm text-muted-foreground">
-          Checking for updates…
+          {intl.formatMessage({ id: "competitions.checkingUpdates" })}
         </p>
       )}
       {!accessDenied &&

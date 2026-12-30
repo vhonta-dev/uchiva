@@ -5,11 +5,12 @@ enum ServeStrategy: String, Codable, CaseIterable, Identifiable {
     case alternate, previousWinner = "previous-winner", random = "random-each-game"
 
     var id: String { rawValue }
-    var title: String {
+
+    func localizedTitle(locale: Locale) -> String {
         switch self {
-        case .alternate: "Alternate"
-        case .previousWinner: "Previous winner"
-        case .random: "Random each game"
+        case .alternate: localized("serve.alternate", locale: locale)
+        case .previousWinner: localized("serve.previous_winner", locale: locale)
+        case .random: localized("serve.random", locale: locale)
         }
     }
 }
@@ -30,8 +31,9 @@ struct Competition: Decodable, Identifiable {
         games?.first(where: { $0.rematchOfId == game.id })
     }
 
-    func playerName(_ id: String) -> String {
-        roster.first(where: { $0.id == id })?.displayName ?? "Player"
+    func playerName(_ id: String, locale: Locale = currentAppLocale()) -> String {
+        roster.first(where: { $0.id == id })?.displayName
+            ?? localized("common.player_fallback", locale: locale)
     }
 
     func applying(_ committed: CompetitionGame, fallbackHistory: CompetitionGame.History? = nil) -> Competition {
@@ -78,6 +80,32 @@ struct CompetitionGame: Decodable, Identifiable {
     struct Correction: Decodable {
         let targetId: String
         let label: String
+        let kind: String?
+        let playerName: String?
+
+        init(targetId: String, label: String, kind: String? = nil, playerName: String? = nil) {
+            self.targetId = targetId
+            self.label = label
+            self.kind = kind
+            self.playerName = playerName
+        }
+
+        func localizedLabel(locale: Locale) -> String {
+            if kind == "abandon" || (kind == nil && label == "Abandon game") {
+                return localized("game.abandon_game", locale: locale)
+            }
+            if kind == "award_point" {
+                if let playerName, !playerName.isEmpty {
+                    return localized("game.correction.point_for \(playerName)", locale: locale)
+                }
+            } else if kind == nil, label.hasPrefix("Point for ") {
+                let extracted = String(label.dropFirst("Point for ".count))
+                if !extracted.isEmpty {
+                    return localized("game.correction.point_for \(extracted)", locale: locale)
+                }
+            }
+            return label
+        }
     }
 
     let id: String
@@ -132,11 +160,17 @@ struct CompetitionGame: Decodable, Identifiable {
         return ScoringRules.nextServer(first: firstServerId, players: players.map(\.id), scores: players.map(\.score), target: target)
     }
 
-    func result(in competition: Competition) -> String {
+    func result(in competition: Competition, locale: Locale = currentAppLocale()) -> String {
         switch status {
-        case .live: "Live"
-        case .abandoned: "Abandoned"
-        case .finished: winnerId.map { "\(competition.playerName($0)) wins" } ?? (tied ? "Game tied" : "Game finished")
+        case .live:
+            return localized("game.status.live", locale: locale)
+        case .abandoned:
+            return localized("game.status.abandoned", locale: locale)
+        case .finished:
+            if let winnerId {
+                return localized("game.status.winner \(competition.playerName(winnerId, locale: locale))", locale: locale)
+            }
+            return localized(tied ? "game.status.tied" : "game.status.finished", locale: locale)
         }
     }
 }
@@ -161,16 +195,29 @@ struct GameCommand: Equatable {
         case points, undo, redo, scorer, abandon, rematch, dismiss
         case scoringMode = "scoring-mode"
 
-        var label: String {
+        func localizedLabel(locale: Locale) -> String {
             switch self {
-            case .points: "Score point"
-            case .undo: "Undo"
-            case .redo: "Redo"
-            case .scorer: "Take over scoring"
-            case .abandon: "Abandon game"
-            case .rematch: "Rematch"
-            case .dismiss: "Finish"
-            case .scoringMode: "Change scoring mode"
+            case .points: localized("game.plus_one_point", locale: locale)
+            case .undo: localized("game.undo", locale: locale)
+            case .redo: localized("game.redo", locale: locale)
+            case .scorer: localized("game.take_over_scoring", locale: locale)
+            case .abandon: localized("game.abandon_game", locale: locale)
+            case .rematch: localized("game.rematch", locale: locale)
+            case .dismiss: localized("game.finish", locale: locale)
+            case .scoringMode: localized("game_setup.scoring", locale: locale)
+            }
+        }
+
+        func localizedRetryLabel(locale: Locale) -> String {
+            switch self {
+            case .points: localized("game.retry_action.points", locale: locale)
+            case .undo: localized("game.retry_action.undo", locale: locale)
+            case .redo: localized("game.retry_action.redo", locale: locale)
+            case .scorer: localized("game.retry_action.scorer", locale: locale)
+            case .abandon: localized("game.retry_action.abandon", locale: locale)
+            case .rematch: localized("game.retry_action.rematch", locale: locale)
+            case .dismiss: localized("game.retry_action.dismiss", locale: locale)
+            case .scoringMode: localized("game.retry_action.scoring_mode", locale: locale)
             }
         }
     }

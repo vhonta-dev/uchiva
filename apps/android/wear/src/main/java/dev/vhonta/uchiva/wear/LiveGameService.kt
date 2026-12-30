@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import dev.vhonta.uchiva.wear.ui.i18n.WatchLanguageStore
 
 /**
  * Keeps a live game in front. The Ongoing Activity stops the system from returning to the watch face
@@ -23,10 +24,16 @@ class LiveGameService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val status = intent?.getStringExtra(EXTRA_STATUS) ?: "Live game"
+        val localized = WatchLanguageStore(applicationContext).localizedContext(this)
+        val status = intent?.getStringExtra(EXTRA_STATUS)
+            ?: localized.getString(R.string.live_game_status_default)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Live game", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(
+                CHANNEL,
+                localized.getString(R.string.live_game_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
                 setShowBadge(false)
             },
         )
@@ -37,7 +44,7 @@ class LiveGameService : Service() {
         )
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_live_game)
-            .setContentTitle("Uchiva")
+            .setContentTitle(localized.getString(R.string.app_name))
             .setContentText(status)
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)

@@ -1,3 +1,4 @@
+import { ApiError } from "@/shared/api/request";
 import {
   deletePushSubscription,
   fetchPushPublicKey,
@@ -65,7 +66,11 @@ function subscriptionBody(
   const p256dh = keys?.p256dh;
   const auth = keys?.auth;
   if (!endpoint || !p256dh || !auth)
-    throw new Error("This browser could not set up alerts. Try again.");
+    throw new ApiError(
+      "This browser could not set up alerts. Try again.",
+      0,
+      "PUSH_SETUP_FAILED",
+    );
   return { endpoint, keys: { p256dh, auth } };
 }
 
@@ -77,8 +82,10 @@ export async function enableSwitchHandsAlerts(
   permission: Promise<NotificationPermission>,
 ) {
   if ((await permission) !== "granted")
-    throw new Error(
+    throw new ApiError(
       "Notifications are blocked. Allow them for Uchiva in your device settings, then try again.",
+      0,
+      "PUSH_BLOCKED",
     );
   await registerServiceWorker();
   const registration = await navigator.serviceWorker.ready;

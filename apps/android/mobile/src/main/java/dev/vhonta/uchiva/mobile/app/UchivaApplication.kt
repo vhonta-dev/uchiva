@@ -7,6 +7,7 @@ import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
 import dev.vhonta.uchiva.mobile.data.players.PlayerRepository
 import dev.vhonta.uchiva.mobile.data.session.SessionRepository
 import dev.vhonta.uchiva.mobile.data.watch.WatchScoreboardBridge
+import dev.vhonta.uchiva.mobile.ui.i18n.AppLanguageStore
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ class UchivaApplication : Application() {
     internal val players = PlayerRepository()
     internal val competitions = CompetitionRepository()
     internal val invitations = GameInvitationRepository()
+    internal val language by lazy { AppLanguageStore(this) }
     internal val session by lazy {
         SessionState(SessionRepository(this), players)
     }

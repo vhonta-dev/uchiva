@@ -66,7 +66,12 @@ struct KeychainCredentials: CredentialStore {
 
     private func check(_ status: OSStatus) throws {
         if status != errSecSuccess {
-            throw APIError(status: 0, code: nil, message: "Uchiva could not access its Keychain. Unlock the iPhone and try again.")
+            throw APIError(
+                status: 0,
+                code: nil,
+                message: "Uchiva could not access its Keychain. Unlock the iPhone and try again.",
+                messageKey: "client.keychain_unavailable"
+            )
         }
     }
 }

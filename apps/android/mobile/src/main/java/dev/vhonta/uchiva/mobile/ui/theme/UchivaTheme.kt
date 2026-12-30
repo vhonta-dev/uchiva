@@ -22,9 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.annotation.StringRes
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -255,12 +257,12 @@ internal fun uchivaCardColors(): CardColors =
 internal fun uchivaCardBorder(): BorderStroke =
     BorderStroke(1.dp, LocalUchivaPalette.current.border)
 
-internal enum class UchivaStatus(val label: String) {
-    Open("Open"),
-    Ended("Ended"),
-    Live("Live"),
-    Finished("Finished"),
-    Abandoned("Abandoned"),
+internal enum class UchivaStatus(@param:StringRes val labelRes: Int) {
+    Open(R.string.status_open),
+    Ended(R.string.status_ended),
+    Live(R.string.status_live),
+    Finished(R.string.status_finished),
+    Abandoned(R.string.status_abandoned),
 }
 
 internal val CompetitionGameStatus.badge: UchivaStatus
@@ -274,7 +276,7 @@ internal val CompetitionGameStatus.badge: UchivaStatus
 internal fun StatusBadge(
     status: UchivaStatus,
     modifier: Modifier = Modifier,
-    label: String = status.label,
+    label: String = stringResource(status.labelRes),
     showDot: Boolean = status == UchivaStatus.Live || status == UchivaStatus.Open,
 ) {
     val palette = LocalUchivaPalette.current

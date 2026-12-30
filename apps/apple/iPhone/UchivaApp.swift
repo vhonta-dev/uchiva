@@ -4,6 +4,7 @@ import UchivaCore
 
 @main
 struct UchivaApp: App {
+    @State private var localeStore = LocaleStore.shared
     @State private var session: SessionStore?
     @State private var bridge: PhoneWatchBridge?
     @State private var deepLinkGame: GameReference?
@@ -15,9 +16,16 @@ struct UchivaApp: App {
     }
 
     var body: some Scene {
+        let locale = localeStore.effectiveLocale
         WindowGroup {
-            if let session, let bridge {
-                PhoneShell(session: session, bridge: bridge, deepLinkGame: $deepLinkGame)
+            Group {
+                if let session, let bridge {
+                    PhoneShell(
+                        session: session,
+                        bridge: bridge,
+                        localeStore: localeStore,
+                        deepLinkGame: $deepLinkGame
+                    )
                     .tint(UchivaColor.action)
                     .onOpenURL { url in
                         if let reference = parseGameDeepLink(url) {
@@ -26,12 +34,15 @@ struct UchivaApp: App {
                             _ = GIDSignIn.sharedInstance.handle(url)
                         }
                     }
-            } else {
-                ContentUnavailableView(
-                    "Uchiva unavailable", systemImage: "exclamationmark.triangle",
-                    description: Text("Configure a valid HTTPS server in the app’s build settings.")
-                )
+                } else {
+                    ContentUnavailableView(
+                        localized("app.unavailable.title", locale: locale),
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(localized("app.unavailable.description", locale: locale))
+                    )
+                }
             }
+            .environment(\.locale, locale)
         }
     }
 
@@ -47,14 +58,22 @@ struct UchivaApp: App {
 private struct PhoneShell: View {
     let session: SessionStore
     let bridge: PhoneWatchBridge
+    let localeStore: LocaleStore
     @Binding var deepLinkGame: GameReference?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     @State private var displayName = ""
 
     var body: some View {
         Group {
             if let player = session.player {
-                Dashboard(session: session, player: player, bridge: bridge, deepLinkGame: $deepLinkGame).id(session.scope)
+                Dashboard(
+                    session: session,
+                    player: player,
+                    bridge: bridge,
+                    localeStore: localeStore,
+                    deepLinkGame: $deepLinkGame
+                ).id(session.scope)
             } else {
                 signIn
             }
@@ -74,15 +93,25 @@ private struct PhoneShell: View {
             }
         }
         .task(id: scenePhase) {
-            if scenePhase == .active { await session.restore() }
+            if scenePhase == .active {
+                localeStore.refreshSystemLocale()
+                await session.restore()
+            }
         }
     }
 
     private var signIn: some View {
         ScrollView {
             VStack(spacing: 20) {
+                HStack {
+                    Spacer()
+                    SignInLanguagePicker(localeStore: localeStore)
+                }
+
                 if session.busy {
-                    ProgressView().progressViewStyle(.linear).accessibilityLabel("Loading")
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .accessibilityLabel(localized("common.loading", locale: locale))
                 }
 
                 VStack(spacing: 10) {
@@ -95,12 +124,12 @@ private struct PhoneShell: View {
                     Text("Uchiva")
                         .font(UchivaFont.heading(28, relativeTo: .largeTitle))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Keep score and follow your competitions.")
+                    Text(localized("signin.tagline", locale: locale))
                         .font(.subheadline)
                         .foregroundStyle(UchivaColor.mutedText)
                         .multilineTextAlignment(.center)
                 }
-                .padding(.top, 36)
+                .padding(.top, 12)
 
                 if let message = session.message {
                     Text(message)
@@ -114,31 +143,40 @@ private struct PhoneShell: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let registration = session.registration {
                         if let approval = registration.approval {
-                            Text("Account approval").font(UchivaFont.heading(20, relativeTo: .title3))
-                            Text(approval.message).foregroundStyle(UchivaColor.mutedText)
-                            Button("Check approval") { Task { await session.register(nil) } }
-                                .buttonStyle(.borderedProminent)
-                                .frame(maxWidth: .infinity)
+                            Text(localized("signin.approval.title", locale: locale))
+                                .font(UchivaFont.heading(20, relativeTo: .title3))
+                            Text(approval.localizedMessage(locale: locale))
+                                .foregroundStyle(UchivaColor.mutedText)
+                            Button(localized("signin.approval.check", locale: locale)) {
+                                Task { await session.register(nil) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity)
                         } else {
-                            Text("Create your player profile").font(UchivaFont.heading(20, relativeTo: .title3))
+                            Text(localized("signin.register.title", locale: locale))
+                                .font(UchivaFont.heading(20, relativeTo: .title3))
                             Text(registration.email).foregroundStyle(UchivaColor.mutedText)
-                            TextField("Display name", text: $displayName)
+                            TextField(localized("signin.register.display_name", locale: locale), text: $displayName)
                                 .textFieldStyle(.roundedBorder)
                                 .textContentType(.nickname)
                                 .onChange(of: registration.registrationToken) { _, _ in displayName = "" }
-                            Button("Create profile") { Task { await session.register(displayName) } }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                .frame(maxWidth: .infinity)
-                        }
-                        Button("Cancel", role: .cancel) { Task { await session.signOut() } }
+                            Button(localized("signin.register.submit", locale: locale)) {
+                                Task { await session.register(displayName) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .frame(maxWidth: .infinity)
+                        }
+                        Button(localized("common.cancel", locale: locale), role: .cancel) {
+                            Task { await session.signOut() }
+                        }
+                        .frame(maxWidth: .infinity)
                     } else {
                         VStack(spacing: 12) {
-                            Text("Sign in to Uchiva")
+                            Text(localized("signin.heading", locale: locale))
                                 .font(UchivaFont.heading(20, relativeTo: .title3))
                             Button { Task { await session.signIn(.google) } } label: {
-                                Text("Continue with Google")
+                                Text(localized("signin.google", locale: locale))
                                     .font(.headline)
                                     .foregroundStyle(UchivaColor.text)
                                     .frame(maxWidth: .infinity)
@@ -148,7 +186,7 @@ private struct PhoneShell: View {
                             .tint(UchivaColor.secondary)
                             AppleSignInButton { Task { await session.signIn(.apple) } }
                                 .frame(height: 48)
-                            Text("If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).")
+                            Text(localized("signin.support", locale: locale))
                                 .font(.footnote)
                                 .foregroundStyle(UchivaColor.mutedText)
                                 .multilineTextAlignment(.center)
@@ -165,10 +203,10 @@ private struct PhoneShell: View {
 
                 HStack(spacing: 18) {
                     if let privacy = try? session.api.url("/privacy") {
-                        Link("Privacy policy", destination: privacy).font(.footnote)
+                        Link(localized("link.privacy", locale: locale), destination: privacy).font(.footnote)
                     }
                     if let deletion = try? session.api.url("/delete-account") {
-                        Link("Delete account", destination: deletion).font(.footnote)
+                        Link(localized("link.delete_account", locale: locale), destination: deletion).font(.footnote)
                     }
                 }
                 .padding(.top, 4)

@@ -1,38 +1,11 @@
 import { useId, useState } from "react";
+import { useIntl } from "react-intl";
+import { formatTrendPeriod } from "@/shared/i18n";
 import { chartScale, useChartWidth } from "@/shared/ui/chart";
 import type { HeadToHead, Pair, Trend } from "../model/stats";
 import { MetricTable } from "./metric-table";
 
 const CHART_PERIODS = 12;
-
-function winLabel(count: number) {
-  return `${count} ${count === 1 ? "win" : "wins"}`;
-}
-
-function periodLabel(period: string) {
-  const week = /^(\d{4})-W(\d{2})$/.exec(period);
-  if (week) {
-    const monday = new Date(Date.UTC(Number(week[1]), 0, 4));
-    monday.setUTCDate(
-      monday.getUTCDate() -
-        ((monday.getUTCDay() + 6) % 7) +
-        (Number(week[2]) - 1) * 7,
-    );
-    return new Intl.DateTimeFormat("en", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(monday);
-  }
-  if (/^\d{4}-\d{2}$/.test(period)) {
-    return new Intl.DateTimeFormat("en", {
-      month: "short",
-      year: "2-digit",
-      timeZone: "UTC",
-    }).format(new Date(`${period}-01T00:00:00Z`));
-  }
-  return period;
-}
 
 function WinTrend({
   periods,
@@ -41,11 +14,15 @@ function WinTrend({
   periods: Trend[];
   names: Pair<string>;
 }) {
+  const intl = useIntl();
   const title = useId();
   const description = useId();
   const [plot, width] = useChartWidth();
   const last = periods.at(-1);
   if (!last) return null;
+
+  const winLabel = (count: number) =>
+    intl.formatMessage({ id: "competitionDetail.winsCount" }, { count });
 
   const plotted = periods.slice(-CHART_PERIODS);
   const totals = plotted.reduce(
@@ -72,8 +49,10 @@ function WinTrend({
   return (
     <figure className="max-w-2xl space-y-3">
       <p className="text-sm text-muted-foreground">
-        {totals.games} {totals.games === 1 ? "game" : "games"} ·{" "}
-        {plotted.length} {plotted.length === 1 ? "period" : "periods"} shown
+        {intl.formatMessage(
+          { id: "stats.trendsSummary" },
+          { games: totals.games, periods: plotted.length },
+        )}
       </p>
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
         <span className="wrap-anywhere text-[var(--uchiva-chart-first)]">
@@ -99,10 +78,20 @@ function WinTrend({
           aria-labelledby={title}
           aria-describedby={description}
         >
-          <title id={title}>Game wins by period</title>
+          <title id={title}>
+            {intl.formatMessage({ id: "stats.trendsChartTitle" })}
+          </title>
           <desc id={description}>
-            Latest period {last.period}. {names.v} won {last.wins.v} and{" "}
-            {names.o} won {last.wins.o}. The table contains every period.
+            {intl.formatMessage(
+              { id: "stats.trendsChartDesc" },
+              {
+                period: last.period,
+                firstName: names.v,
+                firstWins: last.wins.v,
+                secondName: names.o,
+                secondWins: last.wins.o,
+              },
+            )}
           </desc>
           {ticks.map((tick) => (
             <g key={tick}>
@@ -176,7 +165,7 @@ function WinTrend({
                     fontSize="12"
                     fill="var(--uchiva-chart-axis)"
                   >
-                    {periodLabel(period)}
+                    {formatTrendPeriod(intl, period)}
                   </text>
                 )}
               </g>
@@ -185,7 +174,9 @@ function WinTrend({
         </svg>
       </div>
       <p className="border-t pt-2 text-sm text-muted-foreground">
-        <strong className="text-foreground">{periodLabel(last.period)}</strong>{" "}
+        <strong className="text-foreground">
+          {formatTrendPeriod(intl, last.period)}
+        </strong>{" "}
         · {names.v} {winLabel(last.wins.v)} · {names.o} {winLabel(last.wins.o)}
       </p>
     </figure>
@@ -199,15 +190,18 @@ export function Trends({
   trends: HeadToHead["trends"];
   names: Pair<string>;
 }) {
+  const intl = useIntl();
   const [period, setPeriod] = useState<"weeks" | "months">("weeks");
   const rows = trends[period];
   return (
     <section className="panel space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Trends</h2>
+        <h2 className="text-lg font-semibold">
+          {intl.formatMessage({ id: "stats.trendsHeading" })}
+        </h2>
         <fieldset
           className="flex gap-1 rounded-lg bg-secondary p-1"
-          aria-label="Trend period"
+          aria-label={intl.formatMessage({ id: "stats.trendPeriodAria" })}
         >
           {(["weeks", "months"] as const).map((value) => (
             <button
@@ -217,23 +211,34 @@ export function Trends({
               onClick={() => setPeriod(value)}
               className="min-h-11 rounded-md px-3 text-sm font-medium aria-pressed:bg-card aria-pressed:shadow-sm"
             >
-              {value === "weeks" ? "By week" : "By month"}
+              {intl.formatMessage({
+                id: value === "weeks" ? "stats.byWeek" : "stats.byMonth",
+              })}
             </button>
           ))}
         </fieldset>
       </div>
       <WinTrend periods={rows} names={names} />
       <MetricTable
-        label={
-          period === "weeks" ? "ISO week results" : "Calendar month results"
-        }
+        label={intl.formatMessage({
+          id:
+            period === "weeks"
+              ? "stats.trendsWeekTable"
+              : "stats.trendsMonthTable",
+        })}
         columns={[
-          "Period",
-          "Games",
-          `${names.v} wins`,
-          `${names.o} wins`,
-          `${names.v} points`,
-          `${names.o} points`,
+          intl.formatMessage({ id: "stats.col.period" }),
+          intl.formatMessage({ id: "stats.col.games" }),
+          intl.formatMessage({ id: "stats.col.playerWins" }, { name: names.v }),
+          intl.formatMessage({ id: "stats.col.playerWins" }, { name: names.o }),
+          intl.formatMessage(
+            { id: "stats.col.playerPoints" },
+            { name: names.v },
+          ),
+          intl.formatMessage(
+            { id: "stats.col.playerPoints" },
+            { name: names.o },
+          ),
         ]}
         rows={[...rows].reverse().map((row) => ({
           label: row.period,

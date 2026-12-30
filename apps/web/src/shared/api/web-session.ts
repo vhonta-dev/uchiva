@@ -1,3 +1,5 @@
+import { ApiError } from "./request";
+
 const storagePrefix = "uchiva";
 const renewalKey = `${storagePrefix}-renewal`;
 export const signOutKey = `${storagePrefix}-signed-out`;
@@ -39,8 +41,10 @@ export async function initializeWebSessions(signal: AbortSignal) {
     !response.headers.get("content-type")?.includes("application/json") ||
     (await response.json()).enabled !== true
   ) {
-    throw new Error(
+    throw new ApiError(
       "This server is not ready for Firebase sign-in. Try again on the current Uchiva origin.",
+      0,
+      "FIREBASE_SESSION_CONFIG_UNAVAILABLE",
     );
   }
   enabled = true;
@@ -96,8 +100,10 @@ export async function signOutWeb() {
       redirect: "manual",
     });
     if (!response.ok)
-      throw new Error(
+      throw new ApiError(
         "You’re signed out on this tab. Try again to finish signing out on the server.",
+        response.status,
+        "SIGN_OUT_INCOMPLETE",
       );
     remove(renewalKey);
     store(signOutKey, "1");

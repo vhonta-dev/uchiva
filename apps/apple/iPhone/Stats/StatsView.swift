@@ -55,6 +55,7 @@ struct StatsView: View {
     let viewer: Player
     let open: (StatsGame, String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
     @State private var opponents: [Player]?
     @State private var selected = ""
     @State private var selectedRecord: HeadToHead?
@@ -62,7 +63,7 @@ struct StatsView: View {
     @State private var history: [String?] = [nil]
     @State private var loadedOpponent: String?
     @State private var loading = false
-    @State private var problem: String?
+    @State private var lastError: Error?
     @State private var retry = 0
 
     var body: some View {
@@ -70,77 +71,93 @@ struct StatsView: View {
             if let opponents {
                 if opponents.isEmpty {
                     ContentUnavailableView(
-                        "No head-to-head stats yet",
+                        localized("stats.empty.title", locale: locale),
                         systemImage: "chart.bar.xaxis",
-                        description: Text("Finish a game to see it here.")
+                        description: Text(localized("stats.empty.description", locale: locale))
                     )
                     .listRowBackground(Color.clear)
                 } else {
-                    Picker("Opponent", selection: $selected) {
+                    Picker(localized("game_setup.opponent", locale: locale), selection: $selected) {
                         ForEach(opponents) { Text($0.displayName).tag($0.id) }
                     }
                     .listRowBackground(UchivaColor.card)
                 }
-            } else if problem == nil {
-                ProgressView("Loading opponents").listRowBackground(UchivaColor.card)
+            } else if lastError == nil {
+                ProgressView(localized("stats.loading_opponents", locale: locale)).listRowBackground(UchivaColor.card)
             }
 
             if loadedOpponent == selected, let record = selectedRecord?.record,
                let name = opponents?.first(where: { $0.id == selected })?.displayName {
-                Section("Head-to-head") {
+                Section(localized("stats.head_to_head", locale: locale)) {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 8))
                         : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
                     layout {
-                        playerRecord("\(viewer.displayName) (you)", wins: record.wins.v, points: record.points.v,
-                                     rate: record.pointShare.v, streak: record.longestStreak.v, side: 0)
-                        playerRecord(name, wins: record.wins.o, points: record.points.o,
-                                     rate: record.pointShare.o, streak: record.longestStreak.o, side: 1)
+                        playerRecord(
+                            localized("stats.you_name \(viewer.displayName)", locale: locale),
+                            wins: record.wins.v,
+                            points: record.points.v,
+                            rate: record.pointShare.v,
+                            streak: record.longestStreak.v,
+                            side: 0
+                        )
+                        playerRecord(
+                            name,
+                            wins: record.wins.o,
+                            points: record.points.o,
+                            rate: record.pointShare.o,
+                            streak: record.longestStreak.o,
+                            side: 1
+                        )
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                     .listRowBackground(UchivaColor.card)
                     if let streak = record.currentStreak {
-                        LabeledContent("Current win streak", value: "\(streak.side == "v" ? viewer.displayName : name) · \(streak.length)")
-                            .listRowBackground(UchivaColor.card)
+                        LabeledContent(
+                            localized("stats.current_win_streak", locale: locale),
+                            value: "\(streak.side == "v" ? viewer.displayName : name) · \(streak.length)"
+                        )
+                        .listRowBackground(UchivaColor.card)
                     }
                     if record.games < 5 {
-                        Text("Rates need at least five finished games.")
+                        Text(localized("stats.rates_min_games", locale: locale))
                             .font(.footnote)
                             .foregroundStyle(UchivaColor.mutedText)
                             .listRowBackground(UchivaColor.card)
                     }
                     if let form = selectedRecord?.form, !form.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Recent form").font(.subheadline.weight(.semibold))
+                            Text(localized("stats.recent_form", locale: locale)).font(.subheadline.weight(.semibold))
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 28), spacing: 4)], alignment: .leading, spacing: 4) {
                                 ForEach(Array(form.prefix(10).enumerated()), id: \.offset) { _, result in
                                     let won = result.winner == "v"
-                                    Text(won ? "W" : "L")
+                                    Text(localized(won ? "stats.win_letter" : "stats.loss_letter", locale: locale))
                                         .font(.caption.weight(.bold)).frame(minWidth: 28, minHeight: 28)
                                         .foregroundStyle(won ? UchivaColor.openFg : UchivaColor.abandonedFg)
                                         .background(won ? UchivaColor.openBg : UchivaColor.abandonedBg,
                                                     in: RoundedRectangle(cornerRadius: 8))
-                                        .accessibilityLabel(won ? "Win" : "Loss")
+                                        .accessibilityLabel(localized(won ? "stats.win" : "stats.loss", locale: locale))
                                 }
                             }
-                            .accessibilityLabel("Recent results, newest first")
+                            .accessibilityLabel(localized("stats.recent_results_a11y", locale: locale))
                         }
                         .listRowBackground(UchivaColor.card)
                     }
                 }
                 if let trends = selectedRecord?.trends, !trends.weeks.isEmpty || !trends.months.isEmpty {
-                    Section("Trends") {
+                    Section(localized("stats.trends", locale: locale)) {
                         WinTrends(weeks: trends.weeks, months: trends.months, viewer: viewer.displayName, opponent: name)
                             .listRowBackground(UchivaColor.card)
                     }
                 }
                 if let page {
-                    Section("Finished games") {
+                    Section(localized("stats.finished_games", locale: locale)) {
                         ForEach(page.games) { game in
                             Button { open(game, name) } label: {
                                 HStack(spacing: 10) {
                                     let won = game.winner == "v"
-                                    Text(won ? "Win" : "Loss").font(.caption.weight(.semibold))
+                                    Text(localized(won ? "stats.win" : "stats.loss", locale: locale))
+                                        .font(.caption.weight(.semibold))
                                         .padding(.horizontal, 8).padding(.vertical, 4)
                                         .foregroundStyle(won ? UchivaColor.openFg : UchivaColor.abandonedFg)
                                         .background(won ? UchivaColor.openBg : UchivaColor.abandonedBg, in: Capsule())
@@ -155,9 +172,10 @@ struct StatsView: View {
                             .listRowBackground(UchivaColor.card)
                         }
                         HStack {
-                            Button("Newer") { move(to: Array(history.dropLast())) }.disabled(history.count <= 1)
+                            Button(localized("stats.newer", locale: locale)) { move(to: Array(history.dropLast())) }
+                                .disabled(history.count <= 1)
                             Spacer()
-                            Button("Older") {
+                            Button(localized("stats.older", locale: locale)) {
                                 if let cursor = page.nextGameCursor { move(to: history + [cursor]) }
                             }
                             .disabled(page.nextGameCursor == nil)
@@ -168,11 +186,14 @@ struct StatsView: View {
                     }
                 }
             } else if loading {
-                ProgressView("Loading games").listRowBackground(UchivaColor.card)
+                ProgressView(localized("stats.loading_games", locale: locale)).listRowBackground(UchivaColor.card)
             }
-            if let problem {
-                Text(problem).foregroundStyle(.secondary).listRowBackground(UchivaColor.card)
-                Button("Retry") { retry += 1 }.listRowBackground(UchivaColor.card)
+            if let lastError {
+                Text(localizedErrorText(lastError, locale: locale))
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(UchivaColor.card)
+                Button(localized("common.retry", locale: locale)) { retry += 1 }
+                    .listRowBackground(UchivaColor.card)
             }
         }
         .scrollContentBackground(.hidden)
@@ -196,18 +217,25 @@ struct StatsView: View {
             Text(name)
                 .font(UchivaFont.subheading(15, relativeTo: .headline))
                 .foregroundStyle(UchivaColor.text)
-            Text("\(wins) \(wins == 1 ? "win" : "wins")")
+            Text(localized("comp.detail.wins \(wins)", locale: locale))
                 .font(UchivaFont.score(30, relativeTo: .title)).monospacedDigit()
                 .foregroundStyle(side == 0 ? UchivaColor.chartFirst : UchivaColor.chartSecond)
-            Text("\(points) points").font(.subheadline).foregroundStyle(UchivaColor.text)
+            Text(localized("stats.points_count \(points)", locale: locale))
+                .font(.subheadline)
+                .foregroundStyle(UchivaColor.text)
             if let rate {
-                Text("\(rate.formatted(.percent.precision(.fractionLength(1)))) point share")
+                let formattedRate = rate.formatted(FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(1)).locale(locale))
+                Text(localized("stats.point_share \(formattedRate)", locale: locale))
                     .font(.caption)
                     .foregroundStyle(UchivaColor.mutedText)
             } else {
-                Text("Not enough games yet").font(.footnote).foregroundStyle(UchivaColor.mutedText)
+                Text(localized("stats.not_enough_games", locale: locale))
+                    .font(.footnote)
+                    .foregroundStyle(UchivaColor.mutedText)
             }
-            Text("Longest streak \(streak)").font(.footnote).foregroundStyle(UchivaColor.mutedText)
+            Text(localized("stats.longest_streak \(streak)", locale: locale))
+                .font(.footnote)
+                .foregroundStyle(UchivaColor.mutedText)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -224,14 +252,14 @@ struct StatsView: View {
             let result: Result = try await session.authorized { try await session.api.get("/api/stats/opponents", token: $0) }
             opponents = result.opponents
             if !result.opponents.contains(where: { $0.id == selected }) { selected = result.opponents.first?.id ?? "" }
-            problem = nil
+            lastError = nil
         } catch is CancellationError { }
-        catch { problem = error.localizedDescription }
+        catch { lastError = error }
     }
 
     private func loadPair(_ opponent: String) async {
         loading = true
-        problem = nil
+        lastError = nil
         defer { if selected == opponent { loading = false } }
         do {
             let record: HeadToHead = try await session.authorized {
@@ -246,7 +274,7 @@ struct StatsView: View {
             loadedOpponent = opponent
             history = [nil]
         } catch is CancellationError { }
-        catch { if selected == opponent { problem = error.localizedDescription } }
+        catch { if selected == opponent { lastError = error } }
     }
 
     private func move(to stack: [String?]) {
@@ -271,9 +299,9 @@ struct StatsView: View {
                 guard opponent == selected else { return }
                 page = older
                 history = stack
-                problem = nil
+                lastError = nil
             } catch {
-                if opponent == selected { problem = error.localizedDescription }
+                if opponent == selected { lastError = error }
             }
         }
     }
@@ -284,14 +312,18 @@ struct StatsGameView: View {
     let viewer: String
     let opponent: String
     let open: () -> Void
+    @Environment(\.locale) private var locale
 
     var body: some View {
         List {
-            Section("Result") {
-                LabeledContent(game.winner == "v" ? "\(viewer) won" : "\(opponent) won", value: "\(game.points.v) – \(game.points.o)")
-                    .listRowBackground(UchivaColor.card)
+            Section(localized("stats.result", locale: locale)) {
+                LabeledContent(
+                    localized("stats.player_won \(game.winner == "v" ? viewer : opponent)", locale: locale),
+                    value: "\(game.points.v) – \(game.points.o)"
+                )
+                .listRowBackground(UchivaColor.card)
             }
-            Section("Rally progression") {
+            Section(localized("stats.rally_progression", locale: locale)) {
                 if !game.progression.isEmpty {
                     ScoreProgressionChart(
                         players: [("v", viewer), ("o", opponent)],
@@ -300,24 +332,34 @@ struct StatsGameView: View {
                     )
                     .listRowBackground(UchivaColor.card)
                 } else {
-                    Text("No rallies recorded.").foregroundStyle(UchivaColor.mutedText)
+                    Text(localized("stats.no_rallies_recorded", locale: locale))
+                        .foregroundStyle(UchivaColor.mutedText)
                         .listRowBackground(UchivaColor.card)
                 }
             }
-            Section("Game details") {
-                LabeledContent("Lead changes", value: "\(game.leadChanges)").listRowBackground(UchivaColor.card)
-                LabeledContent("Largest lead", value: "\(viewer) \(game.biggestLead.v) · \(opponent) \(game.biggestLead.o)")
+            Section(localized("stats.game_details", locale: locale)) {
+                LabeledContent(localized("stats.lead_changes", locale: locale), value: "\(game.leadChanges)")
                     .listRowBackground(UchivaColor.card)
+                LabeledContent(
+                    localized("stats.largest_lead", locale: locale),
+                    value: "\(viewer) \(game.biggestLead.v) · \(opponent) \(game.biggestLead.o)"
+                )
+                .listRowBackground(UchivaColor.card)
                 if let rally = game.turningPoint {
-                    LabeledContent("Winner stayed ahead from", value: "Rally \(rally)").listRowBackground(UchivaColor.card)
+                    LabeledContent(
+                        localized("stats.winner_stayed_ahead", locale: locale),
+                        value: localized("stats.rally_number \(rally)", locale: locale)
+                    )
+                    .listRowBackground(UchivaColor.card)
                 }
-                Button("Open saved scoreboard", action: open).listRowBackground(UchivaColor.card)
+                Button(localized("stats.open_saved_scoreboard", locale: locale), action: open)
+                    .listRowBackground(UchivaColor.card)
             }
-            Section("Rally history") {
+            Section(localized("game.rally_history", locale: locale)) {
                 ForEach(game.progression, id: \.index) { rally in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Rally \(rally.index)")
+                            Text(localized("stats.rally_number \(rally.index)", locale: locale))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(UchivaColor.text)
                             Text(formattedRallyTime(rally.at))
@@ -335,7 +377,7 @@ struct StatsGameView: View {
         }
         .scrollContentBackground(.hidden)
         .background(UchivaColor.panel)
-        .navigationTitle("Game progression")
+        .navigationTitle(localized("stats.game_progression_title", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -343,6 +385,6 @@ struct StatsGameView: View {
         let parsed = (try? Date(iso, strategy: .iso8601.time(includingFractionalSeconds: true)))
             ?? (try? Date(iso, strategy: .iso8601))
         guard let parsed else { return iso }
-        return parsed.formatted(date: .omitted, time: .standard)
+        return parsed.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(locale))
     }
 }

@@ -179,6 +179,7 @@ export class Database implements OnApplicationShutdown {
         503,
         "DATABASE_UNAVAILABLE",
         "The database is temporarily unavailable.",
+        { messageKey: "database.unavailable" },
       );
     }
   }

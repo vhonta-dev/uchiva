@@ -76,7 +76,9 @@ export class RefreshSessionsService {
   ) {
     const { id, digest } = splitCredential(credential);
     if (!uuid.test(operationId))
-      throw apiError(400, "INVALID_INPUT", "Provide a valid renewal ID.");
+      throw apiError(400, "INVALID_INPUT", "Provide a valid renewal ID.", {
+        messageKey: "input.renewal_id_invalid",
+      });
     const context = `${id}:${operationId}`;
     const initial = await this.sessions.findRefreshState(id, digest, now);
     if (!initial) throw appSessionRequired();

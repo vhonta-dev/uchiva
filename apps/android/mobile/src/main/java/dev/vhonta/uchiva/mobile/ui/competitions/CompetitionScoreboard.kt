@@ -93,6 +93,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -136,21 +138,23 @@ internal fun CompetitionScoreboard(
     onBack: () -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val fallbackPlayer = stringResource(R.string.role_player)
     val summary = state.competition?.summary ?: return
     val game = state.competitionGame
+    val backCd = stringResource(if (fromStats) R.string.scoreboard_back_stats_cd else R.string.scoreboard_back_competition_cd)
     if (game == null) {
         Column(Modifier.fillMaxSize()) {
             CenterAlignedTopAppBar(
-                title = { Text("Scoreboard") },
+                title = { Text(stringResource(R.string.scoreboard_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = !state.busy) {
-                        Icon(painterResource(R.drawable.ic_back), contentDescription = if (fromStats) "Back to stats" else "Back to competition")
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = backCd)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.canvas),
                 windowInsets = WindowInsets(0),
             )
-            Text("This game could not be found in the competition.", Modifier.padding(16.dp), color = palette.mutedText)
+            Text(stringResource(R.string.scoreboard_not_found), Modifier.padding(16.dp), color = palette.mutedText)
         }
         return
     }
@@ -159,7 +163,7 @@ internal fun CompetitionScoreboard(
     val isOperatorScoring = gameOrganizer && !isParticipant
     val isCourtside = game.scoringMode == ScoringMode.Courtside
     val scorerIsOperator = game.scores.none { it.playerId == game.creatorId }
-    val hasGuest = game.scores.any { score -> summary.scoringPlayer(score.playerId).isGuest }
+    val hasGuest = game.scores.any { score -> summary.scoringPlayer(score.playerId, fallbackPlayer).isGuest }
     val competitionOrganizer = summary.organizer?.id == profile.id
     val live = summary.isOpen && game.status == CompetitionGameStatus.InProgress
     val canScore = gameOrganizer && live &&
@@ -180,7 +184,7 @@ internal fun CompetitionScoreboard(
     }
     var celebrated by rememberSaveable(game.id) { mutableStateOf(false) }
     var previousScorerId by rememberSaveable(game.id) { mutableStateOf(game.creatorId) }
-    var scorerNotice by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
+    var scorerNoticePlayerId by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(game.id, game.scoringMode, live, gameOrganizer) {
         if (isCourtside && live && gameOrganizer) courtsideFullscreen = true
@@ -196,9 +200,9 @@ internal fun CompetitionScoreboard(
 
     LaunchedEffect(game.id, game.creatorId) {
         if (previousScorerId == profile.id && game.creatorId != profile.id) {
-            scorerNotice = "${summary.scoringPlayer(game.creatorId).displayName} is now scoring"
+            scorerNoticePlayerId = game.creatorId
         } else if (game.creatorId == profile.id) {
-            scorerNotice = null
+            scorerNoticePlayerId = null
         }
         previousScorerId = game.creatorId
     }
@@ -206,7 +210,15 @@ internal fun CompetitionScoreboard(
         if (game.status == CompetitionGameStatus.InProgress) sawLive = true
     }
 
-    val matchupTitle = game.scores.joinToString(" vs ") { summary.scoringPlayer(it.playerId).displayName }
+    val matchupTitle = if (game.scores.size == 2) {
+        stringResource(
+            R.string.competition_matchup_two,
+            summary.scoringPlayer(game.scores[0].playerId, fallbackPlayer).displayName,
+            summary.scoringPlayer(game.scores[1].playerId, fallbackPlayer).displayName,
+        )
+    } else {
+        game.scores.joinToString(" vs ") { summary.scoringPlayer(it.playerId, fallbackPlayer).displayName }
+    }
 
     if (isCourtside && (state.courtsideLocked || (courtsideFullscreen && gameOrganizer))) {
         CourtsideScoreboardView(
@@ -230,6 +242,7 @@ internal fun CompetitionScoreboard(
         return
     }
 
+    val matchOptionsCd = stringResource(R.string.scoreboard_match_options_cd)
     Column(Modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
             title = {
@@ -240,7 +253,7 @@ internal fun CompetitionScoreboard(
                     onClick = onBack,
                     enabled = !state.busy,
                     modifier = Modifier.semantics {
-                        contentDescription = if (fromStats) "Back to stats" else "Back to competition"
+                        contentDescription = backCd
                     },
                 ) { Icon(painterResource(R.drawable.ic_back), null) }
             },
@@ -251,15 +264,17 @@ internal fun CompetitionScoreboard(
                         IconButton(
                             onClick = { showOverflow = true },
                             enabled = !state.busy,
-                            modifier = Modifier.semantics { contentDescription = "Match options" },
+                            modifier = Modifier.semantics { contentDescription = matchOptionsCd },
                         ) { Icon(painterResource(R.drawable.ic_more_vert), null) }
                         DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
                             if (canSwitchTwoWatch) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (game.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer"
-                                            else "Enable two-watch scoring",
+                                            stringResource(
+                                                if (game.scoringMode == ScoringMode.TwoWatch) R.string.scoreboard_switch_single
+                                                else R.string.scoreboard_enable_two_watch,
+                                            ),
                                         )
                                     },
                                     onClick = {
@@ -275,8 +290,10 @@ internal fun CompetitionScoreboard(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (isCourtside) "Switch to one scorer"
-                                            else "Switch to courtside device",
+                                            stringResource(
+                                                if (isCourtside) R.string.scoreboard_switch_single
+                                                else R.string.scoreboard_switch_courtside,
+                                            ),
                                         )
                                     },
                                     onClick = {
@@ -290,7 +307,7 @@ internal fun CompetitionScoreboard(
                             }
                             if (canTakeOver) {
                                 DropdownMenuItem(
-                                    text = { Text("Take over scoring") },
+                                    text = { Text(stringResource(R.string.scoreboard_take_over)) },
                                     onClick = {
                                         showOverflow = false
                                         state.takeOverScoring(game)
@@ -300,7 +317,7 @@ internal fun CompetitionScoreboard(
                             if (canAbandon) {
                                 if (canSwitchMode || canTakeOver) HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("Abandon game", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(R.string.action_abandon_game), color = MaterialTheme.colorScheme.error) },
                                     enabled = pendingCorrection == null,
                                     onClick = {
                                         showOverflow = false
@@ -352,8 +369,14 @@ internal fun CompetitionScoreboard(
                             shape = CircleShape,
                         ) {
                             Text(
-                                if (isOperatorScoring) "Operator · Keeping score"
-                                else "Operator: ${summary.scoringPlayer(game.creatorId).displayName}",
+                                if (isOperatorScoring) {
+                                    stringResource(R.string.scoreboard_operator_keeping)
+                                } else {
+                                    stringResource(
+                                        R.string.scoreboard_operator_name,
+                                        summary.scoringPlayer(game.creatorId, fallbackPlayer).displayName,
+                                    )
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -361,7 +384,7 @@ internal fun CompetitionScoreboard(
                         }
                     }
                     Text(
-                        "${summary.name} · First to ${game.target} · Win by 2",
+                        stringResource(R.string.scoreboard_subtitle, summary.name, game.target),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.mutedText,
                         textAlign = TextAlign.Center,
@@ -397,7 +420,7 @@ internal fun CompetitionScoreboard(
                         onClick = { courtsideFullscreen = true },
                         shape = CircleShape,
                     ) {
-                        Text("Open courtside screen", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.scoreboard_open_courtside), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if ((isOperatorScoring || isCourtside) && live) {
@@ -405,7 +428,7 @@ internal fun CompetitionScoreboard(
                         onClick = { swappedSides = !swappedSides },
                         shape = CircleShape,
                     ) {
-                        Text("⇄ Swap table sides", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.scoreboard_swap_sides), style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -432,9 +455,9 @@ internal fun CompetitionScoreboard(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(direction.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(direction.localizedLabel(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                     Text(
-                                        target?.label ?: "None",
+                                        target?.localizedLabel() ?: stringResource(R.string.action_none),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -454,7 +477,7 @@ internal fun CompetitionScoreboard(
                         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                     ) {
                         Text(
-                            "Switch hands",
+                            stringResource(R.string.scoreboard_switch_hands),
                             Modifier.padding(12.dp),
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -462,28 +485,34 @@ internal fun CompetitionScoreboard(
                     }
                 }
 
-                scorerNotice?.let { notice ->
+                scorerNoticePlayerId?.let { playerId ->
                     Text(
-                        notice,
+                        stringResource(
+                            R.string.scoreboard_scorer_took_over,
+                            summary.scoringPlayer(playerId, fallbackPlayer).displayName,
+                        ),
                         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         fontWeight = FontWeight.SemiBold,
                         color = palette.text,
                     )
                 }
                 if (game.tied) {
-                    Text("Tied", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                    Text(stringResource(R.string.status_tied), style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
                 }
                 if (state.savingCorrection) {
-                    Text("Saving correction…", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+                    Text(stringResource(R.string.scoreboard_saving_correction), style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
                 }
 
                 // Subtle scoring-mode / guidance chip
                 if (live) {
                     val hint = when {
-                        canScore -> "Tap a player card to score"
-                        game.scoringMode == ScoringMode.TwoWatch -> "Two-watch scoring · Use watches to score"
-                        canTakeOver -> "${summary.scoringPlayer(game.creatorId).displayName} is scoring · Use ⋮ to take over"
-                        else -> game.scoringMode.label
+                        canScore -> stringResource(R.string.scoreboard_hint_tap_card)
+                        game.scoringMode == ScoringMode.TwoWatch -> stringResource(R.string.scoreboard_hint_two_watch)
+                        canTakeOver -> stringResource(
+                            R.string.scoreboard_hint_take_over,
+                            summary.scoringPlayer(game.creatorId, fallbackPlayer).displayName,
+                        )
+                        else -> game.scoringMode.localizedLabel()
                     }
                     Surface(
                         color = palette.elevated,
@@ -498,7 +527,7 @@ internal fun CompetitionScoreboard(
                     }
                     if (gameOrganizer && state.scoringModeNotice == (game.id to game.modeVersion)) {
                         Text(
-                            "Check any pending rally with the other player before scoring.",
+                            stringResource(R.string.scoreboard_mode_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText,
                             textAlign = TextAlign.Center,
@@ -509,13 +538,18 @@ internal fun CompetitionScoreboard(
                 // Retry banners for failed mutations
                 if (pendingCorrection != null && !state.savingCorrection) {
                     Button(onClick = state::retryCompetitionCorrection, enabled = !state.busy) {
-                        Text("Retry correction: ${pendingCorrection.target.label}")
+                        Text(stringResource(R.string.scoreboard_retry_correction, pendingCorrection.target.localizedLabel()))
                     }
                 }
                 val retryPoint = state.pendingPoint?.takeIf { !state.savingPoint && state.canCorrect(game) }
                 if (retryPoint != null) {
                     Button(onClick = state::retryCompetitionPoint, enabled = !state.busy) {
-                        Text("Retry point for ${summary.scoringPlayer(retryPoint.playerId).displayName}")
+                        Text(
+                            stringResource(
+                                R.string.scoreboard_retry_point,
+                                summary.scoringPlayer(retryPoint.playerId, fallbackPlayer).displayName,
+                            ),
+                        )
                     }
                 }
 
@@ -528,7 +562,7 @@ internal fun CompetitionScoreboard(
                                 enabled = !state.busy && pendingCorrection == null,
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1.2f).height(48.dp),
-                            ) { Text("Rematch", fontWeight = FontWeight.SemiBold) }
+                            ) { Text(stringResource(R.string.action_rematch), fontWeight = FontWeight.SemiBold) }
                         }
                         if (state.canFinish(game)) {
                             OutlinedButton(
@@ -536,14 +570,14 @@ internal fun CompetitionScoreboard(
                                 enabled = !state.busy && pendingCorrection == null,
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f).height(48.dp),
-                            ) { Text("Finish", fontWeight = FontWeight.SemiBold) }
+                            ) { Text(stringResource(R.string.action_finish), fontWeight = FontWeight.SemiBold) }
                         } else if (!state.canRematch(game)) {
                             OutlinedButton(
                                 onClick = onBack,
                                 enabled = !state.busy,
                                 shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                            ) { Text("Back", fontWeight = FontWeight.SemiBold) }
+                            ) { Text(stringResource(R.string.action_back), fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -564,9 +598,9 @@ internal fun CompetitionScoreboard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Rally history", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.scoreboard_rally_history), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (showHistory) "Hide" else "Show",
+                                stringResource(if (showHistory) R.string.action_hide else R.string.action_show),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.action,
                             )
@@ -587,9 +621,13 @@ internal fun CompetitionScoreboard(
     if (confirmAbandon && canAbandon) {
         AlertDialog(
             onDismissRequest = { confirmAbandon = false },
-            title = { Text("Abandon this game?") },
-            text = { Text("The score and elapsed time will be saved. Other games can continue.") },
-            dismissButton = { TextButton(onClick = { confirmAbandon = false }) { Text("Keep playing") } },
+            title = { Text(stringResource(R.string.scoreboard_abandon_title)) },
+            text = { Text(stringResource(R.string.scoreboard_abandon_body)) },
+            dismissButton = {
+                TextButton(onClick = { confirmAbandon = false }) {
+                    Text(stringResource(R.string.scoreboard_keep_playing))
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -597,7 +635,7 @@ internal fun CompetitionScoreboard(
                         state.abandonCompetitionGame()
                     },
                     enabled = !state.busy && pendingCorrection == null,
-                ) { Text("Abandon game") }
+                ) { Text(stringResource(R.string.action_abandon_game)) }
             },
         )
     }
@@ -606,14 +644,23 @@ internal fun CompetitionScoreboard(
 @Composable
 private fun ScoreboardStatusPill(game: CompetitionGame, summary: CompetitionSummary, live: Boolean) {
     val palette = LocalUchivaPalette.current
+    val fallbackPlayer = stringResource(R.string.role_player)
     val clockText = rememberElapsedTime(game)
     val statusLabel = when {
-        live -> "Live"
+        live -> stringResource(R.string.status_live)
         game.status == CompetitionGameStatus.Finished ->
-            "${summary.scoringPlayer(requireNotNull(game.winnerId)).displayName} wins"
-        else -> game.status.badge.label
+            stringResource(
+                R.string.scoreboard_player_wins,
+                summary.scoringPlayer(requireNotNull(game.winnerId), fallbackPlayer).displayName,
+            )
+        else -> stringResource(game.status.badge.labelRes)
     }
-    val scoreDescription = game.scores.joinToString(" to ") { it.points.toString() }
+    val scoreDescription = if (game.scores.size == 2) {
+        stringResource(R.string.scoreboard_score_to, game.scores[0].points.toInt(), game.scores[1].points.toInt())
+    } else {
+        game.scores.joinToString(" – ") { it.points.toString() }
+    }
+    val statusCd = stringResource(R.string.scoreboard_status_cd, statusLabel, scoreDescription)
     Surface(
         color = palette.card,
         border = BorderStroke(1.dp, palette.border),
@@ -621,7 +668,7 @@ private fun ScoreboardStatusPill(game: CompetitionGame, summary: CompetitionSumm
         modifier = Modifier.semantics {
             if (!live) {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = "$statusLabel. Score $scoreDescription."
+                contentDescription = statusCd
             }
         },
     ) {
@@ -679,7 +726,7 @@ private fun GameRefreshButton(refreshing: Boolean, refresh: () -> Unit) {
     IconButton(onClick = refresh, enabled = !refreshing) {
         Icon(
             painter = painterResource(R.drawable.ic_refresh_game),
-            contentDescription = if (refreshing) "Refreshing game" else "Refresh game",
+            contentDescription = stringResource(if (refreshing) R.string.scoreboard_refreshing_cd else R.string.scoreboard_refresh_cd),
             modifier = Modifier.size(20.dp).rotate(rotation),
         )
     }
@@ -700,18 +747,22 @@ private fun ScorePanel(
 ) {
     val palette = LocalUchivaPalette.current
     val haptic = LocalHapticFeedback.current
-    val player = summary.scoringPlayer(score.playerId)
+    val fallbackPlayer = stringResource(R.string.role_player)
+    val player = summary.scoringPlayer(score.playerId, fallbackPlayer)
     val server = game.nextServerId?.takeIf { summary.isOpen }
     val isServing = server == player.id
     val pointStatus = when {
-        canScore && state.savingPoint && state.pendingPoint?.playerId == player.id -> "Saving…"
-        state.canCorrect(game) && state.lastPointPlayer(game) == player.id -> "Saved"
+        canScore && state.savingPoint && state.pendingPoint?.playerId == player.id -> stringResource(R.string.scoreboard_point_saving)
+        state.canCorrect(game) && state.lastPointPlayer(game) == player.id -> stringResource(R.string.scoreboard_point_saved)
         else -> null
     }
     val won = game.status == CompetitionGameStatus.Finished && game.winnerId == player.id
     val tint = palette.playerTints[if (sideIndex == 0) 0 else 1]
     val accent = if (sideIndex == 0) palette.chartFirst else palette.chartSecond
     val canTapCard = canScore && !state.busy && !state.canRetryPoint && state.pendingCorrection == null
+    val addPointCd = stringResource(R.string.scoreboard_add_point_cd, player.displayName)
+    val servesNextCd = stringResource(R.string.scoreboard_serves_next_cd, player.displayName)
+    val pointStatusCd = pointStatus?.let { stringResource(R.string.scoreboard_point_status_cd, player.displayName, it) }
 
     val cardModifier = modifier
         .clip(RoundedCornerShape(18.dp))
@@ -727,7 +778,7 @@ private fun ScorePanel(
                 Modifier.clickable(
                     enabled = canTapCard,
                     role = Role.Button,
-                    onClickLabel = "Add one point for ${player.displayName}",
+                    onClickLabel = addPointCd,
                 ) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     state.awardCompetitionPoint(score.playerId)
@@ -768,7 +819,7 @@ private fun ScorePanel(
             )
             if (player.isGuest) {
                 Text(
-                    "Guest",
+                    stringResource(R.string.role_guest),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.mutedText,
                 )
@@ -776,7 +827,7 @@ private fun ScorePanel(
             Box(Modifier.sizeIn(minHeight = 18.dp), contentAlignment = Alignment.Center) {
                 when {
                     won -> Text(
-                        "Winner",
+                        stringResource(R.string.scoreboard_winner),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = palette.action,
@@ -785,12 +836,12 @@ private fun ScorePanel(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clearAndSetSemantics {
-                            contentDescription = "${player.displayName} serves next"
+                            contentDescription = servesNextCd
                         },
                     ) {
                         Box(Modifier.size(6.dp).background(palette.action, CircleShape))
                         Text(
-                            "Serves next",
+                            stringResource(R.string.scoreboard_serves_next),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.action,
@@ -806,6 +857,7 @@ private fun ScorePanel(
                 },
                 label = "Score transition",
             ) { points ->
+                val winnerPointsCd = if (won) pluralStringResource(R.plurals.plural_winner_points_cd, points.toInt(), points.toInt()) else null
                 Text(
                     points.toString(),
                     fontFamily = BarlowCondensedFamily,
@@ -814,8 +866,8 @@ private fun ScorePanel(
                     fontWeight = FontWeight.Bold,
                     color = palette.text,
                     style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                    modifier = if (won) Modifier.semantics {
-                        contentDescription = "Winner, $points points"
+                    modifier = if (winnerPointsCd != null) Modifier.semantics {
+                        contentDescription = winnerPointsCd
                     } else Modifier,
                 )
             }
@@ -826,14 +878,14 @@ private fun ScorePanel(
                     shape = CircleShape,
                 ) {
                     Text(
-                        pointStatus ?: "+1 point",
+                        pointStatus ?: stringResource(R.string.scoreboard_plus_one),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .padding(horizontal = 14.dp, vertical = 5.dp)
                             .clearAndSetSemantics {
                                 liveRegion = LiveRegionMode.Polite
-                                if (pointStatus != null) contentDescription = "${player.displayName}: $pointStatus"
+                                if (pointStatusCd != null) contentDescription = pointStatusCd
                             },
                     )
                 }
@@ -844,7 +896,7 @@ private fun ScorePanel(
                     color = palette.mutedText,
                     modifier = Modifier.clearAndSetSemantics {
                         liveRegion = LiveRegionMode.Polite
-                        contentDescription = "${player.displayName}: $pointStatus"
+                        if (pointStatusCd != null) contentDescription = pointStatusCd
                     },
                 )
             }
@@ -945,6 +997,7 @@ private fun HoldToUnlockPill(onUnlock: () -> Unit) {
     val palette = LocalUchivaPalette.current
     val scope = rememberCoroutineScope()
     var progress by remember { mutableFloatStateOf(0f) }
+    val holdCd = stringResource(R.string.courtside_hold_unlock_cd)
 
     Surface(
         shape = CircleShape,
@@ -953,7 +1006,7 @@ private fun HoldToUnlockPill(onUnlock: () -> Unit) {
         modifier = Modifier
             .height(42.dp)
             .clip(CircleShape)
-            .semantics { contentDescription = "Hold 2 seconds to unlock courtside screen" }
+            .semantics { contentDescription = holdCd }
             .pointerInput(onUnlock) {
                 detectTapGestures(
                     onPress = {
@@ -984,7 +1037,7 @@ private fun HoldToUnlockPill(onUnlock: () -> Unit) {
                 )
             }
             Text(
-                if (progress > 0f) "Keep holding…" else "Hold 2s to unlock",
+                stringResource(if (progress > 0f) R.string.courtside_keep_holding else R.string.courtside_hold_to_unlock),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.text,
@@ -1012,6 +1065,7 @@ private fun CourtsideScoreboardView(
 ) {
     val palette = LocalUchivaPalette.current
     val haptic = LocalHapticFeedback.current
+    val fallbackPlayer = stringResource(R.string.role_player)
     val endedRemotely = !live && (game.status == CompetitionGameStatus.Abandoned || !summary.isOpen)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1044,12 +1098,12 @@ private fun CourtsideScoreboardView(
                             onClick = onExitCourtsideView,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        ) { Text("‹ Standard", style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(stringResource(R.string.courtside_standard), style = MaterialTheme.typography.labelLarge) }
                     }
                     ScoreboardStatusPill(game, summary, live)
                     if (isWide) {
                         Text(
-                            "${summary.name} · To ${game.target}",
+                            stringResource(R.string.courtside_header_target, summary.name, game.target),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText,
                             maxLines = 1,
@@ -1065,7 +1119,7 @@ private fun CourtsideScoreboardView(
                                 onBack()
                             },
                             shape = CircleShape,
-                        ) { Text("Unlock") }
+                        ) { Text(stringResource(R.string.courtside_unlock)) }
                     } else {
                         HoldToUnlockPill(onUnlock = { onLockChange(false) })
                     }
@@ -1074,7 +1128,7 @@ private fun CourtsideScoreboardView(
                         onClick = { onLockChange(true) },
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text("Lock screen", style = MaterialTheme.typography.labelLarge) }
+                    ) { Text(stringResource(R.string.courtside_lock_screen), style = MaterialTheme.typography.labelLarge) }
                 }
             }
 
@@ -1086,7 +1140,7 @@ private fun CourtsideScoreboardView(
                     modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
                     Text(
-                        "⇄ Switch hands",
+                        stringResource(R.string.scoreboard_switch_hands_courtside),
                         Modifier.padding(10.dp),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
@@ -1107,7 +1161,7 @@ private fun CourtsideScoreboardView(
                 }
                 val tileContent: @Composable (CompetitionScore, Int, Modifier) -> Unit = { score, index, tileModifier ->
                     val originalIndex = game.scores.indexOfFirst { it.playerId == score.playerId }.takeIf { it >= 0 } ?: index
-                    val player = summary.scoringPlayer(score.playerId)
+                    val player = summary.scoringPlayer(score.playerId, fallbackPlayer)
                     val serving = live && game.nextServerId == score.playerId
                     val winner = game.winnerId == score.playerId
                     val accent = if (originalIndex == 0) palette.chartFirst else palette.chartSecond
@@ -1161,7 +1215,7 @@ private fun CourtsideScoreboardView(
                                         border = BorderStroke(1.dp, palette.border),
                                     ) {
                                         Text(
-                                            "Guest",
+                                            stringResource(R.string.role_guest),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.mutedText,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -1188,14 +1242,14 @@ private fun CourtsideScoreboardView(
                                             .background(accent.copy(alpha = if (servesLeft >= 2) 1f else 0.24f)),
                                     )
                                     Text(
-                                        "Serves next",
+                                        stringResource(R.string.scoreboard_serves_next),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = accent,
                                     )
                                 } else if (winner) {
                                     Text(
-                                        "★ Winner",
+                                        stringResource(R.string.scoreboard_winner_star),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = accent,
@@ -1217,7 +1271,7 @@ private fun CourtsideScoreboardView(
                                     shape = CircleShape,
                                 ) {
                                     Text(
-                                        "+1 point",
+                                        stringResource(R.string.scoreboard_plus_one),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(
@@ -1268,7 +1322,7 @@ private fun CourtsideScoreboardView(
                             onClick = onSwapSides,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) { Text("⇄ Swap", maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
+                        ) { Text(stringResource(R.string.courtside_swap), maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
 
                         Box(Modifier.width(1.dp).height(20.dp).background(palette.border))
 
@@ -1280,7 +1334,7 @@ private fun CourtsideScoreboardView(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                "↶ Undo",
+                                stringResource(R.string.courtside_undo),
                                 maxLines = 1,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (undoEnabled) palette.text else palette.mutedText.copy(alpha = 0.45f),
@@ -1297,7 +1351,7 @@ private fun CourtsideScoreboardView(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                "↷ Redo",
+                                stringResource(R.string.courtside_redo),
                                 maxLines = 1,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (redoEnabled) palette.text else palette.mutedText.copy(alpha = 0.45f),
@@ -1313,7 +1367,7 @@ private fun CourtsideScoreboardView(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     modifier = Modifier.padding(start = 4.dp),
-                                ) { Text("Rematch", maxLines = 1) }
+                                ) { Text(stringResource(R.string.action_rematch), maxLines = 1) }
                             }
                             if (state.canFinish(game)) {
                                 TextButton(
@@ -1324,14 +1378,14 @@ private fun CourtsideScoreboardView(
                                     enabled = !state.busy && pendingCorrection == null,
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                ) { Text("Finish", maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
+                                ) { Text(stringResource(R.string.action_finish), maxLines = 1, color = palette.text, fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }
                 }
                 if (isWide && live && undoTarget != null) {
                     Text(
-                        "Last: ${undoTarget.label}",
+                        stringResource(R.string.courtside_last_action, undoTarget.localizedLabel()),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.mutedText,
                         maxLines = 1,

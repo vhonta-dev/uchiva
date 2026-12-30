@@ -123,11 +123,15 @@ export class SessionsController {
         400,
         "INVALID_INPUT",
         "Provide a display name for your profile.",
+        { messageKey: "input.display_name_required" },
       );
     }
     const name = "displayName" in body ? body.displayName : undefined;
     if (name !== undefined && (typeof name !== "string" || name.length > 160)) {
-      throw apiError(400, "INVALID_INPUT", "Enter a display name.");
+      throw apiError(400, "INVALID_INPUT", "Enter a display name.", {
+        messageKey: "input.display_name_max_length",
+        params: { maxLength: 160 },
+      });
     }
     requireSessionSigning();
     const token =
@@ -149,7 +153,9 @@ export class SessionsController {
     @Body("operationId") operationId: unknown,
   ) {
     if (typeof operationId !== "string")
-      throw apiError(400, "INVALID_INPUT", "Provide a valid renewal ID.");
+      throw apiError(400, "INVALID_INPUT", "Provide a valid renewal ID.", {
+        messageKey: "input.renewal_id_invalid",
+      });
     const token =
       request.headers.authorization !== undefined
         ? bearerToken(request.headers.authorization)

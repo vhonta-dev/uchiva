@@ -27,9 +27,17 @@ final class Directory {
 
     let session: SessionStore
     private(set) var relationships: [Friendship]?
-    private(set) var relationshipProblem: String?
-    private(set) var problem: String?
+    private(set) var lastRelationshipError: Error?
+    private(set) var lastProblem: Error?
     private(set) var saving = false
+
+    var relationshipProblem: String? {
+        lastRelationshipError.map { localizedErrorText($0, locale: LocaleStore.shared.effectiveLocale) }
+    }
+
+    var problem: String? {
+        lastProblem.map { localizedErrorText($0, locale: LocaleStore.shared.effectiveLocale) }
+    }
     private(set) var selfHasPhoto = false
     private var avatarRevision = 0
     @ObservationIgnored private var loadRevision = 0
@@ -49,12 +57,12 @@ final class Directory {
             }
             guard !Task.isCancelled, requested == loadRevision, session.scope == scope else { return }
             relationships = result.relationships
-            relationshipProblem = nil
+            lastRelationshipError = nil
         } catch is CancellationError { return }
         catch {
             guard !Task.isCancelled, requested == loadRevision, session.scope == scope else { return }
             relationships = nil
-            relationshipProblem = error.localizedDescription
+            lastRelationshipError = error
         }
         avatarRevision += 1
     }
@@ -134,10 +142,10 @@ final class Directory {
     private func write(_ action: () async throws -> Void) async {
         guard !saving else { return }
         saving = true
-        problem = nil
+        lastProblem = nil
         defer { saving = false }
         do { try await action() }
         catch is CancellationError { }
-        catch { problem = error.localizedDescription }
+        catch { lastProblem = error }
     }
 }

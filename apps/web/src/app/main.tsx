@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { useIntl } from "react-intl";
 import {
   BrowserRouter,
   Navigate,
@@ -42,6 +43,7 @@ import {
   webSignedOut,
   webSignOutPending,
 } from "@/shared/api/web-session";
+import { I18nProvider, LanguagePicker } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { GameInvitationBanner } from "./game-invitation-banner";
 import {
@@ -56,12 +58,28 @@ const DesignPrototype = import.meta.env.DEV
   : null;
 
 function App() {
+  const isDeletion = window.location.pathname === "/account/deletion";
+  return (
+    <I18nProvider titleKey={isDeletion ? "app.title.deletion" : "app.title"}>
+      <AppContent />
+    </I18nProvider>
+  );
+}
+
+function AppContent() {
+  const intl = useIntl();
   if (
     DesignPrototype &&
     window.location.pathname === "/competitions/design-prototype"
   ) {
     return (
-      <Suspense fallback={<Loading>Loading design prototype…</Loading>}>
+      <Suspense
+        fallback={
+          <Loading>
+            {intl.formatMessage({ id: "app.loading.prototype" })}
+          </Loading>
+        }
+      >
         <DesignPrototype />
       </Suspense>
     );
@@ -70,12 +88,16 @@ function App() {
 }
 
 function ConfiguredApp() {
+  const intl = useIntl();
   const config = useQuery({
     queryKey: ["session-config"],
     queryFn: ({ signal }) => initializeWebSessions(signal),
     staleTime: Infinity,
   });
-  if (config.isPending) return <Loading>Loading sign-in…</Loading>;
+  if (config.isPending)
+    return (
+      <Loading>{intl.formatMessage({ id: "app.loading.signIn" })}</Loading>
+    );
   if (config.error)
     return (
       <RequestError error={config.error} retry={() => void config.refetch()} />
@@ -86,6 +108,7 @@ function ConfiguredApp() {
 }
 
 function ProductApp() {
+  const intl = useIntl();
   const client = useQueryClient();
   const [signedOut, setSignedOut] = useState(webSignedOut);
   const [signOutError, setSignOutError] = useState<Error>();
@@ -104,8 +127,10 @@ function ProductApp() {
       void signOutWeb()
         .catch(() =>
           setSignOutError(
-            new Error(
+            new ApiError(
               "You’re signed out on this tab. Try again to finish signing out on the server.",
+              0,
+              "SIGN_OUT_INCOMPLETE",
             ),
           ),
         )
@@ -137,7 +162,11 @@ function ProductApp() {
         setSignOutError(
           error instanceof Error
             ? error
-            : new Error("Try again to finish signing out on the server."),
+            : new ApiError(
+                "You’re signed out on this tab. Try again to finish signing out on the server.",
+                0,
+                "SIGN_OUT_INCOMPLETE",
+              ),
         );
       })
       .finally(() => setSigningOut(false));
@@ -157,23 +186,26 @@ function ProductApp() {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
         <section className="panel w-full max-w-md space-y-4 text-center">
+          <div className="flex justify-end">
+            <LanguagePicker variant="pill" />
+          </div>
           <img
             src="/uchiva.png"
             alt=""
             className="mx-auto size-14 rounded-xl"
           />
           <h1 className="text-2xl font-bold tracking-tight">
-            Sign in to Uchiva
+            {intl.formatMessage({ id: "app.signIn.heading" })}
           </h1>
           <p className="text-muted-foreground">
-            Keep score and follow your competitions.
+            {intl.formatMessage({ id: "app.signIn.subtitle" })}
           </p>
           {signOutError && (
             <RequestError error={signOutError} retry={signOut} />
           )}
           <SocialSignIn disabled={signingOut} onProof={bootstrap} />
           <a className="text-sm underline" href="/account/deletion">
-            Delete account
+            {intl.formatMessage({ id: "app.deleteAccount" })}
           </a>
         </section>
       </main>
@@ -190,24 +222,29 @@ function ProductApp() {
           className="flex items-center gap-2 text-xl font-bold tracking-tight"
         >
           <img src="/uchiva.png" className="size-9 rounded-lg" alt="" />
-          Uchiva
+          {intl.formatMessage({ id: "app.name" })}
         </NavLink>
-        {registered && (
-          <MobileNavigation
-            showSections={!showTabs}
-            owner={owner.isSuccess}
-            signOut={appSessionsEnabled() ? signOut : undefined}
-          />
-        )}
-        {(registered || me.data) && appSessionsEnabled() && (
-          <button
-            type="button"
-            className={`${registered ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center rounded-md border px-3`}
-            onClick={signOut}
-          >
-            Sign out
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <div className={registered ? "hidden lg:block" : "block"}>
+            <LanguagePicker variant="header" />
+          </div>
+          {registered && (
+            <MobileNavigation
+              showSections={!showTabs}
+              owner={owner.isSuccess}
+              signOut={appSessionsEnabled() ? signOut : undefined}
+            />
+          )}
+          {(registered || me.data) && appSessionsEnabled() && (
+            <button
+              type="button"
+              className={`${registered ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center rounded-md border px-3`}
+              onClick={signOut}
+            >
+              {intl.formatMessage({ id: "app.signOut" })}
+            </button>
+          )}
+        </div>
       </header>
       <div
         className={
@@ -225,7 +262,9 @@ function ProductApp() {
             />
           )}
           {me.isPending ? (
-            <Loading>Loading your profile…</Loading>
+            <Loading>
+              {intl.formatMessage({ id: "app.loading.profile" })}
+            </Loading>
           ) : me.isError ? (
             <RequestError error={me.error} retry={() => void me.refetch()} />
           ) : !me.data.player ? (

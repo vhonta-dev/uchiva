@@ -59,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -73,10 +75,16 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameSetup
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionDirection
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionKind
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionTarget
 import dev.vhonta.uchiva.mobile.data.competitions.FirstServeStrategy
 import dev.vhonta.uchiva.mobile.data.players.FriendshipStatus
 import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.players.RosterRole
+import dev.vhonta.uchiva.mobile.ui.i18n.LocalAppLanguage
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
 import dev.vhonta.uchiva.mobile.ui.players.PlayerDirectoryState
 import dev.vhonta.uchiva.mobile.ui.players.PlayerSearch
@@ -131,9 +139,9 @@ internal fun Competitions(
                                 Modifier.padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text("No competitions yet", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.competitions_empty_title), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Create a competition to invite players and start scoring games.",
+                                    stringResource(R.string.competitions_empty_body),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.mutedText,
                                 )
@@ -156,7 +164,7 @@ internal fun Competitions(
         ExtendedFloatingActionButton(
             onClick = { onShowCreateSheet(true) },
             icon = { Icon(painterResource(R.drawable.ic_add), null) },
-            text = { Text("New competition", fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(R.string.competitions_new), fontWeight = FontWeight.SemiBold) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -190,6 +198,14 @@ private fun CompetitionSummaryCard(
     onClick: () -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val locale = LocalAppLanguage.current.locale
+    val rosterText = competition.roster.map { member ->
+        when (member.role) {
+            RosterRole.Guest -> stringResource(R.string.roster_member_guest, member.displayName)
+            RosterRole.Operator -> stringResource(R.string.roster_member_operator_short, member.displayName)
+            RosterRole.Player -> member.displayName
+        }
+    }.joinToString(", ")
     Card(
         onClick = onClick,
         enabled = enabled,
@@ -222,13 +238,7 @@ private fun CompetitionSummaryCard(
             ) {
                 AvatarStack(competition.roster.take(3), loadAvatar)
                 Text(
-                    competition.roster.joinToString(", ") { member ->
-                        when (member.role) {
-                            RosterRole.Guest -> "${member.displayName} (Guest)"
-                            RosterRole.Operator -> "${member.displayName} (Op)"
-                            RosterRole.Player -> member.displayName
-                        }
-                    },
+                    rosterText,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.mutedText,
@@ -236,7 +246,7 @@ private fun CompetitionSummaryCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    formatTime(competition.createdAt),
+                    formatTime(competition.createdAt, locale),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.mutedText,
                 )
@@ -267,17 +277,18 @@ private fun CreateCompetitionForm(
     create: (String, List<String>, List<String>, List<String>, FirstServeStrategy) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val locale = LocalAppLanguage.current.locale
     val organizerId = organizer.id
     val search = rememberPlayerSearch(organizerId, directory)
     var frequent by remember(organizerId) { mutableStateOf(emptyList<Player>()) }
-    var suggestionError by remember(organizerId) { mutableStateOf<String?>(null) }
+    var suggestionUnavailable by remember(organizerId) { mutableStateOf(false) }
     LaunchedEffect(organizerId) {
         try {
             frequent = directory.rosterSuggestions()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            suggestionError = error.message ?: "Frequent opponents are unavailable."
+        } catch (_: Exception) {
+            suggestionUnavailable = true
         }
     }
     var name by rememberSaveable(organizerId) { mutableStateOf("") }
@@ -288,7 +299,7 @@ private fun CreateCompetitionForm(
     var chosenNames by rememberSaveable(organizerId) { mutableStateOf(hashMapOf<String, String>()) }
     var guestDraft by rememberSaveable(organizerId) { mutableStateOf("") }
     var guests by rememberSaveable(organizerId) { mutableStateOf(listOf<String>()) }
-    var guestError by remember { mutableStateOf<String?>(null) }
+    var guestError by remember { mutableStateOf<UiText?>(null) }
 
     val friends = directory.relationships.orEmpty()
         .filter { it.status == FriendshipStatus.Friends }
@@ -329,61 +340,64 @@ private fun CreateCompetitionForm(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("New competition", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.competitions_new), style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Competition name") },
+            label = { Text(stringResource(R.string.competition_name_label)) },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         )
         if (competitorNames.size >= 2) {
-            val date = LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+            val date = LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
             val first = competitorNames[0]
             val second = competitorNames[1]
-            val matchup = if (competitorNames.size == 2) "$first vs $second"
-            else "$first, $second +${competitorNames.size - 2}"
-            val suggestion = "$matchup · $date"
+            val matchup = if (competitorNames.size == 2) {
+                stringResource(R.string.competition_matchup_two, first, second)
+            } else {
+                stringResource(R.string.competition_matchup_more, first, second, competitorNames.size - 2)
+            }
+            val suggestion = stringResource(R.string.competition_suggestion_format, matchup, date)
             OutlinedButton(onClick = { name = suggestion }, enabled = !busy) { Text(suggestion) }
         }
-        Text("Your role", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.competition_your_role), style = MaterialTheme.typography.labelLarge)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(false to "Player", true to "Operator").forEachIndexed { index, (isOp, label) ->
+            listOf(false to R.string.role_player, true to R.string.role_operator).forEachIndexed { index, (isOp, labelRes) ->
                 SegmentedButton(
                     selected = organizerIsOperator == isOp,
                     onClick = { organizerIsOperator = isOp },
                     enabled = !busy,
                     shape = SegmentedButtonDefaults.itemShape(index, 2),
-                ) { Text(label) }
+                ) { Text(stringResource(labelRes)) }
             }
         }
-        Text("First serve", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.first_serve_label), style = MaterialTheme.typography.labelLarge)
         Box {
-            OutlinedButton(onClick = { showStrategies = true }, enabled = !busy) { Text(firstServe.label) }
+            OutlinedButton(onClick = { showStrategies = true }, enabled = !busy) { Text(firstServe.localizedLabel()) }
             DropdownMenu(expanded = showStrategies, onDismissRequest = { showStrategies = false }) {
                 FirstServeStrategy.entries.forEach { strategy ->
-                    DropdownMenuItem(text = { Text(strategy.label) }, onClick = {
+                    DropdownMenuItem(text = { Text(strategy.localizedLabel()) }, onClick = {
                         firstServe = strategy
                         showStrategies = false
                     })
                 }
             }
         }
-        Text(firstServe.description, style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
-        Text("Registered members", style = MaterialTheme.typography.labelLarge)
-        if (directory.relationshipError != null) Text("Friend suggestions are unavailable.", color = palette.mutedText)
-        if (suggestionError != null) Text("Frequent opponents are unavailable.", color = palette.mutedText)
+        Text(firstServe.localizedDescription(), style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+        Text(stringResource(R.string.competition_registered_members), style = MaterialTheme.typography.labelLarge)
+        if (directory.relationshipError != null) Text(stringResource(R.string.competition_friends_unavailable), color = palette.mutedText)
+        if (suggestionUnavailable) Text(stringResource(R.string.competition_opponents_unavailable), color = palette.mutedText)
         PlayerSearch(search, enabled = !busy)
-        if (search.players.isNotEmpty() && results.isEmpty()) Text("Matching players are in your suggestions.", color = palette.mutedText)
-        for ((label, group) in listOf(
-            "Suggested friends" to friends,
-            "Frequent opponents" to opponents,
-            "Selected players" to selected,
-            "Search results" to results,
+        if (search.players.isNotEmpty() && results.isEmpty()) Text(stringResource(R.string.competition_matches_in_suggestions), color = palette.mutedText)
+        for ((labelRes, group) in listOf(
+            R.string.competition_group_friends to friends,
+            R.string.competition_group_opponents to opponents,
+            R.string.competition_group_selected to selected,
+            R.string.competition_group_search to results,
         )) {
             if (group.isEmpty()) continue
-            Text(label, style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+            Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
             group.forEach { player ->
                 val role = selectedRole(player.id)
                 val checked = role != null
@@ -415,13 +429,13 @@ private fun CreateCompetitionForm(
                             },
                             enabled = !busy,
                         ) {
-                            Text(if (role == RosterRole.Operator) "Operator" else "Player")
+                            Text(stringResource(if (role == RosterRole.Operator) R.string.role_operator else R.string.role_player))
                         }
                     }
                 }
             }
         }
-        Text("Guests", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.competition_guests), style = MaterialTheme.typography.labelLarge)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -433,7 +447,7 @@ private fun CreateCompetitionForm(
                     guestDraft = it
                     guestError = null
                 },
-                label = { Text("Guest name") },
+                label = { Text(stringResource(R.string.competition_guest_name)) },
                 singleLine = true,
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
@@ -442,10 +456,10 @@ private fun CreateCompetitionForm(
                 onClick = {
                     val trimmed = guestDraft.trim()
                     when {
-                        trimmed.isEmpty() -> guestError = "Enter a guest display name."
-                        trimmed.length > 160 -> guestError = "Up to 160 characters."
+                        trimmed.isEmpty() -> guestError = UiText.Resource(R.string.competition_guest_name_required)
+                        trimmed.length > 160 -> guestError = UiText.Resource(R.string.competition_guest_name_max)
                         guests.any { it.equals(trimmed, ignoreCase = true) } ->
-                            guestError = "Guest already added."
+                            guestError = UiText.Resource(R.string.competition_guest_duplicate)
                         else -> {
                             guests = guests + trimmed
                             guestDraft = ""
@@ -454,24 +468,30 @@ private fun CreateCompetitionForm(
                     }
                 },
                 enabled = !busy && guestDraft.isNotBlank(),
-            ) { Text("Add") }
+            ) { Text(stringResource(R.string.action_add)) }
         }
-        guestError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        guestError?.let { Text(it.asString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         guests.forEach { guestName ->
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("$guestName · Guest", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.competition_guest_item, guestName), style = MaterialTheme.typography.bodyMedium)
                 TextButton(
                     onClick = { guests = guests.filterNot { it == guestName } },
                     enabled = !busy,
-                ) { Text("Remove") }
+                ) { Text(stringResource(R.string.action_remove)) }
             }
         }
         Text(
-            "${competitorNames.size} competitors (${selectedPlayerIds.size} players, ${selectedOperatorIds.size} operators, ${guests.size} guests)",
+            stringResource(
+                R.string.competition_roster_summary,
+                pluralStringResource(R.plurals.plural_competitors, competitorNames.size, competitorNames.size),
+                pluralStringResource(R.plurals.plural_players, selectedPlayerIds.size, selectedPlayerIds.size),
+                pluralStringResource(R.plurals.plural_operators, selectedOperatorIds.size, selectedOperatorIds.size),
+                pluralStringResource(R.plurals.plural_guests, guests.size, guests.size),
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = palette.mutedText,
         )
@@ -479,7 +499,7 @@ private fun CreateCompetitionForm(
             onClick = { create(name.trim(), selectedPlayerIds, selectedOperatorIds, guests, firstServe) },
             enabled = !busy && name.isNotBlank() && competitorNames.size >= 2,
             modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text("Create competition", fontWeight = FontWeight.SemiBold) }
+        ) { Text(stringResource(R.string.competition_create_submit), fontWeight = FontWeight.SemiBold) }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -495,8 +515,9 @@ internal fun CompetitionDetailScreen(
     onShowStartSheet: (Boolean) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val backCd = stringResource(R.string.competition_back_cd)
     val competition = state.competition ?: run {
-        TextButton(onClick = back) { Text("Back to competitions") }
+        TextButton(onClick = back) { Text(backCd) }
         return
     }
     val summary = competition.summary
@@ -545,7 +566,7 @@ internal fun CompetitionDetailScreen(
                 IconButton(
                     onClick = back,
                     enabled = !state.busy,
-                    modifier = Modifier.semantics { contentDescription = "Back to competitions" },
+                    modifier = Modifier.semantics { contentDescription = backCd },
                 ) { Icon(painterResource(R.drawable.ic_back), null) }
             },
             actions = {
@@ -582,11 +603,11 @@ internal fun CompetitionDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("Watching courtside?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text("Join as an operator to keep score for players.", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+                                        Text(stringResource(R.string.competition_join_operator_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.competition_join_operator_body), style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
                                     }
                                     Button(onClick = state::joinAsOperator, enabled = !state.busy) {
-                                        Text("Join")
+                                        Text(stringResource(R.string.competition_join_operator_action))
                                     }
                                 }
                             }
@@ -594,7 +615,7 @@ internal fun CompetitionDetailScreen(
                     }
                     if (active.isNotEmpty()) {
                         item {
-                            Text("Live games", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.competition_live_games), style = MaterialTheme.typography.titleMedium)
                         }
                         items(active, key = { it.id }) { game ->
                             CompetitionGameCard(game, summary, loadAvatar, !state.busy) {
@@ -603,7 +624,7 @@ internal fun CompetitionDetailScreen(
                         }
                     }
                     item {
-                        Text("Roster", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                        Text(stringResource(R.string.competition_roster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
                     }
                     item {
                         Card(
@@ -612,6 +633,9 @@ internal fun CompetitionDetailScreen(
                             border = uchivaCardBorder(),
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val operatorRoleLabel = stringResource(R.string.role_operator)
+                                val guestRoleLabel = stringResource(R.string.role_guest)
+                                val organizerRoleLabel = stringResource(R.string.role_organizer)
                                 competitors.forEachIndexed { idx, player ->
                                     if (idx > 0) HorizontalDivider(color = palette.border.copy(alpha = 0.6f))
                                     Row(
@@ -626,9 +650,9 @@ internal fun CompetitionDetailScreen(
                                         )
                                         Column(Modifier.weight(1f)) {
                                             val suffix = buildString {
-                                                if (player.isOperator) append(" · Operator")
-                                                if (player.isGuest) append(" · Guest")
-                                                if (player.id == summary.organizer?.id) append(" · Organizer")
+                                                if (player.isOperator) append(" · ").append(operatorRoleLabel)
+                                                if (player.isGuest) append(" · ").append(guestRoleLabel)
+                                                if (player.id == summary.organizer?.id) append(" · ").append(organizerRoleLabel)
                                             }
                                             Text(
                                                 "${player.displayName}$suffix",
@@ -638,7 +662,7 @@ internal fun CompetitionDetailScreen(
                                         }
                                         val count = wins[player.id] ?: 0
                                         Text(
-                                            if (count == 1) "1 win" else "$count wins",
+                                            pluralStringResource(R.plurals.plural_wins, count, count),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = palette.mutedText,
                                         )
@@ -646,7 +670,7 @@ internal fun CompetitionDetailScreen(
                                             TextButton(
                                                 onClick = state::leaveOperator,
                                                 enabled = !state.busy && !hasActiveOperatedForOthers,
-                                            ) { Text("Leave op") }
+                                            ) { Text(stringResource(R.string.competition_leave_operator)) }
                                         }
                                     }
                                 }
@@ -658,7 +682,7 @@ internal fun CompetitionDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            "Score games for other players too?",
+                                            stringResource(R.string.competition_enable_operator_prompt),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.mutedText,
                                             modifier = Modifier.weight(1f),
@@ -666,7 +690,7 @@ internal fun CompetitionDetailScreen(
                                         OutlinedButton(
                                             onClick = state::joinAsOperator,
                                             enabled = !state.busy,
-                                        ) { Text("Enable operator") }
+                                        ) { Text(stringResource(R.string.competition_enable_operator_action)) }
                                     }
                                 }
                                 if (summary.isOpen && isOrganizer) {
@@ -679,7 +703,7 @@ internal fun CompetitionDetailScreen(
                                         OutlinedTextField(
                                             value = guestNameInput,
                                             onValueChange = { guestNameInput = it },
-                                            label = { Text("Add guest") },
+                                            label = { Text(stringResource(R.string.competition_add_guest)) },
                                             singleLine = true,
                                             enabled = !state.busy,
                                             modifier = Modifier.weight(1f),
@@ -693,19 +717,19 @@ internal fun CompetitionDetailScreen(
                                                 }
                                             },
                                             enabled = !state.busy && guestNameInput.isNotBlank(),
-                                        ) { Text("Add") }
+                                        ) { Text(stringResource(R.string.action_add)) }
                                     }
                                 }
                             }
                         }
                     }
                     item {
-                        Text("Game history", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                        Text(stringResource(R.string.competition_game_history), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
                     }
                     if (history.isEmpty()) {
                         item {
                             Text(
-                                if (games.isEmpty()) "No games yet." else "No finished or abandoned games yet.",
+                                stringResource(if (games.isEmpty()) R.string.competition_no_games else R.string.competition_no_history_games),
                                 color = palette.mutedText,
                             )
                         }
@@ -727,7 +751,7 @@ internal fun CompetitionDetailScreen(
                 ExtendedFloatingActionButton(
                     onClick = { onShowStartSheet(true) },
                     icon = { Icon(painterResource(R.drawable.ic_add), null) },
-                    text = { Text("Start game", fontWeight = FontWeight.SemiBold) },
+                    text = { Text(stringResource(R.string.competition_start_game), fontWeight = FontWeight.SemiBold) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -767,7 +791,13 @@ private fun CompetitionGameCard(
     onClick: () -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
-    val players = game.scores.map { summary.scoringPlayer(it.playerId) }
+    val fallbackPlayer = stringResource(R.string.role_player)
+    val players = game.scores.map { summary.scoringPlayer(it.playerId, fallbackPlayer) }
+    val matchupText = if (players.size == 2) {
+        stringResource(R.string.competition_matchup_two, players[0].displayName, players[1].displayName)
+    } else {
+        players.joinToString(" vs ") { it.displayName }
+    }
     val scoreText = game.scores.joinToString(" – ") { it.points.toString() }
     Card(
         onClick = onClick,
@@ -788,7 +818,7 @@ private fun CompetitionGameCard(
             AvatarStack(players, loadAvatar)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    players.joinToString(" vs ") { it.displayName },
+                    matchupText,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -799,11 +829,11 @@ private fun CompetitionGameCard(
                 ) {
                     StatusBadge(
                         status = game.status.badge,
-                        label = if (game.status == CompetitionGameStatus.Finished) summary.result(game) else game.status.badge.label,
+                        label = if (game.status == CompetitionGameStatus.Finished) summary.localizedResult(game) else stringResource(game.status.badge.labelRes),
                     )
-                    Text("To ${game.target}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    Text(stringResource(R.string.competition_game_target, game.target), style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
                     if (game.scoringMode == ScoringMode.Courtside) {
-                        Text("· Courtside", style = MaterialTheme.typography.labelSmall, color = palette.action)
+                        Text(stringResource(R.string.competition_game_courtside), style = MaterialTheme.typography.labelSmall, color = palette.action)
                     }
                 }
             }
@@ -873,11 +903,6 @@ private fun CompetitionGameForm(
             add(ScoringMode.Courtside)
         }
     }
-    fun Player.pickerLabel() = when {
-        isGuest -> "$displayName (Guest)"
-        isOperator -> "$displayName (Operator)"
-        else -> displayName
-    }
 
     Column(
         Modifier
@@ -886,31 +911,31 @@ private fun CompetitionGameForm(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Start a game", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.game_form_title), style = MaterialTheme.typography.headlineSmall)
         if (viewerIsOperator) {
             Text(
-                "Operating match · You will keep score",
+                stringResource(R.string.game_form_operating_notice),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         if (fixedPair && first != null && second != null) {
             Text(
-                "${first.pickerLabel()} vs ${second.pickerLabel()}",
+                stringResource(R.string.competition_matchup_two, first.localizedPickerLabel(), second.localizedPickerLabel()),
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.mutedText,
             )
         } else if (viewerIsOperator) {
             CompetitionPicker(
-                label = "Player A",
-                selection = first?.pickerLabel().orEmpty(),
+                label = stringResource(R.string.game_form_player_a),
+                selection = first?.localizedPickerLabel().orEmpty(),
                 options = competitors.filterNot { it.id == second?.id },
                 enabled = !busy,
                 select = { firstId = it.id },
             )
             CompetitionPicker(
-                label = "Player B",
-                selection = second?.pickerLabel().orEmpty(),
+                label = stringResource(R.string.game_form_player_b),
+                selection = second?.localizedPickerLabel().orEmpty(),
                 options = competitors.filterNot { it.id == first?.id },
                 enabled = !busy,
                 select = { secondId = it.id },
@@ -918,14 +943,14 @@ private fun CompetitionGameForm(
         } else {
             Text(first?.displayName.orEmpty(), style = MaterialTheme.typography.titleMedium)
             CompetitionPicker(
-                label = "Opponent",
-                selection = second?.pickerLabel().orEmpty(),
+                label = stringResource(R.string.game_form_opponent),
+                selection = second?.localizedPickerLabel().orEmpty(),
                 options = competitors.filterNot { it.id == playerId },
                 enabled = !busy,
                 select = { secondId = it.id },
             )
         }
-        Text("Play to", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.game_form_play_to), style = MaterialTheme.typography.labelLarge)
         val targets = listOf(11, 21)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             targets.forEachIndexed { index, points ->
@@ -934,11 +959,12 @@ private fun CompetitionGameForm(
                     onClick = { target = points },
                     enabled = !busy,
                     shape = SegmentedButtonDefaults.itemShape(index, targets.size),
-                ) { Text("$points points") }
+                ) { Text(pluralStringResource(R.plurals.plural_points, points, points)) }
             }
         }
-        Text("Scoring", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.game_form_scoring), style = MaterialTheme.typography.labelLarge)
         availableModes.forEach { option ->
+            val optionLabel = option.localizedLabel()
             OutlinedButton(
                 onClick = { modeOverride = option },
                 modifier = Modifier.fillMaxWidth().semantics { selected = mode == option },
@@ -951,18 +977,23 @@ private fun CompetitionGameForm(
                     containerColor = if (mode == option) palette.playerTints[0] else Color.Transparent,
                     contentColor = if (mode == option) MaterialTheme.colorScheme.primary else palette.text,
                 ),
-            ) { Text(if (mode == option) "${option.label} · Selected" else option.label) }
+            ) {
+                Text(
+                    if (mode == option) stringResource(R.string.scoring_mode_selected, optionLabel) else optionLabel,
+                )
+            }
         }
         if (mode == ScoringMode.Courtside) {
             Text(
-                "Full-screen split scoreboard on this device; stays off your watch.",
+                stringResource(R.string.game_form_courtside_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.mutedText,
             )
         } else if (!twoWatchAllowed) {
             Text(
-                if (involvesGuest) "Two-watch scoring is unavailable for guest players."
-                else "Two-watch scoring is unavailable when operating for other players.",
+                stringResource(
+                    if (involvesGuest) R.string.game_form_two_watch_no_guest else R.string.game_form_two_watch_no_operator,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.mutedText,
             )
@@ -977,7 +1008,7 @@ private fun CompetitionGameForm(
             enabled = !busy && first != null && second != null && first.id != second.id,
         ) {
             Text(
-                if (mode == ScoringMode.Courtside) "Start courtside game" else "Start game",
+                stringResource(if (mode == ScoringMode.Courtside) R.string.game_form_start_courtside else R.string.competition_start_game),
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -1014,15 +1045,7 @@ private fun CompetitionPicker(
         ExposedDropdownMenu(expanded = enabled && expanded, onDismissRequest = { expanded = false }) {
             options.forEach { player ->
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            when {
-                                player.isGuest -> "${player.displayName} (Guest)"
-                                player.isOperator -> "${player.displayName} (Operator)"
-                                else -> player.displayName
-                            },
-                        )
-                    },
+                    text = { Text(player.localizedPickerLabel()) },
                     onClick = {
                         expanded = false
                         select(player)
@@ -1040,22 +1063,26 @@ private fun EndCompetition(competition: Competition, busy: Boolean, end: () -> U
         onClick = { confirm = true },
         enabled = !busy,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-    ) { Text("End competition") }
+    ) { Text(stringResource(R.string.competition_end_action)) }
     if (confirm) {
         val unfinished = competition.games.count { it.status == CompetitionGameStatus.InProgress }
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("End this competition?") },
+            title = { Text(stringResource(R.string.competition_end_confirm_title)) },
             text = {
                 Text(
-                    when (unfinished) {
-                        0 -> "Players won’t be able to add more games."
-                        1 -> "The unfinished game will be marked Abandoned. Its score will be saved."
-                        else -> "All $unfinished unfinished games will be marked Abandoned. Their scores will be saved."
+                    if (unfinished == 0) {
+                        stringResource(R.string.competition_end_confirm_none)
+                    } else {
+                        pluralStringResource(R.plurals.plural_end_competition_unfinished, unfinished, unfinished)
                     },
                 )
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep open") } },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) {
+                    Text(stringResource(R.string.competition_end_keep_open))
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1063,7 +1090,7 @@ private fun EndCompetition(competition: Competition, busy: Boolean, end: () -> U
                         end()
                     },
                     enabled = !busy,
-                ) { Text("End competition") }
+                ) { Text(stringResource(R.string.competition_end_action)) }
             },
         )
     }
@@ -1071,11 +1098,70 @@ private fun EndCompetition(competition: Competition, busy: Boolean, end: () -> U
 
 private val CompetitionSummary.badge: UchivaStatus get() = if (isOpen) UchivaStatus.Open else UchivaStatus.Ended
 
-internal fun CompetitionSummary.scoringPlayer(id: String): Player =
-    roster.find { it.id == id } ?: Player(id, "Player")
+internal fun CompetitionSummary.scoringPlayer(id: String, fallbackName: String = "Player"): Player =
+    roster.find { it.id == id } ?: Player(id, fallbackName)
 
-internal fun CompetitionSummary.result(game: CompetitionGame): String = when (game.status) {
-    CompetitionGameStatus.Abandoned -> "Abandoned"
-    CompetitionGameStatus.Finished -> "${scoringPlayer(requireNotNull(game.winnerId)).displayName} won"
-    CompetitionGameStatus.InProgress -> if (game.tied) "Tied" else "Live"
+@Composable
+internal fun Player.localizedPickerLabel(): String = when {
+    isGuest -> stringResource(R.string.roster_member_guest, displayName)
+    isOperator -> stringResource(R.string.roster_member_operator, displayName)
+    else -> displayName
+}
+
+@Composable
+internal fun FirstServeStrategy.localizedLabel(): String = stringResource(
+    when (this) {
+        FirstServeStrategy.Alternate -> R.string.first_serve_alternate
+        FirstServeStrategy.PreviousWinner -> R.string.first_serve_previous_winner
+        FirstServeStrategy.RandomEachGame -> R.string.first_serve_random_each_game
+    },
+)
+
+@Composable
+internal fun FirstServeStrategy.localizedDescription(): String = stringResource(
+    when (this) {
+        FirstServeStrategy.Alternate -> R.string.first_serve_alternate_desc
+        FirstServeStrategy.PreviousWinner -> R.string.first_serve_previous_winner_desc
+        FirstServeStrategy.RandomEachGame -> R.string.first_serve_random_each_game_desc
+    },
+)
+
+@Composable
+internal fun ScoringMode.localizedLabel(): String = stringResource(
+    when (this) {
+        ScoringMode.Single -> R.string.scoring_mode_single
+        ScoringMode.TwoWatch -> R.string.scoring_mode_two_watch
+        ScoringMode.Courtside -> R.string.scoring_mode_courtside
+    },
+)
+
+@Composable
+internal fun CorrectionDirection.localizedLabel(): String = stringResource(
+    when (this) {
+        CorrectionDirection.Undo -> R.string.action_undo
+        CorrectionDirection.Redo -> R.string.action_redo
+    },
+)
+
+@Composable
+internal fun CorrectionTarget.localizedLabel(): String = when (kind) {
+    CorrectionKind.Abandon -> stringResource(R.string.action_abandon_game)
+    CorrectionKind.AwardPoint -> {
+        val name = playerName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.role_player)
+        stringResource(R.string.correction_point_for, name)
+    }
+    null -> label
+}
+
+@Composable
+internal fun CompetitionSummary.localizedResult(game: CompetitionGame): String {
+    val fallbackPlayer = stringResource(R.string.role_player)
+    return when (game.status) {
+        CompetitionGameStatus.Abandoned -> stringResource(R.string.status_abandoned)
+        CompetitionGameStatus.Finished -> stringResource(
+            R.string.scoreboard_player_won,
+            scoringPlayer(requireNotNull(game.winnerId), fallbackPlayer).displayName,
+        )
+        CompetitionGameStatus.InProgress -> stringResource(if (game.tied) R.string.status_tied else R.string.status_live)
+    }
 }

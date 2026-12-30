@@ -9,23 +9,26 @@ struct StatsTrend: Decodable, Identifiable {
     let points: StatsGame.Scores
     var id: String { period }
 
-    var label: String {
+    func label(locale: Locale) -> String {
         let parts = period.split(separator: "-")
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let display = DateFormatter()
+        display.locale = locale
+        display.timeZone = TimeZone(secondsFromGMT: 0)
         if parts.count == 2, parts[1].hasPrefix("W"), let year = Int(parts[0]), let week = Int(parts[1].dropFirst()) {
             var calendar = Calendar(identifier: .iso8601)
             calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
             if let date = calendar.date(from: DateComponents(weekday: 2, weekOfYear: week, yearForWeekOfYear: year)) {
-                formatter.dateFormat = "MMM d"
-                return formatter.string(from: date)
+                display.setLocalizedDateFormatFromTemplate("MMMd")
+                return display.string(from: date)
             }
         } else {
-            formatter.dateFormat = "yyyy-MM"
-            if let date = formatter.date(from: period) {
-                formatter.dateFormat = "MMM yy"
-                return formatter.string(from: date)
+            let parser = DateFormatter()
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.timeZone = TimeZone(secondsFromGMT: 0)
+            parser.dateFormat = "yyyy-MM"
+            if let date = parser.date(from: period) {
+                display.setLocalizedDateFormatFromTemplate("MMMyy")
+                return display.string(from: date)
             }
         }
         return period
@@ -37,44 +40,53 @@ struct WinTrends: View {
     let months: [StatsTrend]
     let viewer: String
     let opponent: String
+    @Environment(\.locale) private var locale
     @State private var weekly = true
     private let first = UchivaColor.chartFirst
     private let second = UchivaColor.chartSecond
     private let axis = UchivaColor.chartAxis
     private let grid = UchivaColor.chartGrid
 
-    private func wins(_ count: Int) -> String { "\(count) \(count == 1 ? "win" : "wins")" }
+    private func wins(_ count: Int) -> String {
+        localized("comp.detail.wins \(count)", locale: locale)
+    }
+
+    private func points(_ count: Int) -> String {
+        localized("stats.points_count \(count)", locale: locale)
+    }
 
     var body: some View {
         let periods = weekly ? weeks : months
         let plotted = Array(periods.suffix(12))
         VStack(alignment: .leading, spacing: 10) {
-            Picker("Trend period", selection: $weekly) {
-                Text("By week").tag(true)
-                Text("By month").tag(false)
+            Picker(localized("trends.period_picker", locale: locale), selection: $weekly) {
+                Text(localized("trends.by_week", locale: locale)).tag(true)
+                Text(localized("trends.by_month", locale: locale)).tag(false)
             }
             .pickerStyle(.segmented)
             if let latest = plotted.last {
-                Text("\(plotted.reduce(0) { $0 + $1.games }) games · \(plotted.count) \(plotted.count == 1 ? "period" : "periods") shown")
+                let totalGames = plotted.reduce(0) { $0 + $1.games }
+                Text("\(localized("trends.games_count \(totalGames)", locale: locale)) · \(localized("trends.periods_shown \(plotted.count)", locale: locale))")
                     .font(.caption).foregroundStyle(axis)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { legend(plotted) }
                     VStack(alignment: .leading, spacing: 4) { legend(plotted) }
                 }
                 groupedChart(plotted)
-                Text("\(latest.label) · \(viewer) \(wins(latest.wins.v)) · \(opponent) \(wins(latest.wins.o))")
+                Text("\(latest.label(locale: locale)) · \(viewer) \(wins(latest.wins.v)) · \(opponent) \(wins(latest.wins.o))")
                     .font(.footnote).foregroundStyle(axis)
-                DisclosureGroup("Trend values") {
+                DisclosureGroup(localized("trends.values", locale: locale)) {
                     ForEach(Array(periods.reversed())) { period in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(period.period) · \(period.games) games").font(.subheadline.weight(.semibold))
-                            Text("\(viewer) \(wins(period.wins.v)), \(period.points.v) points · \(opponent) \(wins(period.wins.o)), \(period.points.o) points")
+                            Text("\(period.label(locale: locale)) · \(localized("trends.games_count \(period.games)", locale: locale))")
+                                .font(.subheadline.weight(.semibold))
+                            Text("\(viewer) \(wins(period.wins.v)), \(points(period.points.v)) · \(opponent) \(wins(period.wins.o)), \(points(period.points.o))")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
             } else {
-                Text("No results for this period.").foregroundStyle(.secondary)
+                Text(localized("trends.no_results", locale: locale)).foregroundStyle(.secondary)
             }
         }
         .onAppear { if weeks.isEmpty { weekly = false } }
@@ -108,7 +120,11 @@ struct WinTrends: View {
         .chartYScale(domain: 0...limit)
         .chartXAxis {
             AxisMarks(preset: .aligned, values: labels) { value in
-                AxisValueLabel(centered: false, anchor: .top) { if let number = value.as(Double.self), periods.indices.contains(Int(number) - 1) { Text(periods[Int(number) - 1].label).foregroundStyle(axis) } }
+                AxisValueLabel(centered: false, anchor: .top) {
+                    if let number = value.as(Double.self), periods.indices.contains(Int(number) - 1) {
+                        Text(periods[Int(number) - 1].label(locale: locale)).foregroundStyle(axis)
+                    }
+                }
             }
         }
         .chartYAxis {
@@ -119,6 +135,6 @@ struct WinTrends: View {
         }
         .chartLegend(.hidden)
         .frame(height: 154)
-        .accessibilityLabel("Wins by period, \(viewer) first bar and \(opponent) second bar. Trend values list exact results.")
+        .accessibilityLabel(localized("trends.chart_a11y \(viewer) \(opponent)", locale: locale))
     }
 }

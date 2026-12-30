@@ -52,12 +52,6 @@ public struct WatchActiveGame: Codable, Identifiable, Sendable {
     public var id: String { gameId }
     public var game: GameReference { GameReference(competitionId: competitionId, gameId: gameId) }
     public var isOperator: Bool { role == .operatorRole }
-    public var displayTitle: String {
-        if isOperator, let firstPlayerName, let secondPlayerName {
-            return "\(firstPlayerName) vs \(secondPlayerName)"
-        }
-        return isOperator ? opponentName : "vs. \(opponentName)"
-    }
     public var displayFirstScore: Int { firstScore ?? ownScore }
     public var displaySecondScore: Int { secondScore ?? opponentScore }
 }
@@ -187,11 +181,46 @@ public enum ScoringMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case courtside
 
     public var id: String { rawValue }
-    public var title: String {
+}
+
+public enum ErrorParamValue: Codable, Equatable, Hashable, Sendable {
+    case string(String)
+    case int(Int)
+    case double(Double)
+
+    public var intValue: Int? {
         switch self {
-        case .single: "One scorer"
-        case .twoWatch: "Each player scores their own points"
-        case .courtside: "Courtside device"
+        case .int(let value): value
+        case .double(let value): Int(value)
+        case .string(let value): Int(value)
+        }
+    }
+
+    public var stringValue: String {
+        switch self {
+        case .string(let value): value
+        case .int(let value): String(value)
+        case .double(let value): String(value)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let intValue = try? container.decode(Int.self) {
+            self = .int(intValue)
+        } else if let doubleValue = try? container.decode(Double.self) {
+            self = .double(doubleValue)
+        } else {
+            self = .string(try container.decode(String.self))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .int(let value): try container.encode(value)
+        case .double(let value): try container.encode(value)
         }
     }
 }
@@ -219,10 +248,45 @@ public struct WatchSnapshot: Codable, Sendable {
         }
     }
 
-    public struct Correction: Codable, Sendable {
+    public struct Correction: Codable, Equatable, Sendable {
         public let targetId: String
         public let label: String
         public let playerId: String?
+        public let kind: String?
+        public let playerName: String?
+
+        public init(
+            targetId: String,
+            label: String,
+            playerId: String? = nil,
+            kind: String? = nil,
+            playerName: String? = nil
+        ) {
+            self.targetId = targetId
+            self.label = label
+            self.playerId = playerId
+            self.kind = kind
+            self.playerName = playerName
+        }
+
+        public var isAwardPoint: Bool {
+            if let kind { return kind == "award_point" }
+            return label.hasPrefix("Point for ")
+        }
+
+        public var isAbandon: Bool {
+            if let kind { return kind == "abandon" }
+            return label == "Abandon game"
+        }
+
+        public var resolvedPlayerName: String? {
+            if let playerName, !playerName.isEmpty { return playerName }
+            if kind == nil, label.hasPrefix("Point for ") {
+                let extracted = String(label.dropFirst("Point for ".count))
+                return extracted.isEmpty ? nil : extracted
+            }
+            return nil
+        }
     }
 
     public struct Successor: Codable, Sendable {
@@ -371,13 +435,24 @@ public struct WatchReply: Codable, Sendable {
     public var actionId: String?
     public var message: String?
     public var code: String?
+    public var messageKey: String?
+    public var params: [String: ErrorParamValue]?
 
-    public init(status: Status, account: WatchAccount? = nil, message: String? = nil, code: String? = nil) {
+    public init(
+        status: Status,
+        account: WatchAccount? = nil,
+        message: String? = nil,
+        code: String? = nil,
+        messageKey: String? = nil,
+        params: [String: ErrorParamValue]? = nil
+    ) {
         version = WatchRequest.currentVersion
         self.status = status
         self.account = account
         self.message = message
         self.code = code
+        self.messageKey = messageKey
+        self.params = params
     }
 }
 

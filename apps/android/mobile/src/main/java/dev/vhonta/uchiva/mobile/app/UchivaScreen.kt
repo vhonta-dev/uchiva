@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +71,10 @@ import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDetailScreen
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScoreboard
 import dev.vhonta.uchiva.mobile.ui.competitions.Competitions
+import dev.vhonta.uchiva.mobile.ui.i18n.AppLanguageStore
+import dev.vhonta.uchiva.mobile.ui.i18n.LanguagePickerDialog
+import dev.vhonta.uchiva.mobile.ui.i18n.LanguagePillButton
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.invitations.GameInvitationNotice
 import dev.vhonta.uchiva.mobile.ui.players.Directory
 import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
@@ -90,11 +95,12 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
         try {
             browser.openUri(url)
         } catch (_: IllegalArgumentException) {
-            Toast.makeText(context, "Open $url in a browser.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.toast_open_browser, url), Toast.LENGTH_LONG).show()
         }
     }
     val openPrivacyPolicy = { openBrowser(PRIVACY_POLICY_URL) }
     val openDeletionPage = { openBrowser("$apiOrigin/delete-account") }
+    var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     val account = model.session.account
     val profile = account?.player
     val page = model.page
@@ -106,9 +112,9 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
     val showTabs = profile != null && !viewingGame && statsGameId == null
     val useNavigationRail = showTabs && LocalConfiguration.current.screenWidthDp >= 600
     val tabDestinations = listOf(
-        Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, "Competitions"),
-        Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, "Players"),
-        Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, "Stats"),
+        Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, R.string.tab_competitions),
+        Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, R.string.tab_players),
+        Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, R.string.tab_stats),
     )
     var showCreateCompetition by rememberSaveable { mutableStateOf(false) }
     var showStartGame by rememberSaveable { mutableStateOf(false) }
@@ -130,7 +136,11 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
             signIn = signIn,
             openPrivacyPolicy = openPrivacyPolicy,
             openDeletionPage = openDeletionPage,
+            openLanguagePicker = { showLanguagePicker = true },
         )
+        if (showLanguagePicker) {
+            LanguagePickerDialog(model.language) { showLanguagePicker = false }
+        }
         return
     }
 
@@ -141,23 +151,27 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                 TopAppBar(
                     title = {
                         Text(
-                            when (page) {
-                                UchivaViewModel.Page.Competitions -> "Competitions"
-                                UchivaViewModel.Page.Players -> "Players"
-                                UchivaViewModel.Page.Stats -> "Stats"
-                                else -> "Uchiva"
-                            },
+                            stringResource(
+                                when (page) {
+                                    UchivaViewModel.Page.Competitions -> R.string.tab_competitions
+                                    UchivaViewModel.Page.Players -> R.string.tab_players
+                                    UchivaViewModel.Page.Stats -> R.string.tab_stats
+                                    else -> R.string.app_name
+                                },
+                            ),
                             style = MaterialTheme.typography.headlineSmall,
                         )
                     },
                     actions = {
                         AccountMenuButton(
                             profile = profile,
+                            languageStore = model.language,
                             loadAvatar = model.directory::avatar,
                             busy = model.busy,
                             signOut = model::signOut,
                             openPrivacyPolicy = openPrivacyPolicy,
                             openDeletionPage = openDeletionPage,
+                            openLanguagePicker = { showLanguagePicker = true },
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -175,13 +189,13 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                         containerColor = palette.surface,
                         tonalElevation = 0.dp,
                     ) {
-                        for ((destination, icon, label) in tabDestinations) {
+                        for ((destination, icon, labelRes) in tabDestinations) {
                             NavigationBarItem(
                                 selected = page == destination,
                                 onClick = { model.show(destination) },
                                 enabled = !model.busy,
                                 icon = { Icon(painterResource(icon), null) },
-                                label = { Text(label) },
+                                label = { Text(stringResource(labelRes)) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = palette.action,
                                     selectedTextColor = palette.action,
@@ -203,7 +217,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                     contentColor = palette.text,
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    for ((destination, icon, label) in tabDestinations) {
+                    for ((destination, icon, labelRes) in tabDestinations) {
                         NavigationRailItem(
                             selected = page == destination,
                             onClick = { model.show(destination) },
@@ -211,7 +225,9 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                             icon = { Icon(painterResource(icon), null) },
                             label = {
                                 Text(
-                                    if (destination == UchivaViewModel.Page.Competitions) "Compete" else label,
+                                    stringResource(
+                                        if (destination == UchivaViewModel.Page.Competitions) R.string.tab_competitions_rail else labelRes,
+                                    ),
                                     maxLines = 1,
                                 )
                             },
@@ -232,7 +248,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (liveId != null && !competitions.liveConnected) {
                     Text(
-                        "Checking for updates…",
+                        stringResource(R.string.status_checking_updates),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.mutedText,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -240,12 +256,12 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                 }
                 val notice = (if (viewingGame) competitions.competitionRefreshProblem else null) ?: model.message
                 if (notice != null) {
-                    ErrorBanner(notice, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    ErrorBanner(notice.asString(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (page) {
                         UchivaViewModel.Page.Players -> Directory(
-                            model.directory, profile, model.busy, model.message,
+                            model.directory, profile, model.busy, model.message?.asString(),
                             refresh = { model.show(UchivaViewModel.Page.Players) },
                             saveProfile = { update, onSaved -> model.saveProfile(profile.id, update, onSaved) },
                             saveAvatar = model::saveAvatar,
@@ -292,6 +308,9 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
             }
         }
     }
+    if (showLanguagePicker) {
+        LanguagePickerDialog(model.language) { showLanguagePicker = false }
+    }
 }
 
 @Composable
@@ -316,6 +335,7 @@ private fun AuthShell(
     signIn: (SignInProvider) -> Unit,
     openPrivacyPolicy: () -> Unit,
     openDeletionPage: () -> Unit,
+    openLanguagePicker: () -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
     val account = model.session.account
@@ -326,27 +346,36 @@ private fun AuthShell(
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                LanguagePillButton(
+                    store = model.language,
+                    onClick = openLanguagePicker,
+                )
+            }
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
             Image(
                 painterResource(R.drawable.uchiva_mark),
                 contentDescription = null,
                 modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Uchiva", style = MaterialTheme.typography.headlineMedium, color = palette.text)
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = palette.text)
                 Text(
-                    "Keep score and follow your competitions.",
+                    stringResource(R.string.auth_tagline),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.mutedText,
                 )
             }
-            model.message?.let { ErrorBanner(it) }
+            model.message?.let { ErrorBanner(it.asString()) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = uchivaCardColors(),
@@ -360,13 +389,13 @@ private fun AuthShell(
                     when {
                         account == null -> {
                             val retry = model.session.canRetryProfile
-                            Text("Sign in to Uchiva", style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.auth_sign_in_title), style = MaterialTheme.typography.titleLarge)
                             if (retry) {
                                 Button(
                                     onClick = model::retryProfile,
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = !model.busy,
-                                ) { Text("Retry loading profile") }
+                                ) { Text(stringResource(R.string.auth_retry_profile)) }
                             } else {
                                 OutlinedButton(
                                     onClick = { signIn(SignInProvider.Google) },
@@ -377,7 +406,7 @@ private fun AuthShell(
                                         containerColor = palette.elevated,
                                         contentColor = palette.text,
                                     ),
-                                ) { Text("Continue with Google", fontWeight = FontWeight.SemiBold) }
+                                ) { Text(stringResource(R.string.auth_continue_google), fontWeight = FontWeight.SemiBold) }
                                 Button(
                                     onClick = { signIn(SignInProvider.Apple) },
                                     modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -386,9 +415,9 @@ private fun AuthShell(
                                         containerColor = if (palette.isDark) Color.White else Color(0xFF111827),
                                         contentColor = if (palette.isDark) Color(0xFF111827) else Color.White,
                                     ),
-                                ) { Text("Continue with Apple", fontWeight = FontWeight.SemiBold) }
+                                ) { Text(stringResource(R.string.auth_continue_apple), fontWeight = FontWeight.SemiBold) }
                                 Text(
-                                    "If you cannot sign in to your original account, contact Uchiva support (info@vhonta.dev).",
+                                    stringResource(R.string.auth_support_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.mutedText,
                                     textAlign = TextAlign.Center,
@@ -396,32 +425,34 @@ private fun AuthShell(
                             }
                         }
                         account.approval != null -> {
-                            Text("Account approval", style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.auth_approval_title), style = MaterialTheme.typography.titleLarge)
                             Text(
-                                when (account.approval) {
-                                    ApprovalStatus.Pending -> "Your profile is awaiting the owner's approval."
-                                    ApprovalStatus.Rejected -> "Your request was declined. Contact Uchiva support if you need help."
-                                    ApprovalStatus.Suspended -> "Your account is currently suspended."
-                                    ApprovalStatus.Approved -> "Your account has been approved. Continue to Uchiva."
-                                },
+                                stringResource(
+                                    when (account.approval) {
+                                        ApprovalStatus.Pending -> R.string.auth_approval_pending
+                                        ApprovalStatus.Rejected -> R.string.auth_approval_rejected
+                                        ApprovalStatus.Suspended -> R.string.auth_approval_suspended
+                                        ApprovalStatus.Approved -> R.string.auth_approval_approved
+                                    },
+                                ),
                                 textAlign = TextAlign.Center,
                                 color = palette.mutedText,
                             )
                             Button(onClick = model::retryApproval, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
-                                Text("Check approval")
+                                Text(stringResource(R.string.auth_check_approval))
                             }
-                            TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
+                            TextButton(onClick = model::signOut, enabled = !model.busy) { Text(stringResource(R.string.auth_sign_out)) }
                         }
                         else -> {
                             Registration(account.email, model.busy, model::register)
-                            TextButton(onClick = model::signOut, enabled = !model.busy) { Text("Sign out") }
+                            TextButton(onClick = model::signOut, enabled = !model.busy) { Text(stringResource(R.string.auth_sign_out)) }
                         }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = openPrivacyPolicy) { Text("Privacy policy") }
-                TextButton(onClick = openDeletionPage) { Text("Delete account") }
+                TextButton(onClick = openPrivacyPolicy) { Text(stringResource(R.string.auth_privacy_policy)) }
+                TextButton(onClick = openDeletionPage) { Text(stringResource(R.string.auth_delete_account)) }
             }
         }
     }
@@ -430,19 +461,23 @@ private fun AuthShell(
 @Composable
 private fun AccountMenuButton(
     profile: Player,
+    languageStore: AppLanguageStore,
     loadAvatar: suspend (String) -> android.graphics.Bitmap?,
     busy: Boolean,
     signOut: () -> Unit,
     openPrivacyPolicy: () -> Unit,
     openDeletionPage: () -> Unit,
+    openLanguagePicker: () -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val effectiveLanguage = languageStore.effectiveLanguage
+    val accountMenuCd = stringResource(R.string.account_menu_cd)
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.padding(end = 4.dp)) {
         IconButton(
             onClick = { expanded = true },
             enabled = !busy,
-            modifier = Modifier.semantics { contentDescription = "Account menu" },
+            modifier = Modifier.semantics { contentDescription = accountMenuCd },
         ) {
             PlayerAvatar(
                 loadAvatar = loadAvatar,
@@ -460,14 +495,28 @@ private fun AccountMenuButton(
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Privacy policy") },
+                text = { Text(stringResource(R.string.language_picker_title)) },
+                trailingIcon = {
+                    Text(
+                        "${effectiveLanguage.flag} ${effectiveLanguage.nativeName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.mutedText,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    openLanguagePicker()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.auth_privacy_policy)) },
                 onClick = {
                     expanded = false
                     openPrivacyPolicy()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Delete account") },
+                text = { Text(stringResource(R.string.auth_delete_account)) },
                 onClick = {
                     expanded = false
                     openDeletionPage()
@@ -475,7 +524,7 @@ private fun AccountMenuButton(
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Sign out", color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.auth_sign_out), color = MaterialTheme.colorScheme.error) },
                 onClick = {
                     expanded = false
                     signOut()

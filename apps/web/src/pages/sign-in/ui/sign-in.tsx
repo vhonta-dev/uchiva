@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import {
   freshFirebaseProof,
   type SignInProvider,
 } from "@/shared/api/firebase-sign-in";
+import { ApiError } from "@/shared/api/request";
 import { RequestError } from "@/shared/ui/request-state";
 
 export function SocialSignIn({
@@ -12,6 +14,7 @@ export function SocialSignIn({
   onProof: (proof: string) => Promise<void>;
   disabled?: boolean;
 }) {
+  const intl = useIntl();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   async function signIn(provider: SignInProvider) {
@@ -24,7 +27,11 @@ export function SocialSignIn({
       setError(
         failure instanceof Error
           ? failure
-          : new Error("Could not sign in. Try again."),
+          : new ApiError(
+              "Could not sign in. Try again.",
+              0,
+              "FIREBASE_SIGN_IN_FAILED",
+            ),
       );
     } finally {
       setBusy(false);
@@ -39,7 +46,7 @@ export function SocialSignIn({
         disabled={disabled || busy}
         onClick={() => void signIn("google")}
       >
-        Continue with Google
+        {intl.formatMessage({ id: "app.signIn.google" })}
       </button>
       <button
         className="action w-full"
@@ -47,12 +54,12 @@ export function SocialSignIn({
         disabled={disabled || busy}
         onClick={() => void signIn("apple")}
       >
-        Continue with Apple
+        {intl.formatMessage({ id: "app.signIn.apple" })}
       </button>
       <p className="text-sm text-muted-foreground">
-        Having trouble signing in or linking your account?{" "}
+        {intl.formatMessage({ id: "app.signIn.supportPrefix" })}{" "}
         <a className="underline" href="mailto:info@vhonta.dev">
-          Contact Uchiva support
+          {intl.formatMessage({ id: "app.signIn.supportLink" })}
         </a>
         .
       </p>

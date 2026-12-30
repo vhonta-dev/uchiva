@@ -48,7 +48,9 @@ export class PlayerApprovalService {
       status !== "rejected" &&
       status !== "suspended"
     ) {
-      throw apiError(400, "INVALID_INPUT", "Choose an approval decision.");
+      throw apiError(400, "INVALID_INPUT", "Choose an approval decision.", {
+        messageKey: "input.approval_decision_required",
+      });
     }
     return {
       player: approvalView(
@@ -74,6 +76,7 @@ export class PlayerApprovalService {
         400,
         "INVALID_INPUT",
         "Verify ownership of the original account before linking.",
+        { messageKey: "input.verify_ownership_required" },
       );
     }
     const account = await this.firebase.lookup(uid).catch(() => {
@@ -93,6 +96,7 @@ export class PlayerApprovalService {
         409,
         "IDENTITY_LINK_REQUIRED",
         "The requested Firebase identity cannot be verified.",
+        { messageKey: "identity.unverifiable" },
       );
     }
     return {

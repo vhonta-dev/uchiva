@@ -9,6 +9,7 @@ import {
   signOut,
 } from "firebase/auth";
 import config from "./firebase-config.json";
+import { ApiError } from "./request";
 
 export type SignInProvider = "google" | "apple";
 
@@ -40,19 +41,27 @@ export async function freshFirebaseProof(provider: SignInProvider) {
     )
       return undefined;
     if (code === "auth/account-exists-with-different-credential") {
-      throw new Error(
+      throw new ApiError(
         "Sign in using the provider you originally used for Uchiva, or contact support to recover your account.",
+        0,
+        "FIREBASE_DIFFERENT_CREDENTIAL",
       );
     }
     if (
       code === "auth/popup-blocked" ||
       code === "auth/web-storage-unsupported"
     ) {
-      throw new Error(
+      throw new ApiError(
         "Allow sign-in pop-ups and try again. Your browser may have restricted storage for the sign-in domain.",
+        0,
+        "FIREBASE_POPUP_BLOCKED",
       );
     }
-    throw new Error("Could not complete sign-in. Please try again.");
+    throw new ApiError(
+      "Could not complete sign-in. Please try again.",
+      0,
+      "FIREBASE_SIGN_IN_FAILED",
+    );
   } finally {
     await signOut(auth).catch(() => undefined);
   }

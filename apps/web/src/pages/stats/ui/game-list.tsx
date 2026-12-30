@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import { Link } from "react-router";
 import { competitionGameHref, ScoreProgression } from "@/entities/competition";
+import { formatElapsedMs } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { olderGamesQuery } from "../api/stats.queries";
 import type { GamePage, Pair, StatsGame } from "../model/stats";
-import { elapsed } from "./format";
 import { MetricTable } from "./metric-table";
 
 function GameDetails({
@@ -19,6 +20,7 @@ function GameDetails({
   date: Intl.DateTimeFormat;
   clock: Intl.DateTimeFormat;
 }) {
+  const intl = useIntl();
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -30,7 +32,13 @@ function GameDetails({
           {game.points.v}–{game.points.o}
         </span>
         <span className="ml-2 text-sm text-muted-foreground">
-          {names[game.winner]} won · {date.format(new Date(game.createdAt))}
+          {intl.formatMessage(
+            { id: "stats.gameSummary" },
+            {
+              winner: names[game.winner],
+              date: date.format(new Date(game.createdAt)),
+            },
+          )}
         </span>
       </summary>
       {open && (
@@ -45,20 +53,29 @@ function GameDetails({
             turningPoint={game.turningPoint}
           />
           <p className="text-sm">
-            {game.progression.length === 0 && "No rally history recorded. "}
-            Lead changes {game.leadChanges} · Target {game.target}
-            {game.deuce && " · Deuce"}
+            {game.progression.length === 0 &&
+              `${intl.formatMessage({ id: "stats.noRallyHistory" })} `}
+            {intl.formatMessage(
+              { id: "stats.leadChangesAndTarget" },
+              { leadChanges: game.leadChanges, target: game.target },
+            )}
+            {game.deuce &&
+              ` ${intl.formatMessage({ id: "stats.deuceSuffix" })}`}
           </p>
           <MetricTable
-            label="Game leads and runs"
-            columns={["Metric", names.v, names.o]}
+            label={intl.formatMessage({ id: "stats.gameLeadsAndRuns" })}
+            columns={[
+              intl.formatMessage({ id: "stats.metric" }),
+              names.v,
+              names.o,
+            ]}
             rows={[
               {
-                label: "Biggest lead",
+                label: intl.formatMessage({ id: "stats.biggestLead" }),
                 cells: [game.biggestLead.v, game.biggestLead.o],
               },
               {
-                label: "Longest rally run",
+                label: intl.formatMessage({ id: "stats.longestRallyRun" }),
                 cells: [game.longestRun.v, game.longestRun.o],
               },
             ]}
@@ -66,10 +83,22 @@ function GameDetails({
           <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
             {(
               [
-                ["Winner’s biggest deficit", game.winnerDeficit],
-                ["Duration", elapsed(game.durationMs)],
-                ["Median interval", elapsed(game.medianIntervalMs)],
-                ["Mean interval", elapsed(game.meanIntervalMs)],
+                [
+                  intl.formatMessage({ id: "stats.winnerBiggestDeficit" }),
+                  game.winnerDeficit,
+                ],
+                [
+                  intl.formatMessage({ id: "stats.duration" }),
+                  formatElapsedMs(intl, game.durationMs),
+                ],
+                [
+                  intl.formatMessage({ id: "stats.medianInterval" }),
+                  formatElapsedMs(intl, game.medianIntervalMs),
+                ],
+                [
+                  intl.formatMessage({ id: "stats.meanInterval" }),
+                  formatElapsedMs(intl, game.meanIntervalMs),
+                ],
               ] as const
             ).map(([label, value]) => (
               <div key={label}>
@@ -80,11 +109,17 @@ function GameDetails({
           </dl>
           <details>
             <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">
-              Rally scores and times
+              {intl.formatMessage({ id: "stats.rallyScoresAndTimes" })}
             </summary>
             <MetricTable
-              label="Rally scores and times"
-              columns={["Rally", names.v, names.o, "Difference", "Time"]}
+              label={intl.formatMessage({ id: "stats.rallyScoresAndTimes" })}
+              columns={[
+                intl.formatMessage({ id: "stats.col.rally" }),
+                names.v,
+                names.o,
+                intl.formatMessage({ id: "stats.col.difference" }),
+                intl.formatMessage({ id: "stats.col.time" }),
+              ]}
               rows={game.progression.map(
                 ({ index, vScore, oScore, diff, at }) => ({
                   label: String(index),
@@ -102,7 +137,7 @@ function GameDetails({
             className="inline-flex min-h-11 items-center text-sm underline"
             to={competitionGameHref(game.competitionId, game.id)}
           >
-            Open scoreboard
+            {intl.formatMessage({ id: "stats.openScoreboard" })}
           </Link>
         </div>
       )}
@@ -123,16 +158,17 @@ export function GameList({
   names: Pair<string>;
   timeZone: string;
 }) {
+  const intl = useIntl();
   const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors.at(-1);
   const query = useQuery(olderGamesQuery(viewerId, opponentId, before));
   const page = before ? query.data : firstPage;
   const next = page?.nextGameCursor;
-  const date = new Intl.DateTimeFormat(undefined, {
+  const date = new Intl.DateTimeFormat(intl.locale, {
     dateStyle: "medium",
     timeZone,
   });
-  const clock = new Intl.DateTimeFormat(undefined, {
+  const clock = new Intl.DateTimeFormat(intl.locale, {
     timeStyle: "medium",
     timeZone,
   });
@@ -140,11 +176,11 @@ export function GameList({
     <section className="panel space-y-3" aria-labelledby="stats-games-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="stats-games-heading" className="text-lg font-semibold">
-          Games
+          {intl.formatMessage({ id: "stats.gamesHeading" })}
         </h2>
         {(before || next) && (
           <nav
-            aria-label="Game pages"
+            aria-label={intl.formatMessage({ id: "stats.gamePagesAria" })}
             className="flex items-center gap-2 text-sm sm:gap-3"
           >
             <button
@@ -155,10 +191,13 @@ export function GameList({
                 if (before) setCursors(cursors.slice(0, -1));
               }}
             >
-              Previous
+              {intl.formatMessage({ id: "stats.previous" })}
             </button>
             <span role="status" className="whitespace-nowrap tabular-nums">
-              Page {cursors.length + 1}
+              {intl.formatMessage(
+                { id: "stats.pageNumber" },
+                { page: cursors.length + 1 },
+              )}
             </span>
             <button
               type="button"
@@ -168,18 +207,20 @@ export function GameList({
                 if (next) setCursors([...cursors, next]);
               }}
             >
-              Next
+              {intl.formatMessage({ id: "stats.next" })}
             </button>
           </nav>
         )}
       </div>
-      {before && query.isPending && <Loading>Loading games…</Loading>}
+      {before && query.isPending && (
+        <Loading>{intl.formatMessage({ id: "stats.loadingGames" })}</Loading>
+      )}
       {before && query.isError && (
         <RequestError error={query.error} retry={() => void query.refetch()} />
       )}
       {page?.games.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No finished games on this page.
+          {intl.formatMessage({ id: "stats.noGamesOnPage" })}
         </p>
       )}
       <div className="space-y-2">

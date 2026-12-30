@@ -25,6 +25,7 @@ function entitlementKey(key: string, pattern: RegExp) {
       400,
       "INVALID_INPUT",
       "Provide a valid capability or tier key.",
+      { messageKey: "input.entitlement_key_invalid" },
     );
   }
   return key;
@@ -124,7 +125,9 @@ export class EntitlementsController {
     const owner = requireUchivaOwner(request[applicationPrincipal]);
     const expiry = body.expiresAt == null ? null : new Date(body.expiresAt);
     if (expiry && !Number.isFinite(expiry.getTime())) {
-      throw apiError(400, "INVALID_INPUT", "Provide a valid expiry time.");
+      throw apiError(400, "INVALID_INPUT", "Provide a valid expiry time.", {
+        messageKey: "input.expiry_invalid",
+      });
     }
     return this.dao.assign(
       owner,

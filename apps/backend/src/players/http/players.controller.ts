@@ -41,6 +41,7 @@ export class PlayersController {
         400,
         "INVALID_INPUT",
         "Provide a display name for your profile.",
+        { messageKey: "input.display_name_required" },
       );
     }
     const update: ProfileUpdate = await apiValidation.transform(body, {
@@ -74,6 +75,10 @@ export class PlayersController {
         400,
         "INVALID_INPUT",
         "Enter a player name up to 160 characters.",
+        {
+          messageKey: "input.player_search_max_length",
+          params: { maxLength: 160 },
+        },
       );
     }
     const result = await this.players.search(player, query);

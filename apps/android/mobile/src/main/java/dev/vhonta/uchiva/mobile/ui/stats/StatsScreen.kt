@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +54,8 @@ import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.stats.PairStats
 import dev.vhonta.uchiva.mobile.data.stats.PlayerRecord
 import dev.vhonta.uchiva.mobile.data.stats.StatsGame
+import dev.vhonta.uchiva.mobile.ui.i18n.LocalAppLanguage
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.theme.BarlowCondensedFamily
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
@@ -61,6 +65,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +73,7 @@ internal fun StatsScreen(
     state: StatsScreenState, viewer: String, onOpenScoreboard: (StatsGame) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val locale = LocalAppLanguage.current.locale
     val record = state.record
     val opponent = state.opponent
     val game = state.game
@@ -90,7 +96,7 @@ internal fun StatsScreen(
                     var expanded by rememberSaveable { mutableStateOf(false) }
                     Box {
                         OutlinedButton(onClick = { expanded = true }) {
-                            Text("Opponent: ${opponent?.name.orEmpty()}")
+                            Text(stringResource(R.string.stats_opponent_label, opponent?.name.orEmpty()))
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             opponents.forEach { option ->
@@ -107,9 +113,9 @@ internal fun StatsScreen(
                 item {
                     Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("No head-to-head stats yet", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.stats_empty_title), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Finish a game to see head-to-head records, win trends, and rally charts.",
+                                stringResource(R.string.stats_empty_body),
                                 color = palette.mutedText,
                             )
                         }
@@ -118,13 +124,13 @@ internal fun StatsScreen(
             }
             if (record != null && opponent != null) {
                 if (record.games == 0) {
-                    item { Text("No finished games with ${opponent.name} yet.", color = palette.mutedText) }
+                    item { Text(stringResource(R.string.stats_no_games_with, opponent.name), color = palette.mutedText) }
                 } else {
                     item { RecordPanel(record, viewer, opponent.name) }
                     if (record.weeks.isNotEmpty() || record.months.isNotEmpty()) {
                         item { WinTrends(record.weeks, record.months, viewer, opponent.name) }
                     }
-                    item { Text("Finished games", style = MaterialTheme.typography.titleLarge) }
+                    item { Text(stringResource(R.string.stats_finished_games), style = MaterialTheme.typography.titleLarge) }
                     val page = state.gamePage
                     if (page != null) {
                         items(page.games, key = { it.id }) { statsGame ->
@@ -148,7 +154,11 @@ internal fun StatsScreen(
                                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                         )
                                         Text(
-                                            "${if (statsGame.viewerWon) viewer else opponent.name} won · ${formatDate(statsGame.createdAt, record.timeZone)}",
+                                            stringResource(
+                                                R.string.stats_game_winner_date,
+                                                if (statsGame.viewerWon) viewer else opponent.name,
+                                                formatDate(statsGame.createdAt, record.timeZone, locale),
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.mutedText,
                                         )
@@ -158,7 +168,7 @@ internal fun StatsScreen(
                             }
                         }
                         if (page.games.isEmpty()) {
-                            item { Text("No finished games on this page.", color = palette.mutedText) }
+                            item { Text(stringResource(R.string.stats_empty_page), color = palette.mutedText) }
                         }
                         if (state.hasPrevious || page.nextCursor != null) {
                             item {
@@ -168,11 +178,15 @@ internal fun StatsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextButton(onClick = state::previousPage, enabled = state.hasPrevious && !state.loading) {
-                                        Text("Previous")
+                                        Text(stringResource(R.string.action_previous))
                                     }
-                                    Text("Page ${state.pageNumber}", style = MaterialTheme.typography.labelLarge, color = palette.mutedText)
+                                    Text(
+                                        stringResource(R.string.stats_page_number, state.pageNumber),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.mutedText,
+                                    )
                                     TextButton(onClick = { state.nextPage() }, enabled = page.nextCursor != null && !state.loading) {
-                                        Text("Next")
+                                        Text(stringResource(R.string.action_next))
                                     }
                                 }
                             }
@@ -186,8 +200,8 @@ internal fun StatsScreen(
             state.error?.let { err ->
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(err, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = state::retry) { Text("Retry") }
+                        Text(err.asString(), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = state::retry) { Text(stringResource(R.string.action_retry)) }
                     }
                 }
             }
@@ -198,9 +212,14 @@ internal fun StatsScreen(
 @Composable
 private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
     val palette = LocalUchivaPalette.current
+    val viewerLabel = stringResource(R.string.stats_player_you, viewer)
+    val winShort = stringResource(R.string.stats_form_win_short)
+    val lossShort = stringResource(R.string.stats_form_loss_short)
+    val winCd = stringResource(R.string.stats_form_win_cd)
+    val lossCd = stringResource(R.string.stats_form_loss_cd)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "${record.games} finished · ${record.excludedGames} excluded",
+            stringResource(R.string.stats_record_summary, record.games, record.excludedGames),
             style = MaterialTheme.typography.bodySmall,
             color = palette.mutedText,
         )
@@ -208,24 +227,28 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
         val opponentTint = palette.playerTints[1]
         if (LocalDensity.current.fontScale >= 1.4f) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerRecordCard("$viewer (you)", record.viewer, Modifier.fillMaxWidth(), viewerTint, palette.chartFirst)
+                PlayerRecordCard(viewerLabel, record.viewer, Modifier.fillMaxWidth(), viewerTint, palette.chartFirst)
                 PlayerRecordCard(opponent, record.opponent, Modifier.fillMaxWidth(), opponentTint, palette.chartSecond)
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayerRecordCard("$viewer (you)", record.viewer, Modifier.weight(1f), viewerTint, palette.chartFirst)
+                PlayerRecordCard(viewerLabel, record.viewer, Modifier.weight(1f), viewerTint, palette.chartFirst)
                 PlayerRecordCard(opponent, record.opponent, Modifier.weight(1f), opponentTint, palette.chartSecond)
             }
         }
         record.currentStreak?.let {
             Text(
-                "Current streak: ${if (it.viewerWon) viewer else opponent} won ${it.length} in a row.",
+                stringResource(
+                    R.string.stats_current_streak,
+                    if (it.viewerWon) viewer else opponent,
+                    it.length,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.mutedText,
             )
         }
         if (record.form.isNotEmpty()) {
-            Text("Recent form", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.stats_recent_form), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 record.form.forEach { won ->
                     Box(
@@ -235,8 +258,8 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (won) "W" else "L",
-                            Modifier.clearAndSetSemantics { contentDescription = if (won) "Win" else "Loss" },
+                            if (won) winShort else lossShort,
+                            Modifier.clearAndSetSemantics { contentDescription = if (won) winCd else lossCd },
                             color = if (won) palette.openFg else palette.abandonedFg,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -251,6 +274,7 @@ private fun RecordPanel(record: PairStats, viewer: String, opponent: String) {
 @Composable
 private fun PlayerRecordCard(name: String, record: PlayerRecord, modifier: Modifier, tint: Color, ink: Color) {
     val palette = LocalUchivaPalette.current
+    val locale = LocalAppLanguage.current.locale
     Card(
         modifier,
         colors = CardDefaults.cardColors(containerColor = tint),
@@ -259,22 +283,30 @@ private fun PlayerRecordCard(name: String, record: PlayerRecord, modifier: Modif
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
             Text(
-                "${record.wins} ${if (record.wins == 1) "win" else "wins"}",
+                pluralStringResource(R.plurals.plural_wins, record.wins, record.wins),
                 fontFamily = BarlowCondensedFamily,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
                 color = ink,
                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
             )
-            Text("${record.points} points", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                pluralStringResource(R.plurals.plural_points, record.points, record.points),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text(
                 record.pointShare?.let {
-                    "${NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }.format(it)} point share"
-                } ?: "Not enough games yet",
+                    val percent = NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 }.format(it)
+                    stringResource(R.string.stats_point_share, percent)
+                } ?: stringResource(R.string.stats_not_enough_games),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.mutedText,
             )
-            Text("Longest streak: ${record.longestStreak}", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+            Text(
+                stringResource(R.string.stats_longest_streak, record.longestStreak),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.mutedText,
+            )
         }
     }
 }
@@ -286,18 +318,20 @@ private fun StatsGameDetail(
     onBack: () -> Unit, onOpenScoreboard: (StatsGame) -> Unit,
 ) {
     val palette = LocalUchivaPalette.current
+    val locale = LocalAppLanguage.current.locale
     val winner = if (game.viewerWon) viewer else opponent
+    val backCd = stringResource(R.string.scoreboard_back_stats_cd)
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Game progression", style = MaterialTheme.typography.titleLarge) },
+            title = { Text(stringResource(R.string.stats_game_progression), style = MaterialTheme.typography.titleLarge) },
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.semantics { contentDescription = "Back to stats" },
+                    modifier = Modifier.semantics { contentDescription = backCd },
                 ) { Icon(painterResource(R.drawable.ic_back), null) }
             },
             actions = {
-                TextButton(onClick = { onOpenScoreboard(game) }) { Text("Scoreboard") }
+                TextButton(onClick = { onOpenScoreboard(game) }) { Text(stringResource(R.string.scoreboard_title)) }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = palette.canvas,
@@ -319,7 +353,10 @@ private fun StatsGameDetail(
                     "$viewer  ${score(game.viewerScore, game.opponentScore)}  $opponent",
                     style = MaterialTheme.typography.headlineSmall,
                 )
-                Text("$winner won · ${formatDate(game.createdAt, zone)}", color = palette.mutedText)
+                Text(
+                    stringResource(R.string.stats_game_winner_date, winner, formatDate(game.createdAt, zone, locale)),
+                    color = palette.mutedText,
+                )
             }
             if (game.rallies.isNotEmpty()) {
                 RallyProgression(
@@ -331,24 +368,40 @@ private fun StatsGameDetail(
             }
             Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Lead changes: ${game.leadChanges}", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.stats_lead_changes, game.leadChanges), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Largest leads: $viewer ${game.viewerBiggestLead}, $opponent ${game.opponentBiggestLead}",
+                        stringResource(
+                            R.string.stats_largest_leads,
+                            viewer,
+                            game.viewerBiggestLead,
+                            opponent,
+                            game.opponentBiggestLead,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.mutedText,
                     )
                     Button(onClick = { onOpenScoreboard(game) }, modifier = Modifier.padding(top = 4.dp)) {
-                        Text("Open scoreboard")
+                        Text(stringResource(R.string.stats_open_scoreboard))
                     }
                 }
             }
-            Text("Rally history", style = MaterialTheme.typography.titleLarge)
-            if (game.rallies.isEmpty()) Text("No rallies were recorded.", color = palette.mutedText)
+            Text(stringResource(R.string.scoreboard_rally_history), style = MaterialTheme.typography.titleLarge)
+            if (game.rallies.isEmpty()) Text(stringResource(R.string.stats_no_rallies), color = palette.mutedText)
             game.rallies.forEach { rally ->
-                val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withZone(ZoneId.of(zone))
+                val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM)
+                    .withLocale(locale)
+                    .withZone(ZoneId.of(zone))
                     .format(Instant.parse(rally.at))
                 Text(
-                    "Rally ${rally.index} · $viewer ${rally.viewerScore}, $opponent ${rally.opponentScore} · $time",
+                    stringResource(
+                        R.string.stats_rally_row,
+                        rally.index,
+                        viewer,
+                        rally.viewerScore,
+                        opponent,
+                        rally.opponentScore,
+                        time,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.mutedText,
                 )
@@ -359,5 +412,8 @@ private fun StatsGameDetail(
 
 private fun score(viewer: Int, opponent: Int) = "$viewer–$opponent"
 
-private fun formatDate(value: String, zone: String) =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.of(zone)).format(Instant.parse(value))
+private fun formatDate(value: String, zone: String, locale: Locale) =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(locale)
+        .withZone(ZoneId.of(zone))
+        .format(Instant.parse(value))

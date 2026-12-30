@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { useIntl } from "react-intl";
 import { currentPlayerQuery, registerPlayer } from "@/entities/player";
 import { RequestError } from "@/shared/ui/request-state";
 
 export function Registration({ email }: { email: string }) {
+  const intl = useIntl();
   const [name, setName] = useState("");
   const client = useQueryClient();
   const registration = useMutation({
@@ -21,14 +23,16 @@ export function Registration({ email }: { email: string }) {
 
   return (
     <section className="panel mx-auto max-w-md space-y-4">
-      <h1 className="text-2xl font-semibold">Register as a player</h1>
+      <h1 className="text-2xl font-semibold">
+        {intl.formatMessage({ id: "registration.heading" })}
+      </h1>
       <form className="grid gap-4" onSubmit={submit}>
         <label className="field">
-          Verified email
+          {intl.formatMessage({ id: "registration.verifiedEmail" })}
           <input type="email" value={email} readOnly />
         </label>
         <label className="field">
-          Display name
+          {intl.formatMessage({ id: "registration.displayName" })}
           <input
             autoComplete="nickname"
             value={name}
@@ -42,7 +46,11 @@ export function Registration({ email }: { email: string }) {
           className="action"
           disabled={registration.isPending || !name.trim()}
         >
-          {registration.isPending ? "Registering…" : "Register"}
+          {intl.formatMessage({
+            id: registration.isPending
+              ? "registration.submitting"
+              : "registration.submit",
+          })}
         </button>
       </form>
     </section>

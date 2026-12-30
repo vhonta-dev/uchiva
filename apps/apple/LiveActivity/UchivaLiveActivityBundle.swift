@@ -20,12 +20,15 @@ struct UchivaScoreLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: UchivaLiveActivityAttributes.self) { context in
-            lockScreenBanner(context: context)
+            let locale = resolveLiveActivityLocale(languageCode: context.state.languageCode)
+            lockScreenBanner(context: context, locale: locale)
+                .environment(\.locale, locale)
                 .widgetURL(context.attributes.deepLinkURL)
                 .activityBackgroundTint(bannerBg.opacity(0.92))
                 .activitySystemActionForegroundColor(ink)
         } dynamicIsland: { context in
-            DynamicIsland {
+            let locale = resolveLiveActivityLocale(languageCode: context.state.languageCode)
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     expandedPlayerColumn(
                         name: context.state.firstPlayerName,
@@ -34,7 +37,8 @@ struct UchivaScoreLiveActivity: Widget {
                         servesTotal: context.state.servesTotal,
                         accent: rose,
                         alignment: .leading,
-                        target: context.attributes.target
+                        target: context.attributes.target,
+                        locale: locale
                     )
                     .padding(.leading, 4)
                 }
@@ -47,7 +51,8 @@ struct UchivaScoreLiveActivity: Widget {
                         servesTotal: context.state.servesTotal,
                         accent: cobalt,
                         alignment: .trailing,
-                        target: context.attributes.target
+                        target: context.attributes.target,
+                        locale: locale
                     )
                     .padding(.trailing, 4)
                 }
@@ -80,7 +85,7 @@ struct UchivaScoreLiveActivity: Widget {
                                 .foregroundStyle(muted)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            expandedStatusBadge(context: context)
+                            expandedStatusBadge(context: context, locale: locale)
                         }
                         progressBar(
                             first: context.state.firstScore,
@@ -136,15 +141,18 @@ struct UchivaScoreLiveActivity: Widget {
         }
     }
 
-    private func lockScreenBanner(context: ActivityViewContext<UchivaLiveActivityAttributes>) -> some View {
+    private func lockScreenBanner(
+        context: ActivityViewContext<UchivaLiveActivityAttributes>,
+        locale: Locale
+    ) -> some View {
         VStack(spacing: 10) {
             HStack {
-                Text("\(context.attributes.competitionName) · to \(context.attributes.target)")
+                Text(liveLocalized("live.header.to \(context.attributes.competitionName) \(context.attributes.target)", locale: locale))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(muted)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                expandedStatusBadge(context: context)
+                expandedStatusBadge(context: context, locale: locale)
             }
 
             HStack(alignment: .center, spacing: 10) {
@@ -158,7 +166,8 @@ struct UchivaScoreLiveActivity: Widget {
                         remaining: context.state.servesRemaining,
                         total: context.state.servesTotal,
                         accent: rose,
-                        alignment: .leading
+                        alignment: .leading,
+                        locale: locale
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +200,8 @@ struct UchivaScoreLiveActivity: Widget {
                         remaining: context.state.servesRemaining,
                         total: context.state.servesTotal,
                         accent: cobalt,
-                        alignment: .trailing
+                        alignment: .trailing,
+                        locale: locale
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -214,7 +224,8 @@ struct UchivaScoreLiveActivity: Widget {
         servesTotal: Int,
         accent: Color,
         alignment: HorizontalAlignment,
-        target: Int
+        target: Int,
+        locale: Locale
     ) -> some View {
         VStack(alignment: alignment, spacing: 4) {
             Text(name)
@@ -228,10 +239,11 @@ struct UchivaScoreLiveActivity: Widget {
                     remaining: servesRemaining,
                     total: servesTotal,
                     accent: accent,
-                    alignment: alignment
+                    alignment: alignment,
+                    locale: locale
                 )
             } else {
-                Text("to \(target)")
+                Text(liveLocalized("live.to \(target)", locale: locale))
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(muted.opacity(0.7))
             }
@@ -244,15 +256,18 @@ struct UchivaScoreLiveActivity: Widget {
         remaining: Int,
         total: Int,
         accent: Color,
-        alignment: HorizontalAlignment
+        alignment: HorizontalAlignment,
+        locale: Locale
     ) -> some View {
         HStack(spacing: 4) {
             if serves {
                 let count = max(1, min(total, 5))
                 if alignment == .trailing {
-                    Text("SERVES")
+                    Text(liveLocalized("live.serves", locale: locale))
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 ForEach(0..<count, id: \.self) { index in
                     Circle()
@@ -260,35 +275,68 @@ struct UchivaScoreLiveActivity: Widget {
                         .frame(width: 5.5, height: 5.5)
                 }
                 if alignment == .leading {
-                    Text("SERVES")
+                    Text(liveLocalized("live.serves", locale: locale))
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
         .frame(height: 12)
     }
 
+    private func resolvedResult(
+        for state: UchivaLiveActivityAttributes.ContentState,
+        locale: Locale
+    ) -> String? {
+        if let kind = state.finishKind {
+            switch kind {
+            case "winner":
+                if let winnerName = state.winnerName, !winnerName.isEmpty {
+                    return liveLocalized("live.result.wins \(winnerName)", locale: locale)
+                }
+                return liveLocalized("live.result.finished", locale: locale)
+            case "tied":
+                return liveLocalized("live.result.tied", locale: locale)
+            case "abandoned":
+                return liveLocalized("live.result.abandoned", locale: locale)
+            default:
+                return liveLocalized("live.result.finished", locale: locale)
+            }
+        }
+        return state.resultText
+    }
+
     @ViewBuilder
-    private func expandedStatusBadge(context: ActivityViewContext<UchivaLiveActivityAttributes>) -> some View {
-        if let result = context.state.resultText {
+    private func expandedStatusBadge(
+        context: ActivityViewContext<UchivaLiveActivityAttributes>,
+        locale: Locale
+    ) -> some View {
+        if let result = resolvedResult(for: context.state, locale: locale) {
             Text(result)
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(rose)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(rose.opacity(0.20), in: Capsule())
         } else if context.state.switchHands {
-            Label("Switch hands", systemImage: "arrow.left.arrow.right")
+            Label(liveLocalized("live.switch_hands", locale: locale), systemImage: "arrow.left.arrow.right")
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(Color(uchiva: 0xFF9BAB))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(rose.opacity(0.22), in: Capsule())
         } else if context.state.isMatchPoint {
-            Text("MATCH POINT")
+            Text(liveLocalized("live.match_point", locale: locale))
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(gold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(gold.opacity(0.18), in: Capsule())

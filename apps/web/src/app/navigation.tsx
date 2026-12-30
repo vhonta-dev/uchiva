@@ -1,13 +1,15 @@
 import { Popover } from "radix-ui";
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import { NavLink } from "react-router";
+import { LanguagePicker } from "@/shared/i18n";
 import { Icon } from "@/shared/ui/icon";
 import { SwitchHandsAlerts } from "./switch-hands-alerts";
 
 const sections = [
-  { to: "/competitions", label: "Competitions", icon: "competitions" },
-  { to: "/players", label: "Players", icon: "players" },
-  { to: "/stats", label: "Stats", icon: "stats" },
+  { to: "/competitions", labelId: "nav.competitions", icon: "competitions" },
+  { to: "/players", labelId: "nav.players", icon: "players" },
+  { to: "/stats", labelId: "nav.stats", icon: "stats" },
 ] as const;
 
 function NavigationLinks({
@@ -17,14 +19,15 @@ function NavigationLinks({
   onNavigate?: () => void;
   tabs?: boolean;
 }) {
+  const intl = useIntl();
   return (
     <nav
-      aria-label="Main"
+      aria-label={intl.formatMessage({ id: "nav.mainAria" })}
       className={
         tabs ? "mx-auto grid max-w-md grid-cols-3 gap-1" : "grid gap-1"
       }
     >
-      {sections.map(({ to, label, icon }) => (
+      {sections.map(({ to, labelId, icon }) => (
         <NavLink
           key={to}
           to={to}
@@ -32,7 +35,7 @@ function NavigationLinks({
           onClick={onNavigate}
         >
           <Icon name={icon} />
-          <span>{label}</span>
+          <span>{intl.formatMessage({ id: labelId })}</span>
         </NavLink>
       ))}
     </nav>
@@ -48,6 +51,7 @@ export function MobileNavigation({
   owner: boolean;
   signOut: (() => void) | undefined;
 }) {
+  const intl = useIntl();
   const [open, setOpen] = useState(false);
   return (
     <div className="lg:hidden">
@@ -56,22 +60,27 @@ export function MobileNavigation({
           <button
             type="button"
             className="inline-flex size-11 items-center justify-center rounded-md hover:bg-white/15 focus-visible:outline-2"
-            aria-label={showSections ? "Navigation menu" : "Account menu"}
+            aria-label={intl.formatMessage({
+              id: showSections ? "nav.menuAria" : "nav.accountAria",
+            })}
           >
             <Icon name={showSections ? "menu" : "account"} />
           </button>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
-            aria-label="Navigation"
+            aria-label={intl.formatMessage({ id: "nav.popoverAria" })}
             align="end"
             sideOffset={8}
-            className="z-40 w-56 rounded-xl border bg-card p-2 text-card-foreground shadow-md lg:hidden"
+            className="z-40 w-60 rounded-xl border bg-card p-2 text-card-foreground shadow-md lg:hidden"
           >
             {showSections && (
               <NavigationLinks onNavigate={() => setOpen(false)} />
             )}
             <div className={showSections ? "mt-2 border-t pt-2" : ""}>
+              <LanguagePicker variant="menu" onSelect={() => setOpen(false)} />
+            </div>
+            <div className="mt-2 border-t pt-2">
               <SwitchHandsAlerts />
             </div>
             {owner && (
@@ -80,7 +89,7 @@ export function MobileNavigation({
                 to="/admin/players"
                 onClick={() => setOpen(false)}
               >
-                Account administration
+                {intl.formatMessage({ id: "nav.admin" })}
               </NavLink>
             )}
             {signOut && (
@@ -92,7 +101,7 @@ export function MobileNavigation({
                   signOut();
                 }}
               >
-                Sign out
+                {intl.formatMessage({ id: "app.signOut" })}
               </button>
             )}
           </Popover.Content>
@@ -111,12 +120,13 @@ export function MobileTabBar() {
 }
 
 export function DesktopNavigation({ owner }: { owner: boolean }) {
+  const intl = useIntl();
   return (
     <aside className="panel sticky top-6 hidden self-start lg:block">
       <NavigationLinks />
       {owner && (
         <NavLink className="nav-link" to="/admin/players">
-          Account administration
+          {intl.formatMessage({ id: "nav.admin" })}
         </NavLink>
       )}
       <div className="mt-2 border-t pt-2">

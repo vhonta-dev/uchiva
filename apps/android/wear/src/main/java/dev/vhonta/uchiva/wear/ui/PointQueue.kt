@@ -3,11 +3,15 @@ package dev.vhonta.uchiva.wear.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.vhonta.uchiva.shared.scoreboard.WatchBridgeError
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
+import dev.vhonta.uchiva.wear.R
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
+import dev.vhonta.uchiva.wear.ui.i18n.WatchErrorMapper
+import dev.vhonta.uchiva.wear.ui.i18n.WatchUiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -25,7 +29,7 @@ internal sealed interface PointQueueEvent {
     data class Saved(val point: PendingWatchCommand, val snapshot: WatchSnapshot?) : PointQueueEvent
 
     /** The server rejected the head, so it and every later point of the game were dropped. */
-    data class RolledBack(val game: WatchGame, val message: String, val snapshot: WatchSnapshot?) : PointQueueEvent
+    data class RolledBack(val game: WatchGame, val message: WatchUiText, val snapshot: WatchSnapshot?) : PointQueueEvent
 
     /** The phone signed out or changed account. The queue is already empty. */
     data class AccountChanged(val reply: JSONObject) : PointQueueEvent
@@ -191,10 +195,11 @@ internal class PointQueue(
             return true
         }
         dropGame(game)
-        val message = when (reply.optString("code")) {
-            "SCORING_MODE_CHANGED" -> "Point not saved. Check the rally with the organizer."
-            else -> reply.optString("message").ifBlank { "The point could not be saved." }
-        }
+        val message = WatchErrorMapper.map(
+            error = WatchBridgeError.read(reply),
+            fallback = WatchUiText.Resource(R.string.error_point_not_saved),
+            forPointRollback = true,
+        )
         onEvent(PointQueueEvent.RolledBack(game, message, fresh))
         return true
     }

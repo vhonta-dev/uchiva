@@ -14,8 +14,11 @@ public struct UchivaLiveActivityAttributes: ActivityAttributes, Sendable {
         public let switchHands: Bool
         public let isMatchPoint: Bool
         public let resultText: String?
+        public let languageCode: String?
+        public let finishKind: String?
+        public let winnerName: String?
 
-        public var isFinished: Bool { resultText != nil }
+        public var isFinished: Bool { finishKind != nil || resultText != nil }
 
         public init(
             firstPlayerName: String,
@@ -27,7 +30,10 @@ public struct UchivaLiveActivityAttributes: ActivityAttributes, Sendable {
             servesTotal: Int,
             switchHands: Bool,
             isMatchPoint: Bool,
-            resultText: String?
+            resultText: String?,
+            languageCode: String? = nil,
+            finishKind: String? = nil,
+            winnerName: String? = nil
         ) {
             self.firstPlayerName = firstPlayerName
             self.secondPlayerName = secondPlayerName
@@ -39,6 +45,9 @@ public struct UchivaLiveActivityAttributes: ActivityAttributes, Sendable {
             self.switchHands = switchHands
             self.isMatchPoint = isMatchPoint
             self.resultText = resultText
+            self.languageCode = languageCode
+            self.finishKind = finishKind
+            self.winnerName = winnerName
         }
     }
 

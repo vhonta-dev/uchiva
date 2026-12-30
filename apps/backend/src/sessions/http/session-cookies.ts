@@ -32,6 +32,7 @@ export function verifyRequestOrigin(request: IncomingMessage) {
       403,
       "ORIGIN_MISMATCH",
       "Submit this request from the app origin.",
+      { messageKey: "origin.request" },
     );
   }
 }

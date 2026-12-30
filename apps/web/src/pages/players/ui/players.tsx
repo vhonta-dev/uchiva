@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useIntl } from "react-intl";
 import {
   competitionDetailKey,
   competitionsQuery,
@@ -25,6 +26,7 @@ import { AvatarCrop } from "./avatar-crop";
 import { ProfileEditor } from "./profile-editor";
 
 export function PlayersPage({ profile }: { profile: Profile }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const [photo, setPhoto] = useState<File>();
   const [editingPlayer, setEditingPlayer] = useState<string>();
@@ -107,17 +109,25 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         </span>
         {status === "friends" || status === "outgoing" ? (
           <span className="text-sm text-muted-foreground">
-            {status === "friends" ? "Friends" : "Request sent"}
+            {intl.formatMessage({
+              id:
+                status === "friends"
+                  ? "players.status.friends"
+                  : "players.status.requestSent",
+            })}
           </span>
         ) : (
           <button
             type="button"
             className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
-            aria-label={
-              incoming
-                ? `Accept friend request from ${player.displayName}`
-                : `Send friend request to ${player.displayName}`
-            }
+            aria-label={intl.formatMessage(
+              {
+                id: incoming
+                  ? "players.acceptRequestAria"
+                  : "players.addFriendAria",
+              },
+              { name: player.displayName },
+            )}
             onClick={() =>
               friendship.mutate({
                 playerId: player.id,
@@ -126,7 +136,9 @@ export function PlayersPage({ profile }: { profile: Profile }) {
             }
             disabled={friendship.isPending}
           >
-            {incoming ? "Accept request" : "Add friend"}
+            {intl.formatMessage({
+              id: incoming ? "players.acceptRequest" : "players.addFriend",
+            })}
           </button>
         )}
       </li>
@@ -134,8 +146,13 @@ export function PlayersPage({ profile }: { profile: Profile }) {
   }
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Players</h1>
-      <section className="panel space-y-3" aria-label="Your profile">
+      <h1 className="text-2xl font-semibold">
+        {intl.formatMessage({ id: "players.heading" })}
+      </h1>
+      <section
+        className="panel space-y-3"
+        aria-label={intl.formatMessage({ id: "players.yourProfileAria" })}
+      >
         <h2 className="flex items-center gap-2 font-semibold wrap-anywhere">
           <Avatar player={profile} /> {profile.displayName}
         </h2>
@@ -171,10 +188,10 @@ export function PlayersPage({ profile }: { profile: Profile }) {
                 setEditingPlayer(profile.id);
               }}
             >
-              Edit profile
+              {intl.formatMessage({ id: "players.editProfile" })}
             </button>
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-input px-3 font-medium hover:bg-secondary focus-within:outline-2">
-              Choose profile photo
+              {intl.formatMessage({ id: "players.choosePhoto" })}
               <input
                 className="sr-only"
                 type="file"
@@ -196,18 +213,20 @@ export function PlayersPage({ profile }: { profile: Profile }) {
                 disabled={avatar.isPending}
                 onClick={() => avatar.mutate(null)}
               >
-                Remove photo
+                {intl.formatMessage({ id: "players.removePhoto" })}
               </button>
             )}
           </div>
         )}
-        {avatar.isPending && <Loading>Saving photo…</Loading>}
+        {avatar.isPending && (
+          <Loading>{intl.formatMessage({ id: "players.savingPhoto" })}</Loading>
+        )}
         {avatar.error && <RequestError error={avatar.error} />}
         <a
           href="/delete-account"
           className="text-sm text-destructive underline underline-offset-4"
         >
-          Delete account
+          {intl.formatMessage({ id: "app.deleteAccount" })}
         </a>
       </section>
       {friendships.isError && (
@@ -218,10 +237,18 @@ export function PlayersPage({ profile }: { profile: Profile }) {
       )}
       {friendship.error && <RequestError error={friendship.error} />}
       <section className="panel space-y-3">
-        <h2 className="font-semibold">Friends and requests</h2>
-        {friendships.isPending && <Loading>Loading relationships…</Loading>}
+        <h2 className="font-semibold">
+          {intl.formatMessage({ id: "players.relationshipsHeading" })}
+        </h2>
+        {friendships.isPending && (
+          <Loading>
+            {intl.formatMessage({ id: "players.loadingRelationships" })}
+          </Loading>
+        )}
         {friendships.isSuccess && relationships.length === 0 && (
-          <p className="text-muted-foreground">No friends or requests yet.</p>
+          <p className="text-muted-foreground">
+            {intl.formatMessage({ id: "players.noRelationships" })}
+          </p>
         )}
         <ul className="divide-y">
           {relationships.map(({ playerId, displayName, status }) =>
@@ -234,7 +261,7 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         {search.players.length > 0 &&
           search.players.every(({ id }) => relatedIds.has(id)) && (
             <p role="status" className="text-sm text-muted-foreground">
-              Matching players are in your relationships above.
+              {intl.formatMessage({ id: "players.matchingInRelationships" })}
             </p>
           )}
         <ul className="divide-y">

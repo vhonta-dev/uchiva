@@ -27,7 +27,14 @@ export class PushService {
 
   subscribe(playerId: string, target: PushTarget) {
     if (!pushEndpointAllowed(target.endpoint))
-      throw apiError(400, "INVALID_INPUT", "Choose a supported push provider.");
+      throw apiError(
+        400,
+        "INVALID_INPUT",
+        "Choose a supported push provider.",
+        {
+          messageKey: "input.push_provider_unsupported",
+        },
+      );
     return this.dao.save(playerId, target);
   }
 

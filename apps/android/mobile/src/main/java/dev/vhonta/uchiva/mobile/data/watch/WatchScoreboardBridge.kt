@@ -11,6 +11,7 @@ import dev.vhonta.uchiva.mobile.data.competitions.CompetitionEvent
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionRepository
+import dev.vhonta.uchiva.mobile.data.competitions.CorrectionKind
 import dev.vhonta.uchiva.mobile.data.competitions.RematchAction
 import dev.vhonta.uchiva.mobile.data.competitions.canFinish
 import dev.vhonta.uchiva.mobile.data.invitations.GameInvitation
@@ -18,9 +19,11 @@ import dev.vhonta.uchiva.mobile.data.invitations.GameInvitationRepository
 import dev.vhonta.uchiva.mobile.data.network.ApiFailure
 import dev.vhonta.uchiva.mobile.ui.session.SessionState
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
+import dev.vhonta.uchiva.shared.scoreboard.WatchBridgeError
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCorrection
+import dev.vhonta.uchiva.shared.scoreboard.WatchCorrectionKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCreateGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
@@ -108,7 +111,13 @@ internal class WatchScoreboardBridge(
             when {
                 error.requiresSignIn || error.code == "REGISTRATION_REQUIRED" -> reply("signed_out")
                 error.status in 400..499 && error.status != 408 && error.status != 429 ->
-                    reply("rejected").put("code", error.code).put("message", error.message)
+                    WatchBridgeError(
+                        status = "rejected",
+                        code = error.code,
+                        messageKey = error.messageKey,
+                        params = error.params,
+                        legacyMessage = error.message,
+                    ).writeTo()
                 else -> reply("unavailable")
             }
         } catch (_: Exception) {
@@ -197,7 +206,12 @@ internal class WatchScoreboardBridge(
         if (saved != null && decode(saved.encodeToByteArray(), WatchGame::read) == game) {
             references.edit().remove(game.accountId).apply()
         }
-        reply("missing").put("message", "This game is unavailable on the watch.")
+        WatchBridgeError(
+            status = "missing",
+            code = error.code,
+            messageKey = "watch.game_unavailable",
+            legacyMessage = "This game is unavailable on the watch.",
+        ).writeTo()
     }
 
     private fun <T> decode(payload: ByteArray, read: (JSONObject) -> T): T? = try {
@@ -293,13 +307,28 @@ internal class WatchScoreboardBridge(
             if (compact.competitionOpen) subscribe(nodeId, reference, compact.snapshot.revision)
             val saved = compact.snapshot
             if (saved.isCourtside && version < 4) {
-                return reply("rejected").put("message", "This game is scored on a courtside device.")
+                return WatchBridgeError(
+                    status = "rejected",
+                    code = "WATCH_COURTSIDE_ONLY",
+                    messageKey = "watch.courtside_only",
+                    legacyMessage = "This game is scored on a courtside device.",
+                ).writeTo()
             }
             if (saved.isOperator && version < 3) {
-                return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
+                return WatchBridgeError(
+                    status = "rejected",
+                    code = "WATCH_UPDATE_REQUIRED",
+                    messageKey = "watch.update_to_operate",
+                    legacyMessage = "Update Uchiva on your watch to operate this game.",
+                ).writeTo()
             }
             if ((saved.modeVersion ?: 0L) > 0 && version < 2) {
-                return reply("rejected").put("message", "Update Uchiva on your watch to score this game.")
+                return WatchBridgeError(
+                    status = "rejected",
+                    code = "WATCH_UPDATE_REQUIRED",
+                    messageKey = "watch.update_to_score",
+                    legacyMessage = "Update Uchiva on your watch to score this game.",
+                ).writeTo()
             }
             return reply("ok").put("snapshot", saved.json())
         }
@@ -314,10 +343,20 @@ internal class WatchScoreboardBridge(
         }
         val viewerRole = if (players.any { it.id == reference.accountId }) WatchViewerRole.Player else WatchViewerRole.Operator
         if (game.scoringMode == ScoringMode.Courtside && version < 4) {
-            return reply("rejected").put("message", "This game is scored on a courtside device.")
+            return WatchBridgeError(
+                status = "rejected",
+                code = "WATCH_COURTSIDE_ONLY",
+                messageKey = "watch.courtside_only",
+                legacyMessage = "This game is scored on a courtside device.",
+            ).writeTo()
         }
         if (viewerRole == WatchViewerRole.Operator && version < 3) {
-            return reply("rejected").put("message", "Update Uchiva on your watch to operate this game.")
+            return WatchBridgeError(
+                status = "rejected",
+                code = "WATCH_UPDATE_REQUIRED",
+                messageKey = "watch.update_to_operate",
+                legacyMessage = "Update Uchiva on your watch to operate this game.",
+            ).writeTo()
         }
         val organizer = game.creatorId == reference.accountId
         val organizerName = competition.summary.roster.firstOrNull { it.id == game.creatorId }?.displayName
@@ -336,8 +375,23 @@ internal class WatchScoreboardBridge(
         val view = WatchSnapshot(
             reference, competition.revision, players, result, organizer,
             !isCourtside && organizer && competition.summary.isOpen && game.status == CompetitionGameStatus.InProgress,
-            game.historyVersion, history?.undo?.let { WatchCorrection(it.targetId, it.label) },
-            history?.redo?.let { WatchCorrection(it.targetId, it.label) },
+            game.historyVersion,
+            history?.undo?.let {
+                WatchCorrection(
+                    targetId = it.targetId,
+                    label = it.label,
+                    kind = it.kind?.toWatchKind(),
+                    playerName = it.playerName,
+                )
+            },
+            history?.redo?.let {
+                WatchCorrection(
+                    targetId = it.targetId,
+                    label = it.label,
+                    kind = it.kind?.toWatchKind(),
+                    playerName = it.playerName,
+                )
+            },
             game.dismissalRevision, competition.canFinish(game, reference.accountId),
             switchHands = game.switchHands,
             target = game.target,
@@ -512,4 +566,9 @@ internal class WatchScoreboardBridge(
     }
 
     private fun reply(status: String) = JSONObject().put("status", status)
+}
+
+private fun CorrectionKind.toWatchKind(): WatchCorrectionKind = when (this) {
+    CorrectionKind.AwardPoint -> WatchCorrectionKind.AwardPoint
+    CorrectionKind.Abandon -> WatchCorrectionKind.Abandon
 }

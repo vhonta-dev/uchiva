@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIntl } from "react-intl";
 import {
   type ApprovalStatus,
   currentPlayerQuery,
@@ -14,29 +15,32 @@ export function Approval({
   status: ApprovalStatus;
   signOut: () => void;
 }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const retry = useMutation({
     mutationFn: retryApproval,
     onSuccess: (profile) =>
       client.setQueryData(currentPlayerQuery.queryKey, profile),
   });
-  const message =
+  const messageId =
     status === "rejected"
-      ? "Your request was declined."
+      ? "approval.status.rejected"
       : status === "suspended"
-        ? "Your account is currently suspended."
+        ? "approval.status.suspended"
         : status === "approved"
-          ? "Your account has been approved. Continue to Uchiva."
-          : "Your profile is awaiting the owner's approval.";
+          ? "approval.status.approved"
+          : "approval.status.pending";
   return (
     <section className="panel mx-auto max-w-md space-y-4">
-      <h1 className="text-xl font-semibold">Account approval</h1>
-      <p role="status">{message}</p>
+      <h1 className="text-xl font-semibold">
+        {intl.formatMessage({ id: "approval.heading" })}
+      </h1>
+      <p role="status">{intl.formatMessage({ id: messageId })}</p>
       <p className="text-muted-foreground">
-        You can check the status again or contact Uchiva support for help.
+        {intl.formatMessage({ id: "approval.help" })}
       </p>
       {retry.error instanceof ApiError && retry.error.status === 401 ? (
-        <p>Sign in again to check the latest approval status.</p>
+        <p>{intl.formatMessage({ id: "approval.signInToCheck" })}</p>
       ) : (
         retry.error && <RequestError error={retry.error} />
       )}
@@ -46,17 +50,19 @@ export function Approval({
         onClick={() => retry.mutate()}
         disabled={retry.isPending}
       >
-        {retry.isPending ? "Checking…" : "Check approval"}
+        {intl.formatMessage({
+          id: retry.isPending ? "approval.checking" : "approval.check",
+        })}
       </button>
       <button
         className="w-full min-h-11 rounded-md border"
         type="button"
         onClick={signOut}
       >
-        Sign out
+        {intl.formatMessage({ id: "app.signOut" })}
       </button>
       <a className="block underline" href="/account/deletion">
-        Delete account
+        {intl.formatMessage({ id: "app.deleteAccount" })}
       </a>
     </section>
   );

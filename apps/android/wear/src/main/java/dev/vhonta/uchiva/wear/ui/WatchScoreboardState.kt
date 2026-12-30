@@ -8,20 +8,25 @@ import dev.vhonta.uchiva.shared.scoreboard.GameOutcome
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
+import dev.vhonta.uchiva.shared.scoreboard.WatchBridgeError
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommand
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCompetitionSetup
+import dev.vhonta.uchiva.shared.scoreboard.WatchCorrectionKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCreateGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchOpponentOption
 import dev.vhonta.uchiva.shared.scoreboard.WatchRematch
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.scoreboard.uuid
+import dev.vhonta.uchiva.wear.R
 import dev.vhonta.uchiva.wear.data.InvitationPhone
 import dev.vhonta.uchiva.wear.data.PendingWatchCommand
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
 import dev.vhonta.uchiva.wear.data.ScoreboardPhone
 import dev.vhonta.uchiva.wear.data.WatchSnapshotBus
+import dev.vhonta.uchiva.wear.ui.i18n.WatchErrorMapper
+import dev.vhonta.uchiva.wear.ui.i18n.WatchUiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,7 +39,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal data class WatchInvitation(val id: String, val phoneId: String, val game: WatchGame?, val name: String?)
-private const val REFRESHING_SCORE = "Refreshing score…"
+private val REFRESHING_SCORE = WatchUiText.Resource(R.string.conn_refreshing_score)
 private const val OFFERS_POLL_MILLIS = 5_000L
 private const val LIVE_GAME_POLL_MILLIS = 20_000L
 
@@ -65,9 +70,9 @@ internal class WatchScoreboardState(
         private set
     var snapshot by mutableStateOf<WatchSnapshot?>(null)
         private set
-    var connection by mutableStateOf<String?>("Connecting to phone…")
+    var connection by mutableStateOf<WatchUiText?>(WatchUiText.Resource(R.string.conn_connecting_phone))
         private set
-    var feedback by mutableStateOf<String?>(null)
+    var feedback by mutableStateOf<WatchUiText?>(null)
         private set
     var busy by mutableStateOf(false)
         private set
@@ -231,12 +236,15 @@ internal class WatchScoreboardState(
         get() = snapshot?.canScore == true && latestPoint != null && pending == null && requestedUndo == null
     private val latestPoint get() = queue.points.lastOrNull { it.command.game == selected }
 
-    val queueStatus: String?
+    val queueStatus: WatchUiText?
         get() {
             val count = queuedPoints
             if (count == 0) return null
-            val points = if (count == 1) "1 point" else "$count points"
-            return if (queue.retrying) "$points waiting" else "Saving $points…"
+            return if (queue.retrying) {
+                WatchUiText.Plural(R.plurals.plural_points_waiting, count)
+            } else {
+                WatchUiText.Plural(R.plurals.plural_points_saving, count)
+            }
         }
 
     fun scoringGate() = ScoringGate(lastPointAtMillis = lastPointAt, ambient = ambient)
@@ -276,7 +284,7 @@ internal class WatchScoreboardState(
         val saved = snapshot ?: return
         if (saved.scoringMode != ScoringMode.TwoWatch) return
         if (snapshotSettled && saved.historyVersion != bufferedSeq) {
-            feedback = "Score updated"
+            feedback = WatchUiText.Resource(R.string.feedback_score_updated)
         } else {
             record(ScoringSide.Wearer)
         }
@@ -319,7 +327,7 @@ internal class WatchScoreboardState(
         if (saved.scoringMode == ScoringMode.TwoWatch && side != ScoringSide.Wearer) return false
         if (saved.scoringMode == ScoringMode.TwoWatch && reconcilingOnWake && canRecord && !ambient) {
             bufferedWakeExpectedSequence = saved.historyVersion
-            feedback = "Checking latest score…"
+            feedback = WatchUiText.Resource(R.string.feedback_checking_latest_score)
             return true
         }
         val playerId = when (side) {
@@ -350,8 +358,8 @@ internal class WatchScoreboardState(
         if (!queue.append(PendingWatchCommand(device, command))) {
             cues.rollback()
             feedback = if (queue.points.size >= POINT_QUEUE_LIMIT) {
-                "Too many points waiting. Bring the phone closer."
-            } else "Could not keep the point. Try again."
+                WatchUiText.Resource(R.string.feedback_queue_full)
+            } else WatchUiText.Resource(R.string.feedback_could_not_keep_point)
             return false
         }
         feedback = null
@@ -460,7 +468,7 @@ internal class WatchScoreboardState(
         }
         stopListening?.invoke()
         stopListening = null
-        connection = "Connecting to phone…"
+        connection = WatchUiText.Resource(R.string.conn_connecting_phone)
         if (pending != null) reconcile = true
     }
 
@@ -481,7 +489,7 @@ internal class WatchScoreboardState(
         lastFreshSyncAt = null
         feedback = null
         lastPointAt = null
-        connection = "Loading game…"
+        connection = WatchUiText.Resource(R.string.status_loading_game)
         refresh.trySend(Unit)
     }
 
@@ -503,7 +511,7 @@ internal class WatchScoreboardState(
         activeGames = null
         invitation = null
         feedback = null
-        connection = "Connecting to phone…"
+        connection = WatchUiText.Resource(R.string.conn_connecting_phone)
         refresh.trySend(Unit)
     }
 
@@ -525,7 +533,7 @@ internal class WatchScoreboardState(
                     created = null
                     activeGames = null
                     invitation = legacy.invitationId?.let { WatchInvitation(it, legacyPhone, null, null) }
-                    connection = "Update Uchiva on your phone to use the watch scoreboard."
+                    connection = WatchUiText.Resource(R.string.conn_update_phone_scoreboard)
                 }
             }
             return
@@ -561,7 +569,13 @@ internal class WatchScoreboardState(
             }
             "missing", "rejected" -> {
                 endWakeGuard(snapshotSettled = false)
-                clearUnavailableGame(game, reply.optString("message"))
+                clearUnavailableGame(
+                    game,
+                    WatchErrorMapper.map(
+                        WatchBridgeError.read(reply),
+                        WatchUiText.Resource(R.string.error_game_unavailable),
+                    ),
+                )
             }
             else -> {
                 endWakeGuard(snapshotSettled = false)
@@ -602,7 +616,7 @@ internal class WatchScoreboardState(
         val request = pendingCreateGame ?: return
         val device = phoneId
         if (device == null || startingMatch) {
-            if (device == null) feedback = "Waiting for phone to start match…"
+            if (device == null) feedback = WatchUiText.Resource(R.string.feedback_waiting_phone_start)
             return
         }
         startingMatch = true
@@ -610,7 +624,7 @@ internal class WatchScoreboardState(
             try {
                 if (persistFirst && !commandStore.commitCreateGame(request)) {
                     pendingCreateGame = null
-                    feedback = "Could not save match request. Try again."
+                    feedback = WatchUiText.Resource(R.string.feedback_could_not_save_match)
                     return@launch
                 }
                 val reply = phone.request(device, "create_game", request.json())
@@ -633,14 +647,17 @@ internal class WatchScoreboardState(
                             lastFreshSyncAt = clock()
                             applySnapshot(saved, followCue = false)
                         } else {
-                            feedback = "Match start unconfirmed. Reconnecting…"
+                            feedback = WatchUiText.Resource(R.string.feedback_match_unconfirmed)
                         }
                     }
                     "rejected", "missing", "invalid" -> {
                         pendingCreateGame = null
                         commandStore.clearCreateGame()
                         cues.rollback()
-                        feedback = reply.optString("message").ifBlank { "Could not start match." }
+                        feedback = WatchErrorMapper.map(
+                            WatchBridgeError.read(reply),
+                            WatchUiText.Resource(R.string.error_could_not_start_match),
+                        )
                         refreshWatchSetup()
                     }
                     "account_changed", "signed_out" -> {
@@ -649,27 +666,27 @@ internal class WatchScoreboardState(
                         handleStatus(reply)
                     }
                     else -> {
-                        feedback = "Match start unconfirmed. Reconnecting…"
+                        feedback = WatchUiText.Resource(R.string.feedback_match_unconfirmed)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                feedback = "Match start unconfirmed. Reconnecting…"
+                feedback = WatchUiText.Resource(R.string.feedback_match_unconfirmed)
             } finally {
                 startingMatch = false
             }
         }
     }
 
-    private fun clearUnavailableGame(game: WatchGame, message: String) {
+    private fun clearUnavailableGame(game: WatchGame, message: WatchUiText) {
         if (requestedUndo?.game == game) requestedUndo = null
         if (pending?.command?.game == game) clearPending()
         if (queue.dropGame(game) > 0) cues.rollback()
         if (selected == game) {
             clearSwitchHands()
             snapshot = null
-            connection = message.ifBlank { "This game is unavailable on the watch." }
+            connection = message
         }
     }
 
@@ -717,7 +734,9 @@ internal class WatchScoreboardState(
         if (previous != null && previous.organizer && !saved.organizer && saved.result == null &&
             saved.scoringMode == ScoringMode.Single) {
             // Another participant took over scoring. Points recorded here can no longer be saved.
-            feedback = "${saved.organizerName ?: "Your opponent"} is now scoring"
+            feedback = saved.organizerName?.takeIf { it.isNotBlank() }?.let {
+                WatchUiText.Resource(R.string.feedback_now_scoring, it)
+            } ?: WatchUiText.Resource(R.string.error_scoring_mode_changed)
             if (queue.dropGame(game) > 0) {
                 cues.rollback()
                 clearSwitchHands()
@@ -754,7 +773,7 @@ internal class WatchScoreboardState(
                 cues.rollback()
                 if (event.game != selected) return
                 if (event.snapshot == null) {
-                    clearUnavailableGame(event.game, "")
+                    clearUnavailableGame(event.game, WatchUiText.Resource(R.string.error_game_unavailable))
                     return
                 }
                 requestedUndo = null
@@ -815,20 +834,20 @@ internal class WatchScoreboardState(
                 } else invitations.open(invitation.phoneId, invitation.id)
                 if (result == "opened") this@WatchScoreboardState.invitation = null
                 feedback = when (result) {
-                    "opened" -> "Game opened on phone"
-                    "queued" -> "Open the invitation in Uchiva on your phone"
+                    "opened" -> WatchUiText.Resource(R.string.feedback_opened_on_phone)
+                    "queued" -> WatchUiText.Resource(R.string.feedback_queued_on_phone)
                     "account_changed", "signed_out" -> {
                         clearAccount()
                         null
                     }
-                    else -> "Could not open the game on phone"
+                    else -> WatchUiText.Resource(R.string.feedback_open_phone_failed)
                 }
             } catch (_: TimeoutCancellationException) {
-                feedback = "Could not open the game on phone"
+                feedback = WatchUiText.Resource(R.string.feedback_open_phone_failed)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                feedback = "Could not open the game on phone"
+                feedback = WatchUiText.Resource(R.string.feedback_open_phone_failed)
             } finally {
                 busy = false
                 queue.wake()
@@ -851,14 +870,18 @@ internal class WatchScoreboardState(
         if (hold && (ambient || !saved.canScore)) return
         val point = latestPoint
         if (point == null) {
-            if (hold && (saved.undo?.label == "Abandon game" ||
+            val isAbandonUndo = saved.undo?.let { undo ->
+                if (undo.kind != null) undo.kind == WatchCorrectionKind.Abandon
+                else undo.label == "Abandon game"
+            } == true
+            if (hold && (isAbandonUndo ||
                 (saved.scoringMode == ScoringMode.TwoWatch && saved.undo?.playerId != saved.game.accountId))) return
             correct(saved, WatchCommandKind.Undo)
             return
         }
         if (!point.attempted) {
             if (!queue.removeLatestUnsent(point)) {
-                feedback = "Could not remove the waiting point. Try again."
+                feedback = WatchUiText.Resource(R.string.feedback_remove_waiting_failed)
                 return
             }
             clearSwitchHands()
@@ -883,7 +906,7 @@ internal class WatchScoreboardState(
         if ((point.modeVersion ?: 0L) == (saved.modeVersion ?: 0L) &&
             correctionTarget(saved, WatchCommandKind.Undo)?.targetId == point.actionId) {
             correct(saved, WatchCommandKind.Undo)
-        } else feedback = "The last point changed. Check the score before undoing."
+        } else feedback = WatchUiText.Resource(R.string.feedback_last_point_changed)
     }
 
     fun abandon(displayed: WatchSnapshot) {
@@ -956,7 +979,7 @@ internal class WatchScoreboardState(
                 if (persistFirst && !commandStore.commitPending(unconfirmed)) {
                     persistFailed = true
                     if (pending == unconfirmed) pending = null
-                    feedback = "Could not save the game action. Try again."
+                    feedback = WatchUiText.Resource(R.string.feedback_could_not_save_action)
                     return@launch
                 }
                 val reply = phone.request(unconfirmed.phoneId, "command", unconfirmed.command.json())
@@ -977,7 +1000,7 @@ internal class WatchScoreboardState(
                                 clearPending()
                                 confirmed = reply.savedWatchSnapshot()
                                 if (command.kind == WatchCommandKind.ScoringMode && command.scoringMode == ScoringMode.Single) {
-                                    feedback = "Check any pending rally with the other player before scoring."
+                                    feedback = WatchUiText.Resource(R.string.feedback_check_pending_rally)
                                 }
                                 if (command.kind == WatchCommandKind.ScoringMode && confirmed == null) {
                                     awaitingClaimSnapshot = command.game
@@ -991,17 +1014,28 @@ internal class WatchScoreboardState(
                             }
                         } else uncertain(automatic)
                     }
-                    "missing" -> clearUnavailableGame(unconfirmed.command.game, reply.optString("message"))
+                    "missing" -> clearUnavailableGame(
+                        unconfirmed.command.game,
+                        WatchErrorMapper.map(
+                            WatchBridgeError.read(reply),
+                            WatchUiText.Resource(R.string.error_game_unavailable),
+                        ),
+                    )
                     "invalid", "rejected" -> {
                         val command = unconfirmed.command
-                        val code = reply.optString("code")
-                        if (code == "STALE_GAME_HISTORY" || code == "GAME_HISTORY_LOCKED") {
+                        val bridgeError = WatchBridgeError.read(reply)
+                        if (bridgeError.code == "STALE_GAME_HISTORY" || bridgeError.code == "GAME_HISTORY_LOCKED") {
                             command.expectedSequence?.let { rejectedCorrection = command.game to it }
                         }
                         clearPending()
-                        feedback = if (command.kind == WatchCommandKind.TakeOver && reply.getString("status") == "invalid") {
-                            "Update Uchiva on your phone to score from the watch."
-                        } else reply.optString("message").ifBlank { "This score change is unavailable." }
+                        feedback = if (command.kind == WatchCommandKind.TakeOver && bridgeError.status == "invalid") {
+                            WatchUiText.Resource(R.string.feedback_update_phone_score)
+                        } else {
+                            WatchErrorMapper.map(
+                                bridgeError,
+                                WatchUiText.Resource(R.string.error_score_change_unavailable),
+                            )
+                        }
                     }
                     "account_changed", "signed_out" -> handleStatus(reply)
                     else -> uncertain(automatic)
@@ -1031,11 +1065,11 @@ internal class WatchScoreboardState(
         when (reply.getString("status")) {
             "signed_out" -> {
                 clearAccount()
-                connection = "Sign in to Uchiva on your phone."
+                connection = WatchUiText.Resource(R.string.conn_sign_in_phone)
             }
             "account_changed" -> {
                 clearAccount()
-                connection = "Connecting to phone…"
+                connection = WatchUiText.Resource(R.string.conn_connecting_phone)
                 refresh.trySend(Unit)
             }
             else -> disconnected()
@@ -1044,21 +1078,25 @@ internal class WatchScoreboardState(
 
     private fun uncertain(automatic: Boolean) {
         if (!automatic) reconcile = true
-        feedback = when (pending?.command?.kind) {
-            WatchCommandKind.Rematch -> "Rematch unconfirmed"
-            WatchCommandKind.Finish -> "Finish unconfirmed"
-            WatchCommandKind.Abandon -> "Abandonment unconfirmed"
-            WatchCommandKind.TakeOver -> "Scoring change unconfirmed"
-            else -> "Score change unconfirmed"
-        }
-        connection = "Checking connection…"
+        feedback = WatchUiText.Resource(
+            when (pending?.command?.kind) {
+                WatchCommandKind.Rematch -> R.string.feedback_rematch_unconfirmed
+                WatchCommandKind.Finish -> R.string.feedback_finish_unconfirmed
+                WatchCommandKind.Abandon -> R.string.feedback_abandon_unconfirmed
+                WatchCommandKind.TakeOver -> R.string.feedback_scoring_unconfirmed
+                else -> R.string.feedback_change_unconfirmed
+            },
+        )
+        connection = WatchUiText.Resource(R.string.conn_checking)
     }
 
     private fun disconnected() {
         phoneReachable = false
         clearSwitchHands()
         if (connection == null && pending != null) reconcile = true
-        connection = if (snapshot == null) "Could not reach the phone" else "Phone disconnected. Score may be out of date."
+        connection = WatchUiText.Resource(
+            if (snapshot == null) R.string.conn_phone_unreachable else R.string.conn_phone_disconnected,
+        )
         if (selected == null) {
             created = null
             activeGames = null

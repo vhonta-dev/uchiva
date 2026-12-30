@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
+import { useIntl } from "react-intl";
 import { Link, useNavigate } from "react-router";
 import {
   addCompetitionGuest,
@@ -33,6 +34,7 @@ function AddGameForm({
   competition: Competition;
   playerId: string;
 }) {
+  const intl = useIntl();
   const navigate = useNavigate();
   const viewerMember = competition.roster.find(({ id }) => id === playerId);
   const viewerIsOperator = rosterRole(viewerMember) === "operator";
@@ -117,41 +119,57 @@ function AddGameForm({
   }
 
   function optionLabel(member: (typeof competitors)[number]) {
-    if (member.role === "guest") return `${member.displayName} (Guest)`;
-    if (member.role === "operator") return `${member.displayName} (Operator)`;
+    if (member.role === "guest")
+      return intl.formatMessage(
+        { id: "competitions.memberWithGuest" },
+        { name: member.displayName },
+      );
+    if (member.role === "operator")
+      return intl.formatMessage(
+        { id: "competitions.memberWithOperator" },
+        { name: member.displayName },
+      );
     return member.displayName;
   }
 
   return (
     <form className="panel space-y-3" onSubmit={submit}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Start a game</h2>
+        <h2 className="text-lg font-semibold">
+          {intl.formatMessage({ id: "competitionDetail.startGameHeading" })}
+        </h2>
         {viewerIsOperator && (
           <span className="rounded-full border border-primary/40 bg-secondary px-3 py-1 text-xs font-semibold text-primary">
-            Operating · You keep score
+            {intl.formatMessage({ id: "competitionDetail.operatingBadge" })}
           </span>
         )}
       </div>
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={add.isPending}>
         {fixedPair && firstPlayer && secondPlayer ? (
           <div className="field sm:col-span-2">
-            Players
+            {intl.formatMessage({ id: "competitionDetail.players" })}
             <p className="flex min-h-11 flex-wrap items-center gap-2 wrap-anywhere text-base font-normal">
               <span>{optionLabel(firstPlayer)}</span>
-              <span className="text-muted-foreground">vs</span>
+              <span className="text-muted-foreground">
+                {intl.formatMessage({ id: "competitionDetail.vs" })}
+              </span>
               <span>{optionLabel(secondPlayer)}</span>
             </p>
           </div>
         ) : viewerIsOperator ? (
           <>
             <label className="field">
-              Player A
+              {intl.formatMessage({ id: "competitionDetail.playerA" })}
               <select
                 required
                 value={firstPlayerId}
                 onChange={(event) => setFirstPlayer(event.target.value)}
               >
-                <option value="">Choose Player A</option>
+                <option value="">
+                  {intl.formatMessage({
+                    id: "competitionDetail.choosePlayerA",
+                  })}
+                </option>
                 {competitors
                   .filter(({ id }) => id !== secondPlayerId)
                   .map((player) => (
@@ -162,13 +180,17 @@ function AddGameForm({
               </select>
             </label>
             <label className="field">
-              Player B
+              {intl.formatMessage({ id: "competitionDetail.playerB" })}
               <select
                 required
                 value={secondPlayerId}
                 onChange={(event) => setSecondPlayer(event.target.value)}
               >
-                <option value="">Choose Player B</option>
+                <option value="">
+                  {intl.formatMessage({
+                    id: "competitionDetail.choosePlayerB",
+                  })}
+                </option>
                 {competitors
                   .filter(({ id }) => id !== firstPlayerId)
                   .map((player) => (
@@ -182,21 +204,23 @@ function AddGameForm({
         ) : (
           <>
             <div className="field">
-              You
+              {intl.formatMessage({ id: "competitionDetail.you" })}
               <p className="flex min-h-11 items-center gap-2 wrap-anywhere text-base font-normal">
                 {firstPlayer && <Avatar player={firstPlayer} />}
                 {firstPlayer?.displayName ??
-                  "Your profile is not on this roster"}
+                  intl.formatMessage({ id: "competitionDetail.notOnRoster" })}
               </p>
             </div>
             <label className="field">
-              Opponent
+              {intl.formatMessage({ id: "competitionDetail.opponent" })}
               <select
                 required
                 value={secondPlayerId}
                 onChange={(event) => setSecondPlayer(event.target.value)}
               >
-                <option value="">Choose a player</option>
+                <option value="">
+                  {intl.formatMessage({ id: "competitionDetail.choosePlayer" })}
+                </option>
                 {competitors
                   .filter(({ id }) => id !== playerId)
                   .map((player) => (
@@ -209,20 +233,30 @@ function AddGameForm({
           </>
         )}
         <label className="field">
-          Play to
+          {intl.formatMessage({ id: "competitionDetail.playTo" })}
           <select
             value={target}
             onChange={(event) =>
               setTarget(event.target.value === "21" ? 21 : 11)
             }
           >
-            <option value={11}>11 points</option>
-            <option value={21}>21 points</option>
+            <option value={11}>
+              {intl.formatMessage(
+                { id: "competitionDetail.pointsOption" },
+                { count: 11 },
+              )}
+            </option>
+            <option value={21}>
+              {intl.formatMessage(
+                { id: "competitionDetail.pointsOption" },
+                { count: 21 },
+              )}
+            </option>
           </select>
         </label>
       </fieldset>
       <label className="field">
-        Scoring
+        {intl.formatMessage({ id: "competitionDetail.scoring" })}
         <select
           value={scoringMode}
           disabled={add.isPending}
@@ -233,27 +267,32 @@ function AddGameForm({
             );
           }}
         >
-          <option value="single">One scorer</option>
+          <option value="single">
+            {intl.formatMessage({ id: "competitionDetail.scoring.single" })}
+          </option>
           {twoWatchAllowed && (
             <option value="two-watch">
-              Each player scores their own points
+              {intl.formatMessage({ id: "competitionDetail.scoring.twoWatch" })}
             </option>
           )}
           <option value="courtside">
-            Courtside device (stays off your watch)
+            {intl.formatMessage({ id: "competitionDetail.scoring.courtside" })}
           </option>
         </select>
         {scoringMode === "courtside" && (
           <span className="font-normal text-muted-foreground">
-            Opens a full-screen split scoreboard on this device so someone else
-            can score while your watch stays dedicated to your own match.
+            {intl.formatMessage({
+              id: "competitionDetail.scoring.courtsideHint",
+            })}
           </span>
         )}
         {!twoWatchAllowed && scoringMode !== "courtside" && (
           <span className="font-normal text-muted-foreground">
-            {involvesGuest
-              ? "Two-watch scoring is unavailable for guest players."
-              : "Two-watch scoring is unavailable when operating for other players."}
+            {intl.formatMessage({
+              id: involvesGuest
+                ? "competitionDetail.scoring.twoWatchGuestUnavailable"
+                : "competitionDetail.scoring.twoWatchOperatorUnavailable",
+            })}
           </span>
         )}
       </label>
@@ -268,11 +307,13 @@ function AddGameForm({
           firstPlayerId === secondPlayerId
         }
       >
-        {add.isPending
-          ? "Starting…"
-          : scoringMode === "courtside"
-            ? "Start courtside game"
-            : "Start game"}
+        {intl.formatMessage({
+          id: add.isPending
+            ? "competitionDetail.starting"
+            : scoringMode === "courtside"
+              ? "competitionDetail.startCourtside"
+              : "competitionDetail.startGame",
+        })}
       </button>
     </form>
   );
@@ -285,6 +326,7 @@ function JoinOperatorBanner({
   competition: Competition;
   playerId: string;
 }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const join = useMutation({
     mutationFn: () => joinAsOperator(competition.id),
@@ -297,9 +339,11 @@ function JoinOperatorBanner({
   return (
     <section className="panel flex flex-wrap items-center justify-between gap-3">
       <div className="space-y-1">
-        <p className="font-semibold">Watching courtside?</p>
+        <p className="font-semibold">
+          {intl.formatMessage({ id: "competitionDetail.watchingCourtside" })}
+        </p>
         <p className="text-sm text-muted-foreground">
-          Join the roster as an operator to start and score matches for players.
+          {intl.formatMessage({ id: "competitionDetail.joinOperatorHelp" })}
         </p>
         {join.error && <RequestError error={join.error} />}
       </div>
@@ -309,7 +353,11 @@ function JoinOperatorBanner({
         disabled={join.isPending}
         onClick={() => join.mutate()}
       >
-        {join.isPending ? "Joining…" : "Join as operator"}
+        {intl.formatMessage({
+          id: join.isPending
+            ? "competitionDetail.joining"
+            : "competitionDetail.joinOperator",
+        })}
       </button>
     </section>
   );
@@ -322,6 +370,7 @@ function EndCompetition({
   competition: Competition;
   playerId: string;
 }) {
+  const intl = useIntl();
   const dialog = useRef<HTMLDialogElement>(null);
   const client = useQueryClient();
   const refresh = (saved: Competition | CompetitionGame) =>
@@ -346,7 +395,7 @@ function EndCompetition({
         className="min-h-11 rounded-md px-2 text-sm font-medium text-destructive hover:bg-[var(--uchiva-abandoned)] w-fit"
         onClick={() => dialog.current?.showModal()}
       >
-        End competition
+        {intl.formatMessage({ id: "competitionDetail.endCompetition" })}
       </button>
       <dialog
         ref={dialog}
@@ -358,14 +407,13 @@ function EndCompetition({
       >
         <div className="space-y-4">
           <h2 id="end-competition-title" className="text-lg font-semibold">
-            End this competition?
+            {intl.formatMessage({ id: "competitionDetail.endDialogTitle" })}
           </h2>
           <p>
-            {unfinished === 0
-              ? "Players won’t be able to add more games."
-              : unfinished === 1
-                ? "The unfinished game will be marked Abandoned. Its score will be saved."
-                : `All ${unfinished} unfinished games will be marked Abandoned. Their scores will be saved.`}
+            {intl.formatMessage(
+              { id: "competitionDetail.endDialogBody" },
+              { unfinished },
+            )}
           </p>
           {end.error && <RequestError error={end.error} />}
           <div className="flex flex-wrap gap-2">
@@ -375,7 +423,7 @@ function EndCompetition({
               onClick={() => dialog.current?.close()}
               disabled={end.isPending}
             >
-              Keep open
+              {intl.formatMessage({ id: "competitionDetail.keepOpen" })}
             </button>
             <button
               type="button"
@@ -385,7 +433,11 @@ function EndCompetition({
               }}
               disabled={end.isPending}
             >
-              {end.isPending ? "Ending…" : "End competition"}
+              {intl.formatMessage({
+                id: end.isPending
+                  ? "competitionDetail.ending"
+                  : "competitionDetail.endCompetition",
+              })}
             </button>
           </div>
         </div>
@@ -401,6 +453,7 @@ function CompetitionRoster({
   competition: Competition;
   playerId: string;
 }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const [guestName, setGuestName] = useState("");
   const wins = new Map<string, number>();
@@ -457,9 +510,14 @@ function CompetitionRoster({
   }
 
   return (
-    <section aria-label="Roster" className="panel space-y-4">
+    <section
+      aria-label={intl.formatMessage({ id: "competitionDetail.rosterHeading" })}
+      className="panel space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Roster</h2>
+        <h2 className="text-lg font-semibold">
+          {intl.formatMessage({ id: "competitionDetail.rosterHeading" })}
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           {competition.status === "open" && viewerRole === "player" && (
             <button
@@ -468,7 +526,11 @@ function CompetitionRoster({
               disabled={promoteOperator.isPending}
               onClick={() => promoteOperator.mutate()}
             >
-              {promoteOperator.isPending ? "Enabling…" : "Enable operator"}
+              {intl.formatMessage({
+                id: promoteOperator.isPending
+                  ? "competitionDetail.enablingOperator"
+                  : "competitionDetail.enableOperator",
+              })}
             </button>
           )}
           {competition.status === "open" && isOrganizer && (
@@ -478,8 +540,12 @@ function CompetitionRoster({
             >
               <input
                 type="text"
-                aria-label="Add guest display name"
-                placeholder="Guest name"
+                aria-label={intl.formatMessage({
+                  id: "competitionDetail.addGuestAria",
+                })}
+                placeholder={intl.formatMessage({
+                  id: "competitions.guestNameShortPlaceholder",
+                })}
                 value={guestName}
                 disabled={addGuest.isPending}
                 onChange={(event) => setGuestName(event.target.value)}
@@ -490,7 +556,11 @@ function CompetitionRoster({
                 className="min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
                 disabled={addGuest.isPending || !guestName.trim()}
               >
-                {addGuest.isPending ? "Adding…" : "+ Add guest"}
+                {intl.formatMessage({
+                  id: addGuest.isPending
+                    ? "competitions.addingGuest"
+                    : "competitions.addGuest",
+                })}
               </button>
             </form>
           )}
@@ -516,22 +586,29 @@ function CompetitionRoster({
                     <span>{player.displayName}</span>
                     {operator && (
                       <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary">
-                        Operator
+                        {intl.formatMessage({
+                          id: "competitions.role.operator",
+                        })}
                       </span>
                     )}
                     {guest && (
                       <span className="rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                        Guest
+                        {intl.formatMessage({ id: "competitions.role.guest" })}
                       </span>
                     )}
                     {player.id === competition.organizer?.id && (
                       <span className="text-sm text-muted-foreground">
-                        · Organizer
+                        {intl.formatMessage({
+                          id: "competitionDetail.organizerBadge",
+                        })}
                       </span>
                     )}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {count} {count === 1 ? "win" : "wins"}
+                    {intl.formatMessage(
+                      { id: "competitionDetail.winsCount" },
+                      { count },
+                    )}
                   </p>
                 </div>
               </div>
@@ -544,12 +621,18 @@ function CompetitionRoster({
                     disabled={leave.isPending || hasLiveOperatedForOthers}
                     title={
                       hasLiveOperatedForOthers
-                        ? "Finish or hand off the match you are operating first"
+                        ? intl.formatMessage({
+                            id: "competitionDetail.leaveOperatorDisabledTitle",
+                          })
                         : undefined
                     }
                     onClick={() => leave.mutate()}
                   >
-                    {leave.isPending ? "Leaving…" : "Leave operator"}
+                    {intl.formatMessage({
+                      id: leave.isPending
+                        ? "competitionDetail.leavingOperator"
+                        : "competitionDetail.leaveOperator",
+                    })}
                   </button>
                 )}
             </li>
@@ -568,11 +651,12 @@ function newestGameFirst(left: CompetitionGame, right: CompetitionGame) {
 }
 
 export function CompetitionDetail({ playerId }: { playerId: string }) {
+  const intl = useIntl();
   return (
     <CompetitionView
       viewerId={playerId}
       backTo="/competitions"
-      backLabel="Back to competitions"
+      backLabel={intl.formatMessage({ id: "competitions.backToList" })}
       compactBack
     >
       {(competition) => {
@@ -596,7 +680,9 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
             )}
             {live.length > 0 && (
               <GameListSection
-                title="Live games"
+                title={intl.formatMessage({
+                  id: "competitionDetail.liveGames",
+                })}
                 games={live}
                 competition={competition}
               />
@@ -610,14 +696,17 @@ export function CompetitionDetail({ playerId }: { playerId: string }) {
             )}
             <CompetitionRoster competition={competition} playerId={playerId} />
             <GameListSection
-              title="Game history"
+              title={intl.formatMessage({
+                id: "competitionDetail.gameHistory",
+              })}
               games={history}
               competition={competition}
-              empty={
-                games.length === 0
-                  ? "No games yet."
-                  : "No finished or abandoned games yet."
-              }
+              empty={intl.formatMessage({
+                id:
+                  games.length === 0
+                    ? "competitionDetail.noGames"
+                    : "competitionDetail.noFinishedGames",
+              })}
             />
             {competition.status === "open" &&
               playerId === competition.organizer?.id && (
@@ -645,6 +734,7 @@ function GameListSection({
   competition: Competition;
   empty?: string;
 }) {
+  const intl = useIntl();
   return (
     <section aria-label={title} className="space-y-3">
       <h2 className="text-lg font-semibold">{title}</h2>
@@ -668,7 +758,7 @@ function GameListSection({
                         const player = competition.roster.find(
                           (member) => member.id === id,
                         );
-                        const name = displayName(competition, id);
+                        const name = displayName(competition, id, intl);
                         const guest = player?.role === "guest";
                         return (
                           <span
@@ -682,7 +772,9 @@ function GameListSection({
                             <span>{name}</span>
                             {guest && (
                               <span className="rounded-full border border-dashed px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                                Guest
+                                {intl.formatMessage({
+                                  id: "competitions.role.guest",
+                                })}
                               </span>
                             )}
                           </span>
@@ -691,17 +783,35 @@ function GameListSection({
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       <StatusBadge status={game.status} />
-                      <span>To {game.target}</span>
+                      <span>
+                        {intl.formatMessage(
+                          { id: "competitionDetail.toTarget" },
+                          { target: game.target },
+                        )}
+                      </span>
                       {game.scoringMode === "courtside" && (
-                        <span>· Courtside</span>
+                        <span>
+                          {intl.formatMessage({
+                            id: "competitionDetail.courtsideTag",
+                          })}
+                        </span>
                       )}
                       {operatorScoring && (
                         <span>
-                          · Op: {displayName(competition, game.creatorId)}
+                          {intl.formatMessage(
+                            { id: "competitionDetail.operatorTag" },
+                            {
+                              name: displayName(
+                                competition,
+                                game.creatorId,
+                                intl,
+                              ),
+                            },
+                          )}
                         </span>
                       )}
                       {game.status === "finished" && (
-                        <span>{gameResult(competition, game)}</span>
+                        <span>{gameResult(competition, game, intl)}</span>
                       )}
                     </span>
                   </span>

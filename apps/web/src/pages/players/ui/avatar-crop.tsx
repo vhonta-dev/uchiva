@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useIntl } from "react-intl";
 
 const previewSize = 256;
 const initialCrop = { horizontal: 50, vertical: 50, zoom: 1 };
@@ -14,18 +15,20 @@ export function AvatarCrop({
   save: (photo: File) => void;
   cancel: () => void;
 }) {
+  const intl = useIntl();
   const preview = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<HTMLImageElement>();
   const [crop, setCrop] = useState(initialCrop);
   const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState<string>();
+  const [errorId, setErrorId] = useState<
+    "avatarCrop.openError" | "avatarCrop.prepareError"
+  >();
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
     const photo = new Image();
     photo.onload = () => setImage(photo);
-    photo.onerror = () =>
-      setError("Could not open this photo. Try another image.");
+    photo.onerror = () => setErrorId("avatarCrop.openError");
     photo.src = url;
     return () => {
       photo.onload = null;
@@ -55,32 +58,34 @@ export function AvatarCrop({
 
   function saveCrop() {
     if (!preview.current) return;
-    setError(undefined);
+    setErrorId(undefined);
     setExporting(true);
     preview.current.toBlob((blob) => {
       setExporting(false);
       if (blob) save(new File([blob], "avatar.png", { type: blob.type }));
-      else setError("Could not prepare this photo. Try again.");
+      else setErrorId("avatarCrop.prepareError");
     });
   }
 
   const busy = saving || exporting;
   return (
     <fieldset className="space-y-3" disabled={busy}>
-      <legend className="font-medium">Crop profile photo</legend>
+      <legend className="font-medium">
+        {intl.formatMessage({ id: "avatarCrop.legend" })}
+      </legend>
       {image ? (
         <div className="flex flex-wrap items-center gap-4">
           <canvas
             ref={preview}
             role="img"
-            aria-label="Profile photo preview"
+            aria-label={intl.formatMessage({ id: "avatarCrop.previewAria" })}
             width={previewSize}
             height={previewSize}
             className="size-32 rounded-full bg-secondary"
           />
           <div className="grid w-56 max-w-full gap-2">
             <label className="grid text-sm">
-              Zoom
+              {intl.formatMessage({ id: "avatarCrop.zoom" })}
               <input
                 type="range"
                 min={1}
@@ -93,7 +98,7 @@ export function AvatarCrop({
               />
             </label>
             <label className="grid text-sm">
-              Horizontal position
+              {intl.formatMessage({ id: "avatarCrop.horizontal" })}
               <input
                 type="range"
                 value={crop.horizontal}
@@ -109,7 +114,7 @@ export function AvatarCrop({
               />
             </label>
             <label className="grid text-sm">
-              Vertical position
+              {intl.formatMessage({ id: "avatarCrop.vertical" })}
               <input
                 type="range"
                 value={crop.vertical}
@@ -126,10 +131,10 @@ export function AvatarCrop({
             </label>
           </div>
         </div>
-      ) : !error ? (
-        <p role="status">Opening photo…</p>
+      ) : !errorId ? (
+        <p role="status">{intl.formatMessage({ id: "avatarCrop.opening" })}</p>
       ) : null}
-      {error && <p role="alert">{error}</p>}
+      {errorId && <p role="alert">{intl.formatMessage({ id: errorId })}</p>}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -137,7 +142,7 @@ export function AvatarCrop({
           disabled={!image}
           onClick={saveCrop}
         >
-          Save photo
+          {intl.formatMessage({ id: "avatarCrop.save" })}
         </button>
         {image && (
           <button
@@ -145,7 +150,7 @@ export function AvatarCrop({
             className="min-h-11 rounded-md border px-3"
             onClick={() => setCrop(initialCrop)}
           >
-            Reset crop
+            {intl.formatMessage({ id: "avatarCrop.reset" })}
           </button>
         )}
         <button
@@ -153,7 +158,7 @@ export function AvatarCrop({
           className="min-h-11 rounded-md border px-3"
           onClick={cancel}
         >
-          Cancel
+          {intl.formatMessage({ id: "app.cancel" })}
         </button>
       </div>
     </fieldset>

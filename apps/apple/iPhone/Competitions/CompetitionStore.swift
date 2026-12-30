@@ -18,9 +18,17 @@ final class CompetitionStore {
     private(set) var invitations: [GameInvitation] = []
     private(set) var pending: GameCommand?
     private(set) var working = false
-    private(set) var problem: String?
-    private(set) var invitationProblem: String?
+    private(set) var lastProblem: Error?
+    private(set) var lastInvitationProblem: Error?
     var courtsideLocked = false
+
+    var problem: String? {
+        lastProblem.map { localizedErrorText($0, locale: LocaleStore.shared.effectiveLocale) }
+    }
+
+    var invitationProblem: String? {
+        lastInvitationProblem.map { localizedErrorText($0, locale: LocaleStore.shared.effectiveLocale) }
+    }
 
     @ObservationIgnored private var reads: [String: Task<Competition, Error>] = [:]
     @ObservationIgnored private var watchers: [String: Watcher] = [:]
@@ -33,9 +41,9 @@ final class CompetitionStore {
     }
 
     func list() async {
-        do { summaries = try await client.list(); problem = nil }
+        do { summaries = try await client.list(); lastProblem = nil }
         catch is CancellationError { }
-        catch { problem = error.localizedDescription }
+        catch { lastProblem = error }
     }
 
     @discardableResult
@@ -157,7 +165,7 @@ final class CompetitionStore {
 
     func refreshForDisplay(_ id: String, atLeast revision: Int? = nil) async {
         let viewerId = session.player?.id
-        do { try await refresh(id, atLeast: revision); problem = nil }
+        do { try await refresh(id, atLeast: revision); lastProblem = nil }
         catch is CancellationError { }
         catch let failure as APIError where failure.status == 404 || failure.status == 403 {
             guard session.player?.id == viewerId else { return }
@@ -168,9 +176,14 @@ final class CompetitionStore {
             summaries?.removeAll(where: { $0.id == id })
             if pending?.game.competitionId == id { pending = nil }
             LiveActivityManager.shared.endUnavailable(competitionId: id, visibleGameIDs: [])
-            problem = "This competition is unavailable."
+            lastProblem = APIError(
+                status: failure.status,
+                code: "COMPETITION_NOT_FOUND",
+                message: "This competition is unavailable.",
+                messageKey: "client.competition_unavailable"
+            )
         }
-        catch { problem = error.localizedDescription }
+        catch { lastProblem = error }
     }
 
     func create(
@@ -275,9 +288,15 @@ final class CompetitionStore {
                    let version = committed.historyVersion,
                    let actionId = command.body.actionId,
                    let playerId = command.body.playerId {
+                    let name = current.playerName(playerId)
                     synthesizedHistory = CompetitionGame.History(
                         version: version,
-                        undo: .init(targetId: actionId, label: "Point for \(current.playerName(playerId))"),
+                        undo: .init(
+                            targetId: actionId,
+                            label: "Point for \(name)",
+                            kind: "award_point",
+                            playerName: name
+                        ),
                         redo: nil
                     )
                 } else {
@@ -322,23 +341,28 @@ final class CompetitionStore {
             if open {
                 let competition = try await refresh(invitation.competitionId)
                 guard competition.games?.contains(where: { $0.id == invitation.gameId }) == true else {
-                    throw APIError(status: 404, code: nil, message: "This game is unavailable.")
+                    throw APIError(
+                        status: 404,
+                        code: "COMPETITION_GAME_NOT_FOUND",
+                        message: "This game is unavailable.",
+                        messageKey: "client.game_unavailable"
+                    )
                 }
             }
             try await client.acknowledge(invitation.id)
             invitations.removeAll { $0.id == invitation.id }
-            invitationProblem = nil
+            lastInvitationProblem = nil
             return open ? invitation.game : nil
         } catch {
-            invitationProblem = error.localizedDescription
+            lastInvitationProblem = error
             return nil
         }
     }
 
     func refreshInvitations() async {
-        do { invitations = try await client.invitations(); invitationProblem = nil }
+        do { invitations = try await client.invitations(); lastInvitationProblem = nil }
         catch is CancellationError { }
-        catch { invitationProblem = error.localizedDescription }
+        catch { lastInvitationProblem = error }
     }
 
     private func syncLiveActivities(for competition: Competition) {
@@ -357,10 +381,10 @@ final class CompetitionStore {
     private func perform<Value>(_ operation: () async throws -> Value) async -> Value? {
         guard !working else { return nil }
         working = true
-        problem = nil
+        lastProblem = nil
         defer { working = false }
         do { return try await operation() }
         catch is CancellationError { return nil }
-        catch { problem = error.localizedDescription; return nil }
+        catch { lastProblem = error; return nil }
     }
 }

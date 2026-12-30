@@ -16,7 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.players.ProfileUpdate
 
 @Composable
@@ -35,7 +37,7 @@ internal fun ProfileEditor(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Edit profile") },
+        title = { Text(stringResource(R.string.profile_edit_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -45,7 +47,7 @@ internal fun ProfileEditor(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Display name") },
+                    label = { Text(stringResource(R.string.registration_display_name)) },
                     singleLine = true,
                     enabled = !busy,
                 )
@@ -61,8 +63,12 @@ internal fun ProfileEditor(
                     save(ProfileUpdate(trimmedName))
                 },
                 enabled = canSave,
-            ) { Text(if (busy) "Saving…" else "Save profile") }
+            ) { Text(stringResource(if (busy) R.string.profile_saving else R.string.profile_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
     )
 }

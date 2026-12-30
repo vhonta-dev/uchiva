@@ -106,7 +106,7 @@
 			buildConfigurationList = ACE10000000000000000002D /* Build configuration list (Project) */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (en, Base, uk, cs, sk, pl, de, fr, es);
 			mainGroup = ACE100000000000000000009 /* Main Group */;
 			packageReferences = (ACE10000000000000000000A /* Local UchivaCore */, ACE100000000000000000034 /* Firebase iOS SDK */, ACE100000000000000000035 /* Google Sign-In iOS SDK */,);
 			productRefGroup = ACE100000000000000000008 /* Products */;

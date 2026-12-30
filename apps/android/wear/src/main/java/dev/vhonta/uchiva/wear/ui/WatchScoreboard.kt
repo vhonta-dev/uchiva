@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -94,17 +95,24 @@ import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.VerticalPageIndicator
+import dev.vhonta.uchiva.shared.i18n.AppLanguage
 import dev.vhonta.uchiva.shared.scoreboard.GameRules
 import dev.vhonta.uchiva.shared.scoreboard.ScoringMode
 import dev.vhonta.uchiva.shared.scoreboard.ServeTurn
+import dev.vhonta.uchiva.shared.scoreboard.WatchActiveGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchCommandKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchCompetitionSetup
+import dev.vhonta.uchiva.shared.scoreboard.WatchCorrection
+import dev.vhonta.uchiva.shared.scoreboard.WatchCorrectionKind
 import dev.vhonta.uchiva.shared.scoreboard.WatchGame
 import dev.vhonta.uchiva.shared.scoreboard.WatchOpponentOption
 import dev.vhonta.uchiva.shared.scoreboard.WatchPlayer
 import dev.vhonta.uchiva.shared.scoreboard.WatchSnapshot
 import dev.vhonta.uchiva.shared.theme.UchivaTokens
 import dev.vhonta.uchiva.wear.R
+import dev.vhonta.uchiva.wear.ui.i18n.LocalWatchLanguageStore
+import dev.vhonta.uchiva.wear.ui.i18n.WatchLanguageStore
+import dev.vhonta.uchiva.wear.ui.i18n.asString
 import dev.vhonta.uchiva.wear.ui.theme.WatchBarlowCondensed
 import dev.vhonta.uchiva.wear.ui.theme.WatchPlusJakartaSans
 import kotlinx.coroutines.delay
@@ -155,7 +163,16 @@ private fun SwipeBack(enabled: Boolean, onBack: () -> Unit, content: @Composable
 
 @Composable
 private fun WatchGameOffers(state: WatchScoreboardState) {
-    val connection = state.connection
+    val languageStore = LocalWatchLanguageStore.current
+    var choosingLanguage by remember { mutableStateOf(false) }
+    if (choosingLanguage && languageStore != null) {
+        SwipeBack(enabled = true, onBack = { choosingLanguage = false }) {
+            BackHandler { choosingLanguage = false }
+            LanguageSelection(languageStore) { choosingLanguage = false }
+        }
+        return
+    }
+    val connection = state.connection?.asString()
     val created = state.created
     val activeGames = state.activeGames
     val openCompetitions = state.openCompetitions
@@ -189,7 +206,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                 start = 18.dp,
                 end = 18.dp,
                 top = if (primaryCompetition != null) 26.dp else if (hasActiveItems) 28.dp else 22.dp,
-                bottom = if (primaryActive != null || primaryCompetition != null) 58.dp else 26.dp,
+                bottom = if (primaryActive != null || primaryCompetition != null) 58.dp else 44.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -207,7 +224,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                             ScoreButton(
                                 label = other.competitionName,
                                 enabled = !state.busy,
-                                detail = "${other.availableCount} free",
+                                detail = stringResource(R.string.hub_free_count, other.availableCount),
                             ) { state.openRoster(other.competitionId) }
                         }
                     }
@@ -216,7 +233,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                 item {
                     ListHeader {
                         Text(
-                            "Uchiva",
+                            stringResource(R.string.app_name),
                             fontFamily = WatchPlusJakartaSans,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
@@ -251,7 +268,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                                 ) {
                                     Box(Modifier.size(5.5.dp).background(MatchPointGold, CircleShape))
                                     Text(
-                                        if (active.isOperator) "OPERATING" else "LIVE MATCH",
+                                        stringResource(if (active.isOperator) R.string.badge_operating else R.string.badge_live_match),
                                         color = if (active.isOperator) ServeRose else MatchPointGold,
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -259,7 +276,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                                     )
                                 }
                                 Text(
-                                    active.title,
+                                    active.localizedTitle(),
                                     color = ScoreInk,
                                     fontFamily = WatchPlusJakartaSans,
                                     fontWeight = FontWeight.Bold,
@@ -285,7 +302,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                                 )
                                 if (index > 0) {
                                     Spacer(Modifier.height(4.dp))
-                                    ScoreButton("Resume", enabled = !state.busy, prominent = true) {
+                                    ScoreButton(stringResource(R.string.action_resume), enabled = !state.busy, prominent = true) {
                                         state.select(active.game)
                                     }
                                 }
@@ -293,36 +310,52 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                         }
                     }
                     if (invitation?.game == active.game) {
-                        item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
+                        item { ScoreButton(stringResource(R.string.action_open_on_phone), enabled = !state.busy) { state.openOnPhone(invitation) } }
                     }
                 }
             } else if (created != null && connection == null) {
-                item { StatusText("Game you started", color = MutedInk) }
-                item { ScoreButton("View game", enabled = !state.busy, prominent = true) { state.select(created) } }
+                item { StatusText(stringResource(R.string.status_game_you_started), color = MutedInk) }
+                item { ScoreButton(stringResource(R.string.action_view_game), enabled = !state.busy, prominent = true) { state.select(created) } }
             }
             if (activeGames == null && invitation != null && (connection == null || invitation.game == null)) {
-                item { StatusText(invitation.name?.let { "Invitation to $it" } ?: "Game invitation") }
-                if (invitation.game != null && connection == null) {
-                    item { ScoreButton("View game", enabled = !state.busy, prominent = true) { state.select(invitation.game) } }
+                item {
+                    StatusText(
+                        invitation.name?.let { stringResource(R.string.status_invitation_to, it) }
+                            ?: stringResource(R.string.status_game_invitation),
+                    )
                 }
-                item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
+                if (invitation.game != null && connection == null) {
+                    item { ScoreButton(stringResource(R.string.action_view_game), enabled = !state.busy, prominent = true) { state.select(invitation.game) } }
+                }
+                item { ScoreButton(stringResource(R.string.action_open_on_phone), enabled = !state.busy) { state.openOnPhone(invitation) } }
             }
             if (connection == null && pending != null && pending != created && pending != invitation?.game &&
                 activeGames?.none { it.game == pending } != false
             ) {
-                item { ScoreButton("Resume score change", enabled = !state.busy) { state.select(pending) } }
+                item { ScoreButton(stringResource(R.string.action_resume_score_change), enabled = !state.busy) { state.select(pending) } }
             }
-            state.feedback?.let { feedback -> item { StatusText(feedback) } }
+            state.feedback?.let { feedback -> item { StatusText(feedback.asString()) } }
             item {
                 if (!hasActiveItems) {
                     Spacer(Modifier.height(10.dp))
                 }
                 ScoreButton(
-                    "Victory haptics",
+                    stringResource(R.string.action_victory_haptics),
                     enabled = true,
-                    detail = if (state.victoryHaptics) "On" else "Off",
+                    detail = stringResource(if (state.victoryHaptics) R.string.state_on else R.string.state_off),
                     onClick = state::toggleVictoryHaptics,
                 )
+            }
+            if (languageStore != null) {
+                item {
+                    val effective = languageStore.effectiveLanguage
+                    ScoreButton(
+                        stringResource(R.string.language_picker_title),
+                        enabled = true,
+                        detail = "${effective.flag} ${effective.nativeName}",
+                        onClick = { choosingLanguage = true },
+                    )
+                }
             }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
@@ -350,7 +383,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Text("Resume", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.action_resume), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         } else if (primaryCompetition != null) {
             EdgeButton(
@@ -363,7 +396,7 @@ private fun WatchGameOffers(state: WatchScoreboardState) {
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Text("Pick player", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.action_pick_player), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -389,7 +422,7 @@ private fun CompetitionHubHero(competition: WatchCompetitionSetup) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
-                "OPEN COMPETITION",
+                stringResource(R.string.badge_open_competition),
                 color = MatchPointGold,
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -402,7 +435,7 @@ private fun CompetitionHubHero(competition: WatchCompetitionSetup) {
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             ) {
                 Text(
-                    "${competition.availableCount} free",
+                    stringResource(R.string.hub_free_count, competition.availableCount),
                     color = LinkedGreenInk,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -451,7 +484,9 @@ private fun CompetitionHubHero(competition: WatchCompetitionSetup) {
                 }
             }
         }
-        val statusLine = competition.leader?.takeIf { it.wins > 0 }?.let { "${it.name} leads · ${it.wins}W" } ?: "Phone linked"
+        val statusLine = competition.leader?.takeIf { it.wins > 0 }?.let {
+            stringResource(R.string.hub_leader_wins, it.name, it.wins)
+        } ?: stringResource(R.string.hub_phone_linked)
         Text(
             statusLine,
             color = MutedInk,
@@ -507,7 +542,7 @@ private fun PartyRosterDeck(competitionId: String, state: WatchScoreboardState) 
                                 .padding(vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("To $target", color = ScoreInk, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.setup_to_target, target), color = ScoreInk, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(
                             Modifier
@@ -519,7 +554,7 @@ private fun PartyRosterDeck(competitionId: String, state: WatchScoreboardState) 
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                if (autoTwoWatch) "Auto 2W" else "1 Scorer",
+                                stringResource(if (autoTwoWatch) R.string.setup_auto_two_watch else R.string.setup_one_scorer_short),
                                 color = ScoreInk,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -529,10 +564,10 @@ private fun PartyRosterDeck(competitionId: String, state: WatchScoreboardState) 
                     }
                 }
                 if (state.startingMatch) {
-                    item { StatusText("Starting match…", color = MutedInk) }
+                    item { StatusText(stringResource(R.string.setup_starting_match), color = MutedInk) }
                 }
                 state.feedback?.let { feedback ->
-                    item { StatusText(feedback, color = MatchPointGold) }
+                    item { StatusText(feedback.asString(), color = MatchPointGold) }
                 }
                 competition.opponents.forEachIndexed { index, opponent ->
                     item {
@@ -548,12 +583,12 @@ private fun PartyRosterDeck(competitionId: String, state: WatchScoreboardState) 
                     }
                 }
             } else if (state.loadingSetup) {
-                item { StatusText("Loading roster…") }
+                item { StatusText(stringResource(R.string.setup_loading_roster)) }
             } else {
-                item { StatusText("Competition unavailable", color = MutedInk) }
+                item { StatusText(stringResource(R.string.setup_competition_unavailable), color = MutedInk) }
             }
             item {
-                ScoreButton("Back", enabled = !state.startingMatch, onClick = state::closeRoster)
+                ScoreButton(stringResource(R.string.action_back), enabled = !state.startingMatch, onClick = state::closeRoster)
             }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
@@ -569,12 +604,14 @@ private fun RosterOpponentCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val subtitle = when {
-        opponent.inActiveGame -> "Playing now"
-        isLastOpponent -> "Last opponent"
-        autoTwoWatch && opponent.twoWatchEligible -> "Watch ready"
-        else -> "One scorer"
-    }
+    val subtitle = stringResource(
+        when {
+            opponent.inActiveGame -> R.string.setup_playing_now
+            isLastOpponent -> R.string.setup_last_opponent
+            autoTwoWatch && opponent.twoWatchEligible -> R.string.setup_watch_ready
+            else -> R.string.setup_one_scorer
+        },
+    )
     Row(
         Modifier
             .fillMaxWidth()
@@ -606,7 +643,7 @@ private fun RosterOpponentCard(
                 )
                 if (opponent.isGuest) {
                     Text(
-                        "Guest",
+                        stringResource(R.string.role_guest),
                         color = MutedInk,
                         fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -626,7 +663,7 @@ private fun RosterOpponentCard(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "${opponent.wins}W",
+                stringResource(R.string.setup_wins_short, opponent.wins),
                 color = ScoreInk,
                 fontFamily = WatchBarlowCondensed,
                 fontWeight = FontWeight.Bold,
@@ -635,7 +672,7 @@ private fun RosterOpponentCard(
             )
             if (opponent.inActiveGame) {
                 Text(
-                    "Live",
+                    stringResource(R.string.badge_live),
                     color = MatchPointGold,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -645,7 +682,7 @@ private fun RosterOpponentCard(
                 )
             } else if (opponent.twoWatchEligible) {
                 Text(
-                    "2W",
+                    stringResource(R.string.badge_two_watch_short),
                     color = LinkedGreenInk,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -701,12 +738,12 @@ private fun CourtsideReadyHero(connection: String?) {
             )
             Image(
                 painter = painterResource(R.drawable.uchiva_launcher_foreground),
-                contentDescription = "Uchiva",
+                contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.size(46.dp),
             )
         }
         Text(
-            "Ready to play",
+            stringResource(R.string.hub_ready_title),
             color = ScoreInk,
             fontFamily = WatchPlusJakartaSans,
             fontWeight = FontWeight.Bold,
@@ -714,7 +751,7 @@ private fun CourtsideReadyHero(connection: String?) {
             textAlign = TextAlign.Center,
         )
         Text(
-            "Start on phone or Web",
+            stringResource(R.string.hub_ready_subtitle),
             color = MutedInk,
             fontSize = 11.5.sp,
             textAlign = TextAlign.Center,
@@ -731,7 +768,7 @@ private fun CourtsideReadyHero(connection: String?) {
         ) {
             Box(Modifier.size(5.5.dp).background(statusDot, CircleShape))
             Text(
-                connection ?: "Phone linked",
+                connection ?: stringResource(R.string.hub_phone_linked),
                 color = statusInk,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -745,6 +782,7 @@ private fun CourtsideReadyHero(connection: String?) {
 
 @Composable
 private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
+    val languageStore = LocalWatchLanguageStore.current
     val pagerState = rememberPagerState(pageCount = { 2 })
     val managementListState = rememberScalingLazyListState()
     val snapshot = state.snapshot
@@ -752,10 +790,12 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
     val onPoints = pagerState.currentPage == 0
     var managementInput by remember { mutableIntStateOf(0) }
     var choosingGesture by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
     var confirmingAbandon by remember { mutableStateOf(false) }
-    val choosingAction = choosingGesture || confirmingAbandon
+    val choosingAction = choosingGesture || choosingLanguage || confirmingAbandon
     val closeActions = {
         choosingGesture = false
+        choosingLanguage = false
         confirmingAbandon = false
         managementInput++
         Unit
@@ -787,8 +827,8 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                StatusText(state.connection ?: "Loading game…")
-                                ScoreButton("Games", enabled = !state.busy, onClick = state::showOffers)
+                                StatusText(state.connection?.asString() ?: stringResource(R.string.status_loading_game))
+                                ScoreButton(stringResource(R.string.action_games), enabled = !state.busy, onClick = state::showOffers)
                             }
                         } else if (snapshot.result != null) {
                             FinalScore(state, snapshot)
@@ -808,6 +848,7 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
                         ) {
                             when {
                                 choosingGesture -> GestureSelection(state, closeActions)
+                                choosingLanguage && languageStore != null -> LanguageSelection(languageStore, closeActions)
                                 confirmingAbandon -> AbandonConfirmation(state, snapshot, closeActions)
                                 else -> ManagementPage(
                                     game,
@@ -815,6 +856,7 @@ private fun WatchGamePages(game: WatchGame, state: WatchScoreboardState) {
                                     state,
                                     managementListState,
                                     chooseGesture = { choosingGesture = true },
+                                    chooseLanguage = { choosingLanguage = true },
                                     confirmAbandon = { confirmingAbandon = true },
                                 )
                             }
@@ -896,7 +938,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    snapshot.result.orEmpty(),
+                    snapshot.localizedResult(),
                     color = if (snapshot.confirmedWearerWin) Color(0xFFFFD1DA) else ScoreInk,
                     textAlign = TextAlign.Center,
                     fontFamily = WatchPlusJakartaSans,
@@ -942,7 +984,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                 )
                 if (otherGames.size == 1) {
                     Spacer(Modifier.height(5.dp))
-                    ScoreButton("Resume game", enabled = !state.busy && state.connection == null, prominent = true) {
+                    ScoreButton(stringResource(R.string.action_resume_game), enabled = !state.busy && state.connection == null, prominent = true) {
                         state.select(otherGames.single().game)
                     }
                 } else if (showRematchPrimary) {
@@ -964,7 +1006,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                         contentColor = ScoreInk,
                     ),
                 ) {
-                    Text("Games", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(stringResource(R.string.action_games), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             } else if (canSwitchOpponent) {
                 val freeCount = competitionSetup?.availableCount
@@ -981,10 +1023,10 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Text("Next", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.action_next), fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                         if (freeCount != null && freeCount > 0) {
                             Text(
-                                "$freeCount free",
+                                stringResource(R.string.hub_free_count, freeCount),
                                 color = LinkedGreenInk,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1007,7 +1049,7 @@ private fun FinalScore(state: WatchScoreboardState, snapshot: WatchSnapshot) {
                         contentColor = ScoreInk,
                     ),
                 ) {
-                    Text("Games", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(stringResource(R.string.action_games), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1058,7 +1100,11 @@ private fun RematchButton(pending: Boolean, enabled: Boolean, compact: Boolean =
                     drawPath(arrow, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
-            Text(if (pending) "Rematch pending" else "Rematch", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(if (pending) R.string.action_rematch_pending else R.string.action_rematch),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }
@@ -1111,6 +1157,10 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
         }
     }
 
+    val a11yPointWearer = stringResource(R.string.a11y_point_for, wearer.name)
+    val a11yPointOpponent = stringResource(R.string.a11y_point_for, opponent.name)
+    val a11yScoreMyPoint = stringResource(R.string.a11y_score_my_point)
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             Modifier
@@ -1121,11 +1171,11 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
                 .semantics {
                     if (snapshot.isOperator && state.canRecord && !ambient) {
                         customActions = listOf(
-                            CustomAccessibilityAction("Point for ${wearer.name}") { state.recordOperatorSlot(left = true) },
-                            CustomAccessibilityAction("Point for ${opponent.name}") { state.recordOperatorSlot(left = false) },
+                            CustomAccessibilityAction(a11yPointWearer) { state.recordOperatorSlot(left = true) },
+                            CustomAccessibilityAction(a11yPointOpponent) { state.recordOperatorSlot(left = false) },
                         )
                     } else if (snapshot.scoringMode == ScoringMode.TwoWatch && state.canRecord && !ambient) {
-                        customActions = listOf(CustomAccessibilityAction("Score my point") { state.record(ScoringSide.Wearer) })
+                        customActions = listOf(CustomAccessibilityAction(a11yScoreMyPoint) { state.record(ScoringSide.Wearer) })
                     }
                 },
         ) {
@@ -1204,19 +1254,28 @@ private fun PointsPage(state: WatchScoreboardState, pagerState: PagerState) {
             // Readable bottom serve / status / match-point pill inside safe circular margin
             val pillText = when {
                 ambient -> null
-                state.feedback != null -> state.feedback
-                state.reconcilingOnWake -> "Syncing…"
-                state.waitingForUndo -> "Checking last point…"
-                state.switchHandsVisible -> "⇄ Switch hands"
-                state.queueStatus != null -> state.queueStatus
-                state.connection != null -> state.connection
-                !snapshot.canScore -> if (snapshot.isCourtside) "Scored courtside" else "${snapshot.organizerName?.take(10) ?: "Opponent"} scoring"
-                matchPoint -> "Match point"
-                snapshot.isOperator -> "OP · Tap side"
-                wearerServes -> "${wearer.name.take(10)} serves"
-                opponentServes -> "${opponent.name.take(10)} serves"
-                snapshot.scoringMode == ScoringMode.TwoWatch -> if (state.swipeForPoint) "Swipe to score" else "Tap to score"
-                else -> "Tap: you · Swipe: opp"
+                state.feedback != null -> state.feedback!!.asString()
+                state.reconcilingOnWake -> stringResource(R.string.pill_syncing)
+                state.waitingForUndo -> stringResource(R.string.pill_checking_last_point)
+                state.switchHandsVisible -> stringResource(R.string.pill_switch_hands)
+                state.queueStatus != null -> state.queueStatus!!.asString()
+                state.connection != null -> state.connection!!.asString()
+                !snapshot.canScore -> if (snapshot.isCourtside) {
+                    stringResource(R.string.pill_scored_courtside)
+                } else {
+                    stringResource(
+                        R.string.pill_opponent_scoring,
+                        snapshot.organizerName?.take(10) ?: stringResource(R.string.role_opponent),
+                    )
+                }
+                matchPoint -> stringResource(R.string.pill_match_point)
+                snapshot.isOperator -> stringResource(R.string.pill_operator_tap)
+                wearerServes -> stringResource(R.string.pill_player_serves, wearer.name.take(10))
+                opponentServes -> stringResource(R.string.pill_player_serves, opponent.name.take(10))
+                snapshot.scoringMode == ScoringMode.TwoWatch -> stringResource(
+                    if (state.swipeForPoint) R.string.pill_swipe_to_score else R.string.pill_tap_to_score,
+                )
+                else -> stringResource(R.string.pill_tap_swipe_hint)
             }
             if (pillText != null) {
                 val pillAccent = when {
@@ -1277,15 +1336,18 @@ private fun SplitCourtHalf(
     val startPad = if (isWearer) (if (compact) 8.dp else 10.dp) else 4.dp
     val endPad = if (isWearer) 4.dp else (if (compact) 8.dp else 10.dp)
 
+    val courtHalfCd = if (serves) {
+        stringResource(R.string.a11y_player_score_serving, player.name, player.score.toInt())
+    } else {
+        stringResource(R.string.a11y_player_score, player.name, player.score.toInt())
+    }
+
     Column(
         modifier
             .background(background)
             .padding(start = startPad, end = endPad, top = 4.dp, bottom = 6.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = buildString {
-                    append("${player.name}, ${player.score}")
-                    if (serves) append(", serves next")
-                }
+                contentDescription = courtHalfCd
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -1347,7 +1409,7 @@ private fun SplitCourtHalf(
                 }
             } else if (player.isGuest && !ambient) {
                 Text(
-                    "Guest",
+                    stringResource(R.string.role_guest),
                     color = MutedInk,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1465,18 +1527,51 @@ private fun DualArcBezelGauge(
 private fun GestureSelection(state: WatchScoreboardState, back: () -> Unit) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
-        WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
-            item { ListHeader { Text("Scoring gesture") } }
-            item { GestureChoice("Tap to score", !state.swipeForPoint) { state.setPointGesture(false) } }
-            item { GestureChoice("Swipe left to score", state.swipeForPoint) { state.setPointGesture(true) } }
-            item { ScoreButton("Back to actions", enabled = true, onClick = back) }
+        WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 38.dp), Arrangement.spacedBy(6.dp)) {
+            item { ListHeader { Text(stringResource(R.string.header_scoring_gesture)) } }
+            item { SelectionChoice(stringResource(R.string.gesture_tap_to_score), !state.swipeForPoint) { state.setPointGesture(false) } }
+            item { SelectionChoice(stringResource(R.string.gesture_swipe_to_score), state.swipeForPoint) { state.setPointGesture(true) } }
+            item { ScoreButton(stringResource(R.string.action_back_to_actions), enabled = true, onClick = back) }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Unit) {
+private fun LanguageSelection(store: WatchLanguageStore, back: () -> Unit) {
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val selectedOverride = store.selectedOverride
+    Box(Modifier.fillMaxSize().background(WatchCanvas)) {
+        WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 42.dp), Arrangement.spacedBy(6.dp)) {
+            item { ListHeader { Text(stringResource(R.string.language_picker_title)) } }
+            item {
+                SelectionChoice(
+                    label = "\uD83C\uDF10 ${stringResource(R.string.language_system_default)}",
+                    isSelected = selectedOverride == null,
+                ) {
+                    store.select(null)
+                    back()
+                }
+            }
+            AppLanguage.supportedLanguages.forEach { language ->
+                item {
+                    SelectionChoice(
+                        label = "${language.flag} ${language.nativeName}",
+                        isSelected = selectedOverride == language,
+                    ) {
+                        store.select(language)
+                        back()
+                    }
+                }
+            }
+            item { ScoreButton(stringResource(R.string.action_back), enabled = true, onClick = back) }
+        }
+        TimeText(modifier = Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun SelectionChoice(label: String, isSelected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
@@ -1487,7 +1582,7 @@ private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Uni
         ),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), maxLines = 2)
+            Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (isSelected) Text("✓", Modifier.padding(start = 4.dp), fontWeight = FontWeight.Bold)
         }
     }
@@ -1497,15 +1592,15 @@ private fun GestureChoice(label: String, isSelected: Boolean, onClick: () -> Uni
 private fun AbandonConfirmation(state: WatchScoreboardState, snapshot: WatchSnapshot?, back: () -> Unit) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Box(Modifier.fillMaxSize()) {
-        WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 28.dp), Arrangement.spacedBy(6.dp)) {
-            item { StatusText("Abandon game? The score will be saved.") }
+        WatchList(listState, PaddingValues(horizontal = 22.dp, vertical = 38.dp), Arrangement.spacedBy(6.dp)) {
+            item { StatusText(stringResource(R.string.abandon_confirm_prompt)) }
             item {
-                ScoreButton("Abandon game", enabled = snapshot?.canAbandon == true && state.canWrite, destructive = true) {
+                ScoreButton(stringResource(R.string.action_abandon_game), enabled = snapshot?.canAbandon == true && state.canWrite, destructive = true) {
                     if (snapshot != null) state.abandon(snapshot)
                     back()
                 }
             }
-            item { ScoreButton("Cancel", enabled = true, onClick = back) }
+            item { ScoreButton(stringResource(R.string.action_cancel), enabled = true, onClick = back) }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
     }
@@ -1518,38 +1613,48 @@ private fun ManagementPage(
     state: WatchScoreboardState,
     listState: ScalingLazyListState,
     chooseGesture: () -> Unit,
+    chooseLanguage: () -> Unit,
     confirmAbandon: () -> Unit,
 ) {
+    val languageStore = LocalWatchLanguageStore.current
     val invitation = state.invitation
     val connection = state.connection
     Box(Modifier.fillMaxSize()) {
         WatchList(
             listState,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 42.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            item { ListHeader { Text("Game actions") } }
+            item { ListHeader { Text(stringResource(R.string.header_game_actions)) } }
             if (snapshot != null && snapshot.isCourtside && snapshot.result == null) {
-                item { StatusText("Scored on courtside device", color = MutedInk) }
+                item { StatusText(stringResource(R.string.status_scored_on_courtside), color = MutedInk) }
             }
             if (snapshot != null && snapshot.isOperator && !snapshot.isCourtside && snapshot.result == null) {
                 val ordered = state.displayedPlayers(snapshot)
                 val detail = if (ordered.size == 2) "${ordered[0].name} ↔ ${ordered[1].name}" else null
-                item { ScoreButton("Swap sides", enabled = true, detail = detail, onClick = state::toggleSwapSides) }
+                item { ScoreButton(stringResource(R.string.action_swap_sides), enabled = true, detail = detail, onClick = state::toggleSwapSides) }
             }
             if (snapshot != null && state.canTakeOver) {
-                item { StatusText("${snapshot.organizerName ?: "Your opponent"} is scoring", color = MutedInk) }
-                item { ScoreButton("Take over scoring", enabled = true, prominent = true) { state.takeOver(snapshot) } }
+                item {
+                    StatusText(
+                        stringResource(
+                            R.string.status_player_is_scoring,
+                            snapshot.organizerName ?: stringResource(R.string.role_your_opponent),
+                        ),
+                        color = MutedInk,
+                    )
+                }
+                item { ScoreButton(stringResource(R.string.action_take_over), enabled = true, prominent = true) { state.takeOver(snapshot) } }
             }
             if (snapshot != null && (snapshot.canChangeScoringMode || (snapshot.modeVersion ?: 0) > 0)) {
-                item { StatusText(snapshot.scoringMode.label, color = MutedInk) }
+                item { StatusText(snapshot.scoringMode.localizedWatchLabel(), color = MutedInk) }
             }
             if (snapshot?.scoringMode == ScoringMode.TwoWatch && snapshot.result == null) {
                 item {
                     ScoreButton(
-                        "Scoring gesture",
+                        stringResource(R.string.header_scoring_gesture),
                         enabled = true,
-                        detail = if (state.swipeForPoint) "Swipe left to score" else "Tap to score",
+                        detail = stringResource(if (state.swipeForPoint) R.string.gesture_swipe_to_score else R.string.gesture_tap_to_score),
                         onClick = chooseGesture,
                     )
                 }
@@ -1557,32 +1662,41 @@ private fun ManagementPage(
             if (snapshot != null && state.canChangeScoringMode) {
                 item {
                     ScoreButton(
-                        if (snapshot.scoringMode == ScoringMode.TwoWatch) "Switch to one scorer" else "Enable two-watch scoring",
+                        stringResource(
+                            if (snapshot.scoringMode == ScoringMode.TwoWatch) R.string.action_switch_one_scorer
+                            else R.string.action_enable_two_watch,
+                        ),
                         enabled = true,
                     ) { state.changeScoringMode(snapshot) }
                 }
             }
-            if (state.modeChangePending) item { StatusText("Checking scoring mode…", color = MutedInk) }
-            state.queueStatus?.let { status -> item { StatusText(status) } }
+            if (state.modeChangePending) item { StatusText(stringResource(R.string.status_checking_scoring_mode), color = MutedInk) }
+            state.queueStatus?.let { status -> item { StatusText(status.asString()) } }
             if (snapshot != null) {
                 if (state.pendingGame == game) {
-                    item { ScoreButton("Retry same action", state.canRetry, prominent = true, onClick = state::retry) }
+                    item { ScoreButton(stringResource(R.string.action_retry_same), state.canRetry, prominent = true, onClick = state::retry) }
                 } else if (state.hasQueuedUndo) {
-                    item { ScoreButton("Undo", enabled = true, detail = "Latest point") { state.undoLatest(hold = false) } }
+                    item {
+                        ScoreButton(
+                            stringResource(R.string.action_undo),
+                            enabled = true,
+                            detail = stringResource(R.string.detail_latest_point),
+                        ) { state.undoLatest(hold = false) }
+                    }
                 } else {
                     if (snapshot.canFinish) {
-                        item { ScoreButton("Finish", state.canWrite, prominent = true) { state.finish(snapshot) } }
+                        item { ScoreButton(stringResource(R.string.action_finish), state.canWrite, prominent = true) { state.finish(snapshot) } }
                     }
                     state.correctionTarget(snapshot, WatchCommandKind.Undo)?.let { target ->
                         item {
-                            ScoreButton("Undo", state.canWrite, detail = target.label) {
+                            ScoreButton(stringResource(R.string.action_undo), state.canWrite, detail = target.localizedLabel()) {
                                 state.undoLatest(hold = false)
                             }
                         }
                     }
                     state.correctionTarget(snapshot, WatchCommandKind.Redo)?.let { target ->
                         item {
-                            ScoreButton("Redo", state.canWrite, detail = target.label) {
+                            ScoreButton(stringResource(R.string.action_redo), state.canWrite, detail = target.localizedLabel()) {
                                 state.correct(snapshot, WatchCommandKind.Redo)
                             }
                         }
@@ -1590,25 +1704,77 @@ private fun ManagementPage(
                 }
             }
             if (snapshot?.canAbandon == true) {
-                item { ScoreButton("Abandon game", enabled = state.canWrite, destructive = true, onClick = confirmAbandon) }
+                item { ScoreButton(stringResource(R.string.action_abandon_game), enabled = state.canWrite, destructive = true, onClick = confirmAbandon) }
             }
             if (invitation != null && invitation.game == game && connection == null) {
-                item { ScoreButton("Open on phone", enabled = !state.busy) { state.openOnPhone(invitation) } }
+                item { ScoreButton(stringResource(R.string.action_open_on_phone), enabled = !state.busy) { state.openOnPhone(invitation) } }
             }
-            item { ScoreButton("Games", enabled = !state.busy, onClick = state::showOffers) }
+            item { ScoreButton(stringResource(R.string.action_games), enabled = !state.busy, onClick = state::showOffers) }
             item {
                 ScoreButton(
-                    "Victory haptics",
+                    stringResource(R.string.action_victory_haptics),
                     enabled = true,
-                    detail = if (state.victoryHaptics) "On" else "Off",
+                    detail = stringResource(if (state.victoryHaptics) R.string.state_on else R.string.state_off),
                     onClick = state::toggleVictoryHaptics,
                 )
             }
-            snapshot?.result?.let { result -> item { StatusText(result) } }
-            if (connection != null) item { StatusText(connection) }
-            state.feedback?.let { feedback -> item { StatusText(feedback) } }
+            if (languageStore != null) {
+                item {
+                    val effective = languageStore.effectiveLanguage
+                    ScoreButton(
+                        stringResource(R.string.language_picker_title),
+                        enabled = true,
+                        detail = "${effective.flag} ${effective.nativeName}",
+                        onClick = chooseLanguage,
+                    )
+                }
+            }
+            snapshot?.result?.let { item { StatusText(snapshot.localizedResult()) } }
+            if (connection != null) item { StatusText(connection.asString()) }
+            state.feedback?.let { feedback -> item { StatusText(feedback.asString()) } }
         }
         TimeText(modifier = Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun WatchActiveGame.localizedTitle(): String = when {
+    isOperator && !firstPlayerName.isNullOrBlank() && !secondPlayerName.isNullOrBlank() ->
+        stringResource(R.string.matchup_vs, firstPlayerName!!, secondPlayerName!!)
+    isOperator -> opponentName
+    else -> stringResource(R.string.versus_opponent, opponentName)
+}
+
+@Composable
+private fun ScoringMode.localizedWatchLabel(): String = stringResource(
+    when (this) {
+        ScoringMode.Single -> R.string.scoring_mode_single
+        ScoringMode.TwoWatch -> R.string.scoring_mode_two_watch
+        ScoringMode.Courtside -> R.string.scoring_mode_courtside
+    },
+)
+
+@Composable
+private fun WatchCorrection.localizedLabel(): String = when (kind) {
+    WatchCorrectionKind.Abandon -> stringResource(R.string.action_abandon_game)
+    WatchCorrectionKind.AwardPoint -> {
+        val name = playerName
+        if (!name.isNullOrBlank()) stringResource(R.string.correction_point_for, name)
+        else label
+    }
+    null -> label
+}
+
+@Composable
+private fun WatchSnapshot.localizedResult(): String {
+    val raw = result ?: return ""
+    val winner = winnerId?.let { id -> players.firstOrNull { it.id == id } }
+        ?: players.firstOrNull { raw == "${it.name} wins" }
+    return when {
+        winner != null -> stringResource(R.string.result_player_wins, winner.name)
+        raw == "Game abandoned" -> stringResource(R.string.result_abandoned)
+        raw == "Game tied" -> stringResource(R.string.result_tied)
+        else -> stringResource(R.string.result_finished)
     }
 }
 

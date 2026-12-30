@@ -18,20 +18,39 @@
           <img src="/public/uchiva.png" width="32" height="32" alt="" />
           Uchiva
         </a>
+        <label class="about-lang-picker" style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.875rem;">
+          <span class="sr-only" data-i18n="langLabel">Language</span>
+          <select
+            id="uchiva-delete-lang"
+            aria-label="Language"
+            style="min-height:2.25rem;border-radius:0.5rem;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.12);color:#fff;padding:0.25rem 0.5rem;font:inherit;"
+          >
+            <option value="auto" style="color:#15243e">🌐 Browser default</option>
+            <option value="en" style="color:#15243e">🇬🇧 English</option>
+            <option value="uk" style="color:#15243e">🇺🇦 Українська</option>
+            <option value="cs" style="color:#15243e">🇨🇿 Čeština</option>
+            <option value="sk" style="color:#15243e">🇸🇰 Slovenčina</option>
+            <option value="pl" style="color:#15243e">🇵🇱 Polski</option>
+            <option value="de" style="color:#15243e">🇩🇪 Deutsch</option>
+            <option value="fr" style="color:#15243e">🇫🇷 Français</option>
+            <option value="es" style="color:#15243e">🇪🇸 Español</option>
+          </select>
+        </label>
       </div>
     </header>
     <main class="about-wrap privacy-policy">
-      <h1>Delete your Uchiva account</h1>
-      <p>Open the request page and verify ownership with Google or Apple. If you have a player profile, check its display name before you confirm. You can do this in your browser after uninstalling Uchiva.</p>
-      <p><a class="action" href="/account/deletion">Request account deletion</a></p>
+      <h1 data-i18n="heading">Delete your Uchiva account</h1>
+      <p data-i18n="intro">Open the request page and verify ownership with Google or Apple. If you have a player profile, check its display name before you confirm. You can do this in your browser after uninstalling Uchiva.</p>
+      <p><a class="action" href="/account/deletion" data-i18n="cta">Request account deletion</a></p>
 
-      <h2>What happens after confirmation</h2>
-      <p>Uchiva revokes your sessions immediately when you confirm and completes background removal of your account data during the next daily scheduled cleanup. This includes your profile, photos, friendships, invitations, roster entries, browser notification subscriptions and the games you played, created or recorded actions in.</p>
-      <p>You can hand an open competition you organize to another player on its roster. Open competitions without an eligible successor close. Other players’ unrelated results can remain.</p>
-      <p>Backups and security logs expire separately. See the <a href="/privacy">Uchiva privacy policy</a> for retention details.</p>
+      <h2 data-i18n="afterHeading">What happens after confirmation</h2>
+      <p data-i18n="after1">Uchiva revokes your sessions immediately when you confirm and completes background removal of your account data during the next daily scheduled cleanup. This includes your profile, photos, friendships, invitations, roster entries, browser notification subscriptions and the games you played, created or recorded actions in.</p>
+      <p data-i18n="after2">You can hand an open competition you organize to another player on its roster. Open competitions without an eligible successor close. Other players’ unrelated results can remain.</p>
+      <p data-i18n="after3">Backups and security logs expire separately. See the <a href="/privacy" data-i18n="privacyLink">Uchiva privacy policy</a> for retention details.</p>
 
-      <h2>Help signing in</h2>
+      <h2 data-i18n="helpHeading">Help signing in</h2>
       <!-- deletion-support-contact -->
     </main>
+    <script type="module" src="/src/pages/account-deletion/static-i18n.ts"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIntl } from "react-intl";
 import { useNavigate } from "react-router";
 import {
   competitionGameHref,
@@ -9,9 +10,11 @@ import {
   type GameInvitation,
   gameInvitationsQuery,
 } from "@/entities/game-invitation";
+import { ApiError } from "@/shared/api/request";
 import { RequestError } from "@/shared/ui/request-state";
 
 export function GameInvitationBanner({ viewerId }: { viewerId: string }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const navigate = useNavigate();
   const options = gameInvitationsQuery(viewerId);
@@ -42,7 +45,11 @@ export function GameInvitationBanner({ viewerId }: { viewerId: string }) {
         viewerId,
       );
       if (!competition.games.some(({ id }) => id === target.gameId))
-        throw new Error("This game could not be opened. Try again.");
+        throw new ApiError(
+          "This game could not be opened. Try again.",
+          404,
+          "INVITATION_OPEN_FAILED",
+        );
       return target;
     },
   });
@@ -54,11 +61,14 @@ export function GameInvitationBanner({ viewerId }: { viewerId: string }) {
   const busy = open.isPending || acknowledge.isPending;
   return (
     <aside
-      aria-label="Game invitation"
+      aria-label={intl.formatMessage({ id: "invitation.aria" })}
       className="panel mb-4 flex flex-wrap items-center justify-between gap-3"
     >
       <p className="min-w-0 wrap-anywhere" role="status">
-        Game invitation for <strong>{invitation.competitionName}</strong>
+        {intl.formatMessage(
+          { id: "invitation.message" },
+          { competition: <strong>{invitation.competitionName}</strong> },
+        )}
       </p>
       <div className="flex flex-wrap gap-2">
         <button
@@ -76,7 +86,7 @@ export function GameInvitationBanner({ viewerId }: { viewerId: string }) {
             })
           }
         >
-          Open game
+          {intl.formatMessage({ id: "invitation.open" })}
         </button>
         <button
           type="button"
@@ -84,7 +94,7 @@ export function GameInvitationBanner({ viewerId }: { viewerId: string }) {
           disabled={busy}
           onClick={() => acknowledge.mutate(invitation.id)}
         >
-          Dismiss
+          {intl.formatMessage({ id: "invitation.dismiss" })}
         </button>
       </div>
       {error && <RequestError error={error} />}

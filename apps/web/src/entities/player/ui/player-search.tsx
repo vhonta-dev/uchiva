@@ -1,3 +1,4 @@
+import { useIntl } from "react-intl";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import type { usePlayerSearch } from "../model/use-player-search";
 
@@ -6,10 +7,11 @@ export function PlayerSearch({
 }: {
   search: ReturnType<typeof usePlayerSearch>;
 }) {
+  const intl = useIntl();
   return (
     <div className="grid gap-2">
       <label className="field">
-        Find a player by name
+        {intl.formatMessage({ id: "players.searchLabel" })}
         <input
           type="search"
           value={input}
@@ -17,7 +19,9 @@ export function PlayerSearch({
           onChange={(event) => setInput(event.target.value)}
         />
       </label>
-      {ready && result.isPending && <Loading>Searching…</Loading>}
+      {ready && result.isPending && (
+        <Loading>{intl.formatMessage({ id: "players.searching" })}</Loading>
+      )}
       {ready && result.isError && (
         <RequestError
           error={result.error}
@@ -26,7 +30,7 @@ export function PlayerSearch({
       )}
       {ready && result.isSuccess && players.length === 0 && (
         <p role="status" className="text-sm text-muted-foreground">
-          No matching players.
+          {intl.formatMessage({ id: "players.noMatches" })}
         </p>
       )}
     </div>

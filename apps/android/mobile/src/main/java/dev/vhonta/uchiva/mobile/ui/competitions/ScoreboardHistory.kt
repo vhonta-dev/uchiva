@@ -19,11 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGame
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionGameStatus
 import dev.vhonta.uchiva.mobile.data.competitions.CompetitionSummary
@@ -72,26 +74,27 @@ internal fun ScoreboardHistory(
         val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         when {
             failed || version == null -> {
-                Text("Rally history unavailable.", status, color = palette.mutedText)
+                Text(stringResource(R.string.history_unavailable), status, color = palette.mutedText)
                 TextButton(onClick = {
                     if (version == null) state.refreshCompetition() else retry++
-                }) { Text("Retry history") }
+                }) { Text(stringResource(R.string.history_retry)) }
             }
-            rallies == null -> Text("Loading rally history…", status, color = palette.mutedText)
-            rallies.isEmpty() -> Text("No points recorded yet.", color = palette.mutedText)
+            rallies == null -> Text(stringResource(R.string.history_loading), status, color = palette.mutedText)
+            rallies.isEmpty() -> Text(stringResource(R.string.history_empty), color = palette.mutedText)
             else -> {
                 val first = game.scores.getOrNull(0)?.playerId
                 val second = game.scores.getOrNull(1)?.playerId
+                val fallbackPlayerName = stringResource(R.string.role_player)
                 if (game.status == CompetitionGameStatus.Finished && first != null && second != null) {
                     RallyProgression(
                         rallies.map { RallyScore(it.scores.getValue(first).toInt(), it.scores.getValue(second).toInt()) },
-                        competition.scoringPlayer(first).displayName,
-                        competition.scoringPlayer(second).displayName,
+                        competition.scoringPlayer(first, fallbackPlayerName).displayName,
+                        competition.scoringPlayer(second, fallbackPlayerName).displayName,
                     )
                     HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 4.dp))
                 }
                 rallies.forEachIndexed { index, rally ->
-                    val player = competition.scoringPlayer(rally.playerId)
+                    val player = competition.scoringPlayer(rally.playerId, fallbackPlayerName)
                     val score = game.scores.joinToString(" – ") { rally.scores.getValue(it.playerId).toString() }
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -99,7 +102,7 @@ internal fun ScoreboardHistory(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "${index + 1}. ${player.displayName} scored",
+                            stringResource(R.string.history_rally_scored, index + 1, player.displayName),
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.text,
                         )

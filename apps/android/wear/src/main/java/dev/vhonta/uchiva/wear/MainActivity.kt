@@ -14,8 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import androidx.wear.ambient.AmbientLifecycleObserver
 import dev.vhonta.uchiva.wear.data.InvitationPhoneClient
 import dev.vhonta.uchiva.wear.data.PendingWatchCommandStore
@@ -23,11 +21,16 @@ import dev.vhonta.uchiva.wear.data.ScoreboardPhoneClient
 import dev.vhonta.uchiva.wear.data.WatchCueOutput
 import dev.vhonta.uchiva.wear.ui.WatchScoreboard
 import dev.vhonta.uchiva.wear.ui.WatchScoreboardState
+import dev.vhonta.uchiva.wear.ui.i18n.ProvideWatchLanguage
+import dev.vhonta.uchiva.wear.ui.i18n.WatchLanguageStore
 import dev.vhonta.uchiva.wear.ui.theme.UchivaTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 private const val REQUEST_POST_NOTIFICATIONS = 1
 
 class MainActivity : ComponentActivity() {
+    private val languageStore by lazy { WatchLanguageStore(applicationContext) }
     private val cues by lazy { WatchCueOutput(applicationContext) }
     private val scoreboard by lazy {
         WatchScoreboardState(
@@ -53,11 +56,15 @@ class MainActivity : ComponentActivity() {
         // Snapshot reads also run while the activity is stopped, so the service ends once the last point is saved.
         lifecycleScope.launch {
             snapshotFlow {
+                val language = languageStore.effectiveLanguage
                 val live = scoreboard.displayed?.takeIf { scoreboard.liveGame != null }
                 val status = live?.players?.joinToString("–") { it.score.toString() }
-                    ?: "Saving points…".takeIf { scoreboard.sendingInBackground }
-                activityStarted to status
-            }.distinctUntilChanged().collect { (visible, status) ->
+                    ?: if (scoreboard.sendingInBackground) {
+                        WatchLanguageStore.wrapLocalizedContext(applicationContext, language)
+                            .getString(R.string.status_saving_points)
+                    } else null
+                Triple(activityStarted, language, status)
+            }.distinctUntilChanged().collect { (visible, _, status) ->
                 if (status == null) {
                     LiveGameService.hide(this@MainActivity)
                 } else if (visible) {
@@ -73,12 +80,15 @@ class MainActivity : ComponentActivity() {
                 if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
-            UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard) }
+            ProvideWatchLanguage(languageStore) {
+                UchivaTheme(ambient = scoreboard.ambient) { WatchScoreboard(scoreboard) }
+            }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        languageStore.syncFromSystem()
         activityStarted = true
         scoreboard.start()
     }

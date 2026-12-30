@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.vhonta.uchiva.mobile.R
+import dev.vhonta.uchiva.mobile.ui.i18n.UiText
+import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardBorder
 import dev.vhonta.uchiva.mobile.ui.theme.uchivaCardColors
@@ -51,7 +55,7 @@ internal data class RallyScore(val first: Int, val second: Int) {
     val margin: Int get() = first - second
 }
 
-private data class RallyMoment(val rally: Int, val label: String)
+private data class RallyMoment(val rally: Int, val label: UiText)
 
 private data class RallyAnalysis(val decisive: Int?, val moments: List<RallyMoment>)
 
@@ -65,19 +69,23 @@ private fun analyze(scores: List<RallyScore>, firstName: String, secondName: Str
     )
     val firstLead = maxOf(0, margins.max())
     val secondLead = minOf(0, margins.min())
-    val moments = mutableMapOf<Int, String>()
-    if (firstLead > 0) moments[margins.indexOf(firstLead) + 1] = "$firstName’s biggest lead"
-    if (secondLead < 0) moments[margins.indexOf(secondLead) + 1] = "$secondName’s biggest lead"
+    val moments = mutableMapOf<Int, UiText>()
+    if (firstLead > 0) moments[margins.indexOf(firstLead) + 1] = UiText.Resource(R.string.rally_biggest_lead, firstName)
+    if (secondLead < 0) moments[margins.indexOf(secondLead) + 1] = UiText.Resource(R.string.rally_biggest_lead, secondName)
     val deficit = if (winnerSign > 0) secondLead else firstLead
     if (winnerSign != 0 && deficit != 0) {
         val deficitIndex = margins.indexOf(deficit)
         val recovery = margins.indices.firstOrNull { it > deficitIndex && margins[it] == 0 }
-        if (recovery != null) moments[recovery + 1] = "Level again"
+        if (recovery != null) moments[recovery + 1] = UiText.Resource(R.string.rally_level_again)
     }
     val lastTie = margins.lastIndexOf(0) + 1
-    if (lastTie > 0) moments[lastTie] = "Last tie"
-    if (decisive != null && decisive in 1..scores.size) moments[decisive] = "$winner took the final lead"
-    moments[scores.size] = if (winnerSign == 0) "Final score" else "$winner won"
+    if (lastTie > 0) moments[lastTie] = UiText.Resource(R.string.rally_last_tie)
+    if (decisive != null && decisive in 1..scores.size) moments[decisive] = UiText.Resource(R.string.rally_took_final_lead, winner)
+    moments[scores.size] = if (winnerSign == 0) {
+        UiText.Resource(R.string.rally_final_score)
+    } else {
+        UiText.Resource(R.string.scoreboard_player_won, winner)
+    }
     return RallyAnalysis(decisive, moments.toSortedMap().map { RallyMoment(it.key, it.value) })
 }
 
@@ -101,11 +109,16 @@ internal fun RallyProgression(
     val previous = scores.getOrNull(rally - 2) ?: RallyScore(0, 0)
     val scorer = if (score.first > previous.first) firstName else secondName
     val event = when {
-        rally == analysis.decisive -> "Final lead established"
-        rally == scores.size -> "Game ended"
-        score.margin == 0 -> "Tied"
-        else -> "${if (score.margin > 0) firstName else secondName} ahead by ${abs(score.margin)}"
+        rally == analysis.decisive -> stringResource(R.string.rally_final_lead_established)
+        rally == scores.size -> stringResource(R.string.rally_game_ended)
+        score.margin == 0 -> stringResource(R.string.status_tied)
+        else -> stringResource(
+            R.string.rally_ahead_by,
+            if (score.margin > 0) firstName else secondName,
+            abs(score.margin),
+        )
     }
+    val inspectLabel = stringResource(R.string.rally_inspect)
     val firstInk = palette.chartFirst
     val secondInk = palette.chartSecond
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -117,37 +130,45 @@ internal fun RallyProgression(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Rally $rally of ${scores.size}", style = MaterialTheme.typography.labelLarge, color = palette.chartAxis)
+            Text(
+                stringResource(R.string.rally_of_total, rally, scores.size),
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.chartAxis,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("$firstName ${score.first}", style = MaterialTheme.typography.titleLarge, color = firstInk, fontWeight = FontWeight.Bold)
                 Text("–", style = MaterialTheme.typography.titleLarge, color = palette.mutedText)
                 Text("${score.second} $secondName", style = MaterialTheme.typography.titleLarge, color = secondInk, fontWeight = FontWeight.Bold)
             }
-            Text("$scorer scored · $event", style = MaterialTheme.typography.bodyMedium, color = palette.chartAxis)
+            Text(
+                stringResource(R.string.rally_scored_event, scorer, event),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.chartAxis,
+            )
         }
         Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$firstName ahead", color = firstInk, style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.rally_player_ahead, firstName), color = firstInk, style = MaterialTheme.typography.labelLarge)
                 LeadChart(scores, rally, firstName, secondName)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("$secondName ahead", color = secondInk, style = MaterialTheme.typography.labelLarge)
-                    Text("Dots mark ties · Rally", color = palette.chartAxis, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.rally_player_ahead, secondName), color = secondInk, style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.rally_dots_mark_ties), color = palette.chartAxis, style = MaterialTheme.typography.bodySmall)
                 }
                 if (scores.size > 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Inspect rally", style = MaterialTheme.typography.labelLarge)
+                        Text(inspectLabel, style = MaterialTheme.typography.labelLarge)
                         Text("$rally / ${scores.size}", style = MaterialTheme.typography.labelLarge, color = palette.chartAxis)
                     }
                     Slider(
                         value = rally.toFloat(),
                         onValueChange = { selection = it.roundToInt() },
                         valueRange = 1f..scores.size.toFloat(),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Inspect rally" },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = inspectLabel },
                     )
                 }
             }
         }
-        Text("Key moments", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.rally_key_moments), style = MaterialTheme.typography.titleMedium)
         analysis.moments.forEach { moment ->
             val result = scores[moment.rally - 1]
             val highlighted = moment.rally == rally
@@ -168,9 +189,9 @@ internal fun RallyProgression(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Rally ${moment.rally}", style = MaterialTheme.typography.labelSmall, color = palette.chartAxis)
+                    Text(stringResource(R.string.rally_number, moment.rally), style = MaterialTheme.typography.labelSmall, color = palette.chartAxis)
                     Text(
-                        moment.label,
+                        moment.label.asString(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -214,8 +235,9 @@ private fun LeadChart(scores: List<RallyScore>, rally: Int, firstName: String, s
     val maximum = scores.maxOf { abs(it.margin) }
     val increment = chartStep(maximum)
     val limit = chartLimit(maximum, increment)
+    val chartCd = stringResource(R.string.rally_chart_cd, firstName, secondName)
     Canvas(Modifier.fillMaxWidth().height(192.dp).clearAndSetSemantics {
-        contentDescription = "Lead margin by rally. $firstName is ahead above zero, $secondName below zero. Dots mark ties. Inspect rally for exact scores."
+        contentDescription = chartCd
     }) {
         val labelWidth = measurer.measure("+$limit", style = labelStyle).size.width.toFloat()
         val left = labelWidth + 8.dp.toPx()

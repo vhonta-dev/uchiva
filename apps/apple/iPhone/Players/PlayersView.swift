@@ -6,55 +6,64 @@ import UchivaCore
 struct PlayersView: View {
     let directory: Directory
     let player: Player
+    @Environment(\.locale) private var locale
     @State private var search = PlayerSearch()
     @State private var displayName = ""
     @State private var photo: PhotosPickerItem?
     @State private var crop: CropSource?
-    @State private var photoProblem: String?
+    @State private var photoOpenFailed = false
     @State private var confirmRemove = false
 
     var body: some View {
         List {
-            Section("Your profile") {
+            Section(localized("players.your_profile", locale: locale)) {
                 HStack(spacing: 12) {
                     PlayerAvatar(player: player, directory: directory, size: 52, tintIndex: 0)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.displayName)
                             .font(UchivaFont.subheading(16, relativeTo: .headline))
                             .foregroundStyle(UchivaColor.text)
-                        PhotosPicker(selection: $photo, matching: .images) { Text("Choose photo") }
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            Text(localized("players.choose_photo", locale: locale))
+                        }
                     }
                     Spacer()
                     if directory.selfHasPhoto {
-                        Button("Remove photo", role: .destructive) { confirmRemove = true }
-                            .buttonStyle(.borderless)
+                        Button(localized("players.remove_photo", locale: locale), role: .destructive) {
+                            confirmRemove = true
+                        }
+                        .buttonStyle(.borderless)
                     }
                 }
                 .listRowBackground(UchivaColor.card)
-                TextField("Display name", text: $displayName)
+                TextField(localized("signin.register.display_name", locale: locale), text: $displayName)
                     .textContentType(.nickname)
                     .listRowBackground(UchivaColor.card)
-                Button("Save name") { Task { await directory.rename(displayName) } }
-                    .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || displayName == player.displayName)
-                    .listRowBackground(UchivaColor.card)
-                if let problem = photoProblem ?? directory.problem {
+                Button(localized("players.save_name", locale: locale)) {
+                    Task { await directory.rename(displayName) }
+                }
+                .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || displayName == player.displayName)
+                .listRowBackground(UchivaColor.card)
+                if let problem = (photoOpenFailed ? localized("players.photo_open_failed", locale: locale) : nil) ?? directory.problem {
                     Text(problem).font(.footnote).foregroundStyle(UchivaColor.mutedText)
                         .listRowBackground(UchivaColor.card)
                 }
             }
-            Section("Friends and requests") {
+            Section(localized("players.friends_and_requests", locale: locale)) {
                 if let relationships = directory.relationships {
                     if relationships.isEmpty {
-                        Text("No friends or requests yet.").foregroundStyle(UchivaColor.mutedText)
+                        Text(localized("players.no_friends_yet", locale: locale)).foregroundStyle(UchivaColor.mutedText)
                     }
                     ForEach(relationships) { saved in
                         playerRow(saved.player, status: saved.status)
                     }
                 } else if let problem = directory.relationshipProblem {
                     Text(problem).foregroundStyle(UchivaColor.mutedText)
-                    Button("Retry relationships") { Task { await directory.load() } }
+                    Button(localized("players.retry_relationships", locale: locale)) {
+                        Task { await directory.load() }
+                    }
                 } else {
-                    ProgressView("Loading relationships")
+                    ProgressView(localized("players.loading_relationships", locale: locale))
                 }
             }
             Section {
@@ -65,7 +74,8 @@ struct PlayersView: View {
                     let matches = players.filter { !knownIds.contains($0.id) }
                     ForEach(matches) { listed in playerRow(listed, status: nil) }
                     if !players.isEmpty && matches.isEmpty {
-                        Text("Matching players are in your relationships above.").foregroundStyle(UchivaColor.mutedText)
+                        Text(localized("players.matching_in_relationships", locale: locale))
+                            .foregroundStyle(UchivaColor.mutedText)
                     }
                 }
             }
@@ -81,7 +91,7 @@ struct PlayersView: View {
         .refreshable { await directory.load() }
         .task(id: photo) {
             guard let photo else { return }
-            photoProblem = nil
+            photoOpenFailed = false
             do {
                 guard let data = try await photo.loadTransferable(type: Data.self),
                       let image = CropSource.downsample(data)
@@ -89,7 +99,7 @@ struct PlayersView: View {
                 guard !Task.isCancelled else { return }
                 crop = CropSource(image: image)
             } catch {
-                if !Task.isCancelled { photoProblem = "The photo could not be opened. Choose another image." }
+                if !Task.isCancelled { photoOpenFailed = true }
             }
         }
         .sheet(item: $crop, onDismiss: { photo = nil }) { selection in
@@ -98,8 +108,10 @@ struct PlayersView: View {
                 Task { await directory.setAvatar(data) }
             }
         }
-        .confirmationDialog("Remove your profile photo?", isPresented: $confirmRemove) {
-            Button("Remove photo", role: .destructive) { Task { await directory.setAvatar(nil) } }
+        .confirmationDialog(localized("players.remove_photo_confirm", locale: locale), isPresented: $confirmRemove) {
+            Button(localized("players.remove_photo", locale: locale), role: .destructive) {
+                Task { await directory.setAvatar(nil) }
+            }
         }
     }
 
@@ -116,17 +128,21 @@ struct PlayersView: View {
     @ViewBuilder private func relationship(_ listed: Player, status: FriendshipStatus?) -> some View {
         switch status {
         case .incoming:
-            Button("Accept") { Task { await directory.connect(listed, accept: true) } }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Accept friend request from \(listed.displayName)")
+            Button(localized("players.accept", locale: locale)) {
+                Task { await directory.connect(listed, accept: true) }
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(localized("players.accept_a11y \(listed.displayName)", locale: locale))
         case .outgoing:
-            Text("Requested").foregroundStyle(UchivaColor.mutedText)
+            Text(localized("players.requested", locale: locale)).foregroundStyle(UchivaColor.mutedText)
         case .friends:
-            Text("Friends").foregroundStyle(UchivaColor.openFg)
+            Text(localized("players.friends", locale: locale)).foregroundStyle(UchivaColor.openFg)
         case nil:
-            Button("Add friend") { Task { await directory.connect(listed, accept: false) } }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Add \(listed.displayName) as a friend")
+            Button(localized("players.add_friend", locale: locale)) {
+                Task { await directory.connect(listed, accept: false) }
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(localized("players.add_friend_a11y \(listed.displayName)", locale: locale))
         }
     }
 }
@@ -190,6 +206,7 @@ private struct AvatarCrop: View {
     let image: UIImage
     let save: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var zoom = 1.0
     @State private var offset = CGSize.zero
     @GestureState private var drag = CGSize.zero
@@ -217,19 +234,21 @@ private struct AvatarCrop: View {
                                     let image = rectangle(1, shift: shift)
                                     offset = CGSize(width: image.midX - 0.5, height: image.midY - 0.5)
                                 })
-                            .accessibilityLabel("Photo crop")
+                            .accessibilityLabel(localized("players.photo_crop_a11y", locale: locale))
                     }
                     .aspectRatio(1, contentMode: .fit)
-                    Slider(value: $zoom, in: 1...3) { Text("Zoom") }
-                    Button("Center photo") { offset = .zero }
+                    Slider(value: $zoom, in: 1...3) { Text(localized("players.zoom", locale: locale)) }
+                    Button(localized("players.center_photo", locale: locale)) { offset = .zero }
                 }
                 .padding()
             }
-            .navigationTitle("Crop photo")
+            .navigationTitle(localized("players.crop_photo", locale: locale))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localized("common.cancel", locale: locale)) { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(localized("common.save", locale: locale)) {
                         let format = UIGraphicsImageRendererFormat()
                         format.scale = 1
                         format.opaque = true

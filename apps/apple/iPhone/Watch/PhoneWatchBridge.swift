@@ -158,15 +158,32 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
     func receive(_ data: Data) async -> WatchReply {
         guard data.count <= 16_384, let request = try? JSONDecoder().decode(WatchRequest.self, from: data),
               request.version == WatchRequest.currentVersion
-        else { return WatchReply(status: .incompatible, message: "Update Uchiva on both devices.") }
+        else {
+            return WatchReply(
+                status: .incompatible,
+                message: "Update Uchiva on both devices.",
+                code: "WATCH_INCOMPATIBLE",
+                messageKey: "watch.status.update_both_devices"
+            )
+        }
 
         if account == nil { await session.restore() }
         guard let account else {
             if session.hasRestored {
                 publish(nil, revision: nil)
-                return WatchReply(status: .signedOut, message: "Sign in to Uchiva on iPhone.")
+                return WatchReply(
+                    status: .signedOut,
+                    message: "Sign in to Uchiva on iPhone.",
+                    code: "WATCH_SIGNED_OUT",
+                    messageKey: "watch.status.sign_in_on_iphone"
+                )
             }
-            return WatchReply(status: .unavailable, message: "Open Uchiva on iPhone to restore your session.")
+            return WatchReply(
+                status: .unavailable,
+                message: "Open Uchiva on iPhone to restore your session.",
+                code: "WATCH_SESSION_UNAVAILABLE",
+                messageKey: "watch.status.open_iphone_restore"
+            )
         }
         let protocolVersion = request.scoringProtocol ?? 0
         let modeAware = protocolVersion >= 2
@@ -210,7 +227,13 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
 
             if request.operation == .createGame {
                 guard let createRequest = request.createGame, createRequest.valid else {
-                    return WatchReply(status: .rejected, account: account, message: "Choose a valid opponent and target.")
+                    return WatchReply(
+                        status: .rejected,
+                        account: account,
+                        message: "Choose a valid opponent and target.",
+                        code: "INVALID_GAME_PLAYERS",
+                        messageKey: "watch.error.choose_opponent_target"
+                    )
                 }
                 let saved = try await client.createGameScoreboard(createRequest, firstPlayerId: account.playerId)
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
@@ -226,7 +249,13 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             }
 
             guard let game = request.game, game.hasValidIDs else {
-                return WatchReply(status: .rejected, account: account, message: "This game is unavailable.")
+                return WatchReply(
+                    status: .rejected,
+                    account: account,
+                    message: "This game is unavailable.",
+                    code: "COMPETITION_GAME_NOT_FOUND",
+                    messageKey: "watch.feedback.game_unavailable"
+                )
             }
 
             switch request.operation {
@@ -236,13 +265,31 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 let saved = try await snapshot(game, for: account)
                 guard self.account == account else { return WatchReply(status: .differentAccount, account: self.account) }
                 if saved.isCourtside, protocolVersion < 4 {
-                    return WatchReply(status: .rejected, account: account, message: "This game is scored on a courtside device.")
+                    return WatchReply(
+                        status: .rejected,
+                        account: account,
+                        message: "This game is scored on a courtside device.",
+                        code: "COURTSIDE_ONLY",
+                        messageKey: "watch.error.courtside_only"
+                    )
                 }
                 if saved.isOperator, protocolVersion < 3 {
-                    return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to operate this game.")
+                    return WatchReply(
+                        status: .rejected,
+                        account: account,
+                        message: "Update Uchiva on your watch to operate this game.",
+                        code: "WATCH_UPDATE_REQUIRED",
+                        messageKey: "watch.error.update_watch"
+                    )
                 }
                 if !modeAware, (saved.modeVersion ?? 0) > 0 {
-                    return WatchReply(status: .rejected, account: account, message: "Update Uchiva on your watch to score this game.")
+                    return WatchReply(
+                        status: .rejected,
+                        account: account,
+                        message: "Update Uchiva on your watch to score this game.",
+                        code: "WATCH_UPDATE_REQUIRED",
+                        messageKey: "watch.error.update_watch"
+                    )
                 }
                 lastPublishedRevision[game] = max(lastPublishedRevision[game] ?? -1, saved.revision)
                 if saved.competitionOpen && saved.result == nil {
@@ -255,7 +302,13 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 return response
             case .command:
                 guard let command = request.command, command.valid else {
-                    return WatchReply(status: .rejected, account: account, message: "The watch action is invalid.")
+                    return WatchReply(
+                        status: .rejected,
+                        account: account,
+                        message: "The watch action is invalid.",
+                        code: "INVALID_INPUT",
+                        messageKey: "watch.error.invalid_action"
+                    )
                 }
                 LiveActivityManager.shared.markWatchActive(for: game)
                 return try await submit(command, game: game, account: account)
@@ -263,7 +316,13 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                 guard let invitation = try await client.invitations().first(where: {
                     $0.id == request.invitationId && $0.game == game
                 }), self.account == account else {
-                    return WatchReply(status: .missing, account: self.account, message: "This invitation is unavailable.")
+                    return WatchReply(
+                        status: .missing,
+                        account: self.account,
+                        message: "This invitation is unavailable.",
+                        code: "GAME_INVITATION_NOT_FOUND",
+                        messageKey: "watch.feedback.invitation_failed"
+                    )
                 }
                 handoff = invitation
                 return WatchReply(status: .ok, account: account)
@@ -277,7 +336,14 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
                error.status == 404 || (request.operation == .snapshot && error.code == "NOT_GAME_PARTICIPANT") {
                 forget(game)
                 LiveActivityManager.shared.endGame(game)
-                return WatchReply(status: .missing, account: account, message: "This game is unavailable on the watch.", code: error.code)
+                return WatchReply(
+                    status: .missing,
+                    account: account,
+                    message: "This game is unavailable on the watch.",
+                    code: error.code,
+                    messageKey: error.messageKey ?? "watch.error.not_game_participant",
+                    params: error.params
+                )
             }
             let status: WatchReply.Status
             switch error.status {
@@ -285,9 +351,22 @@ final class PhoneWatchBridge: NSObject, WCSessionDelegate {
             case 400, 403, 409, 422: status = .rejected
             default: status = .unavailable
             }
-            return WatchReply(status: status, account: account, message: error.message, code: error.code)
+            return WatchReply(
+                status: status,
+                account: account,
+                message: error.message,
+                code: error.code,
+                messageKey: error.messageKey,
+                params: error.params
+            )
         } catch {
-            return WatchReply(status: .unavailable, account: self.account, message: "The iPhone could not reach Uchiva.")
+            return WatchReply(
+                status: .unavailable,
+                account: self.account,
+                message: "The iPhone could not reach Uchiva.",
+                code: "IPHONE_UNREACHABLE",
+                messageKey: "watch.error.iphone_unreachable"
+            )
         }
     }
 

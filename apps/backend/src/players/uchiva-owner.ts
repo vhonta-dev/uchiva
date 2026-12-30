@@ -7,7 +7,9 @@ export type ApplicationPrincipal = Awaited<
 export type UchivaOwner = { playerId: string; firebaseUid: string };
 
 export function ownerRequired() {
-  return apiError(403, "ADMIN_REQUIRED", "Owner approval is required.");
+  return apiError(403, "ADMIN_REQUIRED", "Owner approval is required.", {
+    messageKey: "admin.owner_required",
+  });
 }
 
 export function isUchivaOwner(
