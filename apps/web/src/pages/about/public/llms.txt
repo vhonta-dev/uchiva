@@ -17,7 +17,7 @@ Uchiva is in active development and is available for iPhone and Apple Watch on t
 - **Two-watch scoring**: With two paired Apple Watch or Wear OS devices, each player scores their own points using tap or swipe controls. The organizer can take over if a player disconnects.
 - **Competitions**: Create competitions, manage rosters, and play games to 11 or 21 while followers watch live scores from a browser.
 - **Watch cues and next match**: Get a perimeter wave cue for switching hands and a brief winner celebration with optional haptics. Rematch or pick the next opponent from an open competition right from your wrist.
-- **Head-to-head stats**: Weekly and monthly wins on web and phone, plus rally-by-rally lead margins and key moments.
+- **Profile & head-to-head stats**: View overall wins, losses, win rate, current streak, recent form, and friends from Profile, and open head-to-head analytics for weekly and monthly wins plus rally-by-rally lead margins and key moments.
 
 ## Links
 

@@ -60,6 +60,7 @@ const webIndex = fileURLToPath(new URL("index.html", webRoot));
 for (const path of [
   "/",
   "/players",
+  "/profile",
   "/account/deletion",
   "/admin/players",
   "/stats",

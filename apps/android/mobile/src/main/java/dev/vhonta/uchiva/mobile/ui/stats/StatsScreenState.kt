@@ -44,6 +44,7 @@ internal class StatsScreenState(
     val hasPrevious get() = cursors.isNotEmpty()
 
     private var owner: String? = null
+    private var preferredOpponent: StatsOpponent? = null
     private var load: Job? = null
     private var generation = 0
 
@@ -51,11 +52,21 @@ internal class StatsScreenState(
         generation++
         load?.cancel()
         owner = null
+        preferredOpponent = null
         opponents = null
         opponent = null
         resetPair()
         loading = false
         error = null
+    }
+
+    fun open(preferred: StatsOpponent? = null) {
+        preferredOpponent = preferred
+        if (preferred != null && preferred.id != opponent?.id) {
+            resetPair()
+            opponent = preferred
+        }
+        refresh()
     }
 
     fun refresh() {
@@ -66,7 +77,11 @@ internal class StatsScreenState(
             val available = session.authenticated(repository::opponents)
             if (!current()) return@request
             opponents = available
-            val selected = available.find { it.id == opponent?.id } ?: available.firstOrNull()
+            val target = preferredOpponent
+            val selected = when {
+                target != null -> available.find { it.id == target.id } ?: target
+                else -> available.find { it.id == opponent?.id } ?: available.firstOrNull()
+            }
             if (selected?.id != opponent?.id) resetPair()
             opponent = selected
             selected?.let { loadPair(it, current) }
@@ -74,7 +89,9 @@ internal class StatsScreenState(
     }
 
     fun select(next: StatsOpponent) {
-        if (next == opponent || next !in opponents.orEmpty()) return
+        if (next == opponent) return
+        if (next !in opponents.orEmpty() && next != preferredOpponent) return
+        preferredOpponent = null
         resetPair()
         opponent = next
         refreshPair()

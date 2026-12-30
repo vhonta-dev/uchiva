@@ -409,4 +409,36 @@
         <item quantity="one">%1$d laufendes Spiel wird als abgebrochen markiert. Sein Spielstand wird gespeichert.</item>
         <item quantity="other">Alle %1$d laufenden Spiele werden als abgebrochen markiert. Ihre Spielstände werden gespeichert.</item>
     </plurals>
+    <string name="tab_profile">Profil</string>
+    <string name="profile_heading">Mein Profil</string>
+    <string name="profile_edit">Bearbeiten</string>
+    <string name="profile_sport_label">Tischtennis</string>
+    <string name="profile_stats_heading">Tischtennis-Statistiken</string>
+    <string name="profile_head_to_head">Direktvergleich</string>
+    <string name="profile_loading_stats">Statistiken werden geladen…</string>
+    <string name="profile_wins">Siege</string>
+    <string name="profile_losses">Niederlagen</string>
+    <string name="profile_win_rate">Siegquote</string>
+    <string name="profile_current_streak">Aktuelle Serie</string>
+    <string name="profile_recent_form_a11y">Letzte Form: %1$s</string>
+    <string name="profile_friends_heading">Freunde</string>
+    <string name="profile_see_all">Alle anzeigen (%1$d)</string>
+    <string name="profile_no_friends_yet">Noch keine Freunde.</string>
+    <string name="profile_find_friends">Freunde finden</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d Sieg</item>
+        <item quantity="other">%1$d Siege</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d Niederlage</item>
+        <item quantity="other">%1$d Niederlagen</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d weiterer Freund</item>
+        <item quantity="other">+%1$d weitere Freunde</item>
+    </plurals>
+    <string name="profile_settings_heading">Einstellungen</string>
+    <string name="profile_account_heading">Konto</string>
+    <string name="profile_sign_out_confirm_title">Abmelden?</string>
+    <string name="profile_sign_out_confirm_body">Du musst dich erneut anmelden, um auf deine Wettbewerbe und Statistiken zuzugreifen.</string>
 </resources>

@@ -19,11 +19,9 @@
   "app.refresh": "Actualizar",
   "app.refreshing": "Actualizando…",
   "app.saving": "Guardando…",
-
   "language.label": "Idioma",
   "language.pickerAria": "Elegir idioma",
   "language.auto": "Predeterminado del navegador ({language})",
-
   "nav.mainAria": "Navegación principal",
   "nav.menuAria": "Menú de navegación",
   "nav.accountAria": "Menú de cuenta",
@@ -32,31 +30,26 @@
   "nav.players": "Jugadores",
   "nav.stats": "Estadísticas",
   "nav.admin": "Administración de cuentas",
-
   "invitation.aria": "Invitación de partida",
   "invitation.message": "Invitación de partida para {competition}",
   "invitation.open": "Abrir partida",
   "invitation.dismiss": "Descartar",
-
   "alerts.iosInstallHint": "Para recibir alertas de cambio de mano, añade este panel a tu pantalla de inicio: toca Compartir y luego Añadir a pantalla de inicio. Ábrelo desde ahí e inicia sesión.",
   "alerts.enabling": "Activando alertas…",
   "alerts.disabling": "Desactivando alertas…",
   "alerts.disable": "Desactivar alertas de cambio de mano",
   "alerts.enable": "Activar alertas de cambio de mano",
   "alerts.activeStatus": "Las alertas de cambio de mano están activadas en este dispositivo.",
-
   "status.open": "Abierta",
   "status.ended": "Finalizada",
   "status.in_progress": "En curso",
   "status.finished": "Finalizada",
   "status.abandoned": "Abandonada",
-
   "registration.heading": "Registrarse como jugador",
   "registration.verifiedEmail": "Correo verificado",
   "registration.displayName": "Nombre visible",
   "registration.submitting": "Registrando…",
   "registration.submit": "Registrarse",
-
   "approval.heading": "Aprobación de cuenta",
   "approval.status.rejected": "Tu solicitud fue rechazada.",
   "approval.status.suspended": "Tu cuenta está suspendida actualmente.",
@@ -66,7 +59,6 @@
   "approval.signInToCheck": "Inicia sesión de nuevo para comprobar el estado de aprobación.",
   "approval.checking": "Comprobando…",
   "approval.check": "Comprobar aprobación",
-
   "deletion.heading": "Eliminar tu cuenta de Uchiva",
   "deletion.queued": "Tu solicitud de eliminación está en cola. Se cerró tu sesión y la limpieza continuará en segundo plano.",
   "deletion.verifyPrompt": "Verifica la cuenta de Google o Apple que deseas eliminar. Inicia sesión de nuevo aunque ya tengas una sesión activa en Uchiva.",
@@ -81,7 +73,6 @@
   "deletion.submitting": "Enviando…",
   "deletion.submit": "Eliminar cuenta",
   "deletion.infoLink": "Información sobre la eliminación y ayuda para iniciar sesión",
-
   "admin.heading": "Administración de cuentas",
   "admin.loading": "Cargando solicitudes de cuenta…",
   "admin.ownerOnly": "Solo el propietario de Uchiva puede gestionar solicitudes de aprobación.",
@@ -108,7 +99,6 @@
   "admin.firebaseUid": "UID de Firebase",
   "admin.ownershipConfirm": "He verificado de forma independiente la titularidad de la cuenta original.",
   "admin.linkSubmit": "Vincular identidad",
-
   "players.heading": "Jugadores",
   "players.yourProfileAria": "Tu perfil",
   "players.editProfile": "Editar perfil",
@@ -129,7 +119,6 @@
   "players.searchLabel": "Buscar jugador por nombre",
   "players.searching": "Buscando…",
   "players.noMatches": "No hay jugadores coincidentes.",
-
   "avatarCrop.legend": "Recortar foto de perfil",
   "avatarCrop.previewAria": "Vista previa de la foto de perfil",
   "avatarCrop.zoom": "Zoom",
@@ -140,7 +129,6 @@
   "avatarCrop.prepareError": "No se pudo preparar esta foto. Inténtalo de nuevo.",
   "avatarCrop.save": "Guardar foto",
   "avatarCrop.reset": "Restablecer recorte",
-
   "competitions.heading": "Competiciones",
   "competitions.new": "Nueva competición",
   "competitions.loading": "Cargando competiciones…",
@@ -192,7 +180,6 @@
   "competitions.backToList": "Volver a competiciones",
   "competitions.backToOne": "Volver a la competición",
   "competitions.playerFallback": "Jugador",
-
   "competitionDetail.startGameHeading": "Iniciar una partida",
   "competitionDetail.operatingBadge": "Operador · Llevas el marcador",
   "competitionDetail.players": "Jugadores",
@@ -242,13 +229,11 @@
   "competitionDetail.toTarget": "A {target}",
   "competitionDetail.courtsideTag": "· Junto a la mesa",
   "competitionDetail.operatorTag": "· Op: {name}",
-
   "game.result.won": "{name} ganó",
   "game.result.wins": "{name} gana",
   "game.result.abandoned": "Abandonada",
   "game.result.tied": "Empate",
   "game.result.inProgress": "En curso",
-
   "scoreboard.aria": "Marcador",
   "scoreboard.courtsideAria": "Marcador junto a la mesa",
   "scoreboard.durationUnavailable": "Duración no disponible",
@@ -318,14 +303,12 @@
   "scoreboard.gameNotFound": "No se pudo encontrar esta partida en la competición.",
   "scoreboard.target.pointFor": "Punto para {name}",
   "scoreboard.target.abandon": "Abandonar partida",
-
   "history.heading": "Historial de la partida",
   "history.unavailable": "Historial de la partida no disponible.",
   "history.retry": "Reintentar historial",
   "history.loading": "Cargando historial…",
   "history.empty": "Aún no se han registrado puntos.",
   "history.playerScored": "{name} anotó",
-
   "progression.heading": "Progresión de puntos",
   "progression.rallyOf": "Punto {rally} de {total}",
   "progression.rallyIndex": "Punto {rally}",
@@ -347,7 +330,6 @@
   "progression.moment.finalLead": "{name} toma la ventaja definitiva",
   "progression.moment.finalScore": "Marcador final",
   "progression.moment.won": "{name} ganó",
-
   "stats.heading": "Estadísticas cara a cara",
   "stats.opponent": "Rival",
   "stats.loadingOpponents": "Cargando rivales…",
@@ -437,7 +419,6 @@
   "stats.col.difference": "Diferencia",
   "stats.col.time": "Hora",
   "stats.openScoreboard": "Abrir marcador",
-
   "error.generic": "La solicitud falló. Inténtalo de nuevo.",
   "error.network": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
   "error.unexpectedResponse": "El servidor devolvió una respuesta inesperada. Inténtalo de nuevo.",
@@ -452,7 +433,6 @@
   "error.pushSetupFailed": "Este navegador no pudo configurar las alertas. Inténtalo de nuevo.",
   "error.pushBlocked": "Las notificaciones están bloqueadas. Permítelas para Uchiva en los ajustes de tu dispositivo e inténtalo de nuevo.",
   "error.invitationOpenFailed": "No se pudo abrir esta partida. Inténtalo de nuevo.",
-
   "error.api.input.invalid_body": "Comprueba los datos introducidos e inténtalo de nuevo.",
   "error.api.input.display_name_required": "Introduce un nombre visible.",
   "error.api.input.display_name_max_length": "Introduce un nombre visible de hasta {maxLength} caracteres.",
@@ -493,7 +473,6 @@
   "error.api.game.rematch.unavailable": "Esta partida ya no está disponible para una revancha.",
   "error.api.database.unavailable": "La base de datos no está disponible temporalmente.",
   "error.api.profile.save_failed": "No se pudo guardar el perfil del jugador.",
-
   "error.code.INVALID_FRIEND_TARGET": "Elige otro jugador.",
   "error.code.INVALID_SCORING_PLAYER": "Elige un jugador de esta partida.",
   "error.code.SCORING_MODE_UNAVAILABLE": "El marcador en dos relojes requiere dos jugadores registrados anotando su propia partida.",
@@ -544,5 +523,27 @@
   "error.code.LIVE_UPDATES_UNAVAILABLE": "Las actualizaciones en vivo no están disponibles temporalmente.",
   "error.code.PUSH_UNAVAILABLE": "Las alertas de cambio de mano no están configuradas.",
   "error.code.SESSION_RENEWAL_UNAVAILABLE": "La renovación de sesión no está disponible temporalmente.",
-  "error.code.SESSION_SIGNING_UNAVAILABLE": "El inicio de sesión no está disponible temporalmente."
+  "error.code.SESSION_SIGNING_UNAVAILABLE": "El inicio de sesión no está disponible temporalmente.",
+  "app.privacyPolicy": "Política de privacidad",
+  "nav.profile": "Perfil",
+  "profile.heading": "Mi perfil",
+  "profile.edit": "Editar",
+  "profile.sportLabel": "Tenis de mesa",
+  "profile.statsHeading": "Estadísticas de tenis de mesa",
+  "profile.headToHead": "Cara a cara",
+  "profile.loadingStats": "Cargando estadísticas…",
+  "profile.wins": "Victorias",
+  "profile.losses": "Derrotas",
+  "profile.winRate": "Porcentaje",
+  "profile.streakWins": "{count, plural, one {# victoria} other {# victorias}}",
+  "profile.streakLosses": "{count, plural, one {# derrota} other {# derrotas}}",
+  "profile.friendsHeading": "Amigos",
+  "profile.seeAll": "Ver todos ({count})",
+  "profile.noFriendsYet": "Aún no tienes amigos.",
+  "profile.findFriends": "Buscar amigos",
+  "profile.otherFriends": "{count, plural, one {+# otro amigo} other {+# otros amigos}}",
+  "profile.settingsHeading": "Configuración",
+  "profile.accountHeading": "Cuenta",
+  "profile.signOutConfirmTitle": "¿Cerrar sesión?",
+  "profile.signOutConfirmBody": "Tendrás que iniciar sesión de nuevo para acceder a tus competiciones y estadísticas."
 }

@@ -25,6 +25,7 @@ import {
   type PairSummaryGameRow,
   StatsDao,
 } from "./persistence/stats.dao.ts";
+import { playerStatsSummary } from "./player-summary.ts";
 
 function hasStoredMetrics(
   row: PairSummaryGameRow,
@@ -50,6 +51,19 @@ export class StatsService {
         displayName: display_name,
       })),
     };
+  }
+
+  async summary(identity: string | PlayerRow | undefined) {
+    const player = await this.players.resolvePlayer(identity);
+    const rows = await this.dao.playerSummary(player.id);
+    return playerStatsSummary(
+      rows.map(({ id, winner_id, created_at }) => ({
+        id,
+        winnerId: winner_id,
+        createdAt: created_at,
+      })),
+      player.id,
+    );
   }
 
   async headToHead(

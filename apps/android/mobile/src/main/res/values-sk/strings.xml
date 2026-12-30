@@ -429,4 +429,42 @@
         <item quantity="many">Všetkých %1$d nedokončených hier bude označených ako prerušených. Ich skóre sa uloží.</item>
         <item quantity="other">Všetkých %1$d nedokončených hier bude označených ako prerušených. Ich skóre sa uloží.</item>
     </plurals>
+    <string name="tab_profile">Profil</string>
+    <string name="profile_heading">Môj profil</string>
+    <string name="profile_edit">Upraviť</string>
+    <string name="profile_sport_label">Stolný tenis</string>
+    <string name="profile_stats_heading">Štatistiky stolného tenisu</string>
+    <string name="profile_head_to_head">Vzájomné zápasy</string>
+    <string name="profile_loading_stats">Načítavanie štatistík…</string>
+    <string name="profile_wins">Výhry</string>
+    <string name="profile_losses">Prehry</string>
+    <string name="profile_win_rate">Úspešnosť</string>
+    <string name="profile_current_streak">Aktuálna séria</string>
+    <string name="profile_recent_form_a11y">Posledná forma: %1$s</string>
+    <string name="profile_friends_heading">Priatelia</string>
+    <string name="profile_see_all">Zobraziť všetko (%1$d)</string>
+    <string name="profile_no_friends_yet">Zatiaľ žiadni priatelia.</string>
+    <string name="profile_find_friends">Nájsť priateľov</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d výhra</item>
+        <item quantity="few">%1$d výhry</item>
+        <item quantity="many">%1$d výhry</item>
+        <item quantity="other">%1$d výhier</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d prehra</item>
+        <item quantity="few">%1$d prehry</item>
+        <item quantity="many">%1$d prehry</item>
+        <item quantity="other">%1$d prehier</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d ďalší priateľ</item>
+        <item quantity="few">+%1$d ďalší priatelia</item>
+        <item quantity="many">+%1$d ďalší priatelia</item>
+        <item quantity="other">+%1$d ďalších priateľov</item>
+    </plurals>
+    <string name="profile_settings_heading">Nastavenia</string>
+    <string name="profile_account_heading">Účet</string>
+    <string name="profile_sign_out_confirm_title">Odhlásiť sa?</string>
+    <string name="profile_sign_out_confirm_body">Na prístup k súťažiam a štatistikám sa budete musieť znova prihlásiť.</string>
 </resources>

@@ -19,11 +19,9 @@
   "app.refresh": "Refresh",
   "app.refreshing": "Refreshing…",
   "app.saving": "Saving…",
-
   "language.label": "Language",
   "language.pickerAria": "Choose language",
   "language.auto": "Browser default ({language})",
-
   "nav.mainAria": "Main",
   "nav.menuAria": "Navigation menu",
   "nav.accountAria": "Account menu",
@@ -32,31 +30,26 @@
   "nav.players": "Players",
   "nav.stats": "Stats",
   "nav.admin": "Account administration",
-
   "invitation.aria": "Game invitation",
   "invitation.message": "Game invitation for {competition}",
   "invitation.open": "Open game",
   "invitation.dismiss": "Dismiss",
-
   "alerts.iosInstallHint": "For switch-hands alerts, add this dashboard to your Home Screen: tap Share, then Add to Home Screen. Open it from there and sign in.",
   "alerts.enabling": "Enabling alerts…",
   "alerts.disabling": "Turning off alerts…",
   "alerts.disable": "Turn off switch-hands alerts",
   "alerts.enable": "Enable switch-hands alerts",
   "alerts.activeStatus": "Switch-hands alerts are on for this device.",
-
   "status.open": "Open",
   "status.ended": "Ended",
   "status.in_progress": "Live",
   "status.finished": "Finished",
   "status.abandoned": "Abandoned",
-
   "registration.heading": "Register as a player",
   "registration.verifiedEmail": "Verified email",
   "registration.displayName": "Display name",
   "registration.submitting": "Registering…",
   "registration.submit": "Register",
-
   "approval.heading": "Account approval",
   "approval.status.rejected": "Your request was declined.",
   "approval.status.suspended": "Your account is currently suspended.",
@@ -66,7 +59,6 @@
   "approval.signInToCheck": "Sign in again to check the latest approval status.",
   "approval.checking": "Checking…",
   "approval.check": "Check approval",
-
   "deletion.heading": "Delete your Uchiva account",
   "deletion.queued": "Your deletion request is queued. Your account is signed out and cleanup will continue in the background.",
   "deletion.verifyPrompt": "Verify the Google or Apple account you want to delete. Sign in again even if you already have an Uchiva session.",
@@ -81,7 +73,6 @@
   "deletion.submitting": "Submitting…",
   "deletion.submit": "Delete account",
   "deletion.infoLink": "Deletion information and sign-in help",
-
   "admin.heading": "Account administration",
   "admin.loading": "Loading account requests…",
   "admin.ownerOnly": "Only the Uchiva owner can manage approval requests.",
@@ -108,7 +99,6 @@
   "admin.firebaseUid": "Firebase UID",
   "admin.ownershipConfirm": "I have independently verified ownership of the original account.",
   "admin.linkSubmit": "Link identity",
-
   "players.heading": "Players",
   "players.yourProfileAria": "Your profile",
   "players.editProfile": "Edit profile",
@@ -129,7 +119,6 @@
   "players.searchLabel": "Find a player by name",
   "players.searching": "Searching…",
   "players.noMatches": "No matching players.",
-
   "avatarCrop.legend": "Crop profile photo",
   "avatarCrop.previewAria": "Profile photo preview",
   "avatarCrop.zoom": "Zoom",
@@ -140,7 +129,6 @@
   "avatarCrop.prepareError": "Could not prepare this photo. Try again.",
   "avatarCrop.save": "Save photo",
   "avatarCrop.reset": "Reset crop",
-
   "competitions.heading": "Competitions",
   "competitions.new": "New competition",
   "competitions.loading": "Loading competitions…",
@@ -192,7 +180,6 @@
   "competitions.backToList": "Back to competitions",
   "competitions.backToOne": "Back to competition",
   "competitions.playerFallback": "Player",
-
   "competitionDetail.startGameHeading": "Start a game",
   "competitionDetail.operatingBadge": "Operating · You keep score",
   "competitionDetail.players": "Players",
@@ -242,13 +229,11 @@
   "competitionDetail.toTarget": "To {target}",
   "competitionDetail.courtsideTag": "· Courtside",
   "competitionDetail.operatorTag": "· Op: {name}",
-
   "game.result.won": "{name} won",
   "game.result.wins": "{name} wins",
   "game.result.abandoned": "Abandoned",
   "game.result.tied": "Tied",
   "game.result.inProgress": "In progress",
-
   "scoreboard.aria": "Scoreboard",
   "scoreboard.courtsideAria": "Courtside scoreboard",
   "scoreboard.durationUnavailable": "Duration unavailable",
@@ -318,14 +303,12 @@
   "scoreboard.gameNotFound": "This game could not be found in the competition.",
   "scoreboard.target.pointFor": "Point for {name}",
   "scoreboard.target.abandon": "Abandon game",
-
   "history.heading": "Game history",
   "history.unavailable": "Game history unavailable.",
   "history.retry": "Retry history",
   "history.loading": "Loading game history…",
   "history.empty": "No points recorded yet.",
   "history.playerScored": "{name} scored",
-
   "progression.heading": "Rally progression",
   "progression.rallyOf": "Rally {rally} of {total}",
   "progression.rallyIndex": "Rally {rally}",
@@ -347,7 +330,6 @@
   "progression.moment.finalLead": "{name} took the final lead",
   "progression.moment.finalScore": "Final score",
   "progression.moment.won": "{name} won",
-
   "stats.heading": "Head-to-head stats",
   "stats.opponent": "Opponent",
   "stats.loadingOpponents": "Loading opponents…",
@@ -437,7 +419,6 @@
   "stats.col.difference": "Difference",
   "stats.col.time": "Time",
   "stats.openScoreboard": "Open scoreboard",
-
   "error.generic": "The request failed. Try again.",
   "error.network": "Could not reach the server. Try again.",
   "error.unexpectedResponse": "The server returned an unexpected response. Try again.",
@@ -452,7 +433,6 @@
   "error.pushSetupFailed": "This browser could not set up alerts. Try again.",
   "error.pushBlocked": "Notifications are blocked. Allow them for Uchiva in your device settings, then try again.",
   "error.invitationOpenFailed": "This game could not be opened. Try again.",
-
   "error.api.input.invalid_body": "Check your input and try again.",
   "error.api.input.display_name_required": "Enter a display name.",
   "error.api.input.display_name_max_length": "Enter a display name of up to {maxLength} characters.",
@@ -493,7 +473,6 @@
   "error.api.game.rematch.unavailable": "The game is no longer available for a rematch.",
   "error.api.database.unavailable": "The database is temporarily unavailable.",
   "error.api.profile.save_failed": "Unable to save the player profile.",
-
   "error.code.INVALID_FRIEND_TARGET": "Choose another player.",
   "error.code.INVALID_SCORING_PLAYER": "Choose a player in this game.",
   "error.code.SCORING_MODE_UNAVAILABLE": "Two-watch scoring requires two registered players scoring their own game.",
@@ -544,5 +523,27 @@
   "error.code.LIVE_UPDATES_UNAVAILABLE": "Live updates are temporarily unavailable.",
   "error.code.PUSH_UNAVAILABLE": "Switch-hands alerts are not configured.",
   "error.code.SESSION_RENEWAL_UNAVAILABLE": "Session renewal is temporarily unavailable.",
-  "error.code.SESSION_SIGNING_UNAVAILABLE": "Sign-in is temporarily unavailable."
+  "error.code.SESSION_SIGNING_UNAVAILABLE": "Sign-in is temporarily unavailable.",
+  "app.privacyPolicy": "Privacy policy",
+  "nav.profile": "Profile",
+  "profile.heading": "My Profile",
+  "profile.edit": "Edit",
+  "profile.sportLabel": "Table tennis",
+  "profile.statsHeading": "Table tennis statistics",
+  "profile.headToHead": "Head-to-head",
+  "profile.loadingStats": "Loading statistics…",
+  "profile.wins": "Wins",
+  "profile.losses": "Losses",
+  "profile.winRate": "Win rate",
+  "profile.streakWins": "{count, plural, one {# win} other {# wins}}",
+  "profile.streakLosses": "{count, plural, one {# loss} other {# losses}}",
+  "profile.friendsHeading": "Friends",
+  "profile.seeAll": "See all ({count})",
+  "profile.noFriendsYet": "No friends yet.",
+  "profile.findFriends": "Find friends",
+  "profile.otherFriends": "{count, plural, one {+# other friend} other {+# other friends}}",
+  "profile.settingsHeading": "Settings",
+  "profile.accountHeading": "Account",
+  "profile.signOutConfirmTitle": "Sign out?",
+  "profile.signOutConfirmBody": "You will need to sign in again to access your competitions and stats."
 }

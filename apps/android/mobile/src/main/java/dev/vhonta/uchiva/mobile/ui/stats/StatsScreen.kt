@@ -91,7 +91,13 @@ internal fun StatsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            state.opponents?.takeIf { it.isNotEmpty() }?.let { opponents ->
+            val pickerOpponents = buildList {
+                if (opponent != null && state.opponents.orEmpty().none { it.id == opponent.id }) {
+                    add(opponent)
+                }
+                addAll(state.opponents.orEmpty())
+            }
+            if (pickerOpponents.isNotEmpty()) {
                 item {
                     var expanded by rememberSaveable { mutableStateOf(false) }
                     Box {
@@ -99,7 +105,7 @@ internal fun StatsScreen(
                             Text(stringResource(R.string.stats_opponent_label, opponent?.name.orEmpty()))
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            opponents.forEach { option ->
+                            pickerOpponents.forEach { option ->
                                 DropdownMenuItem(text = { Text(option.name) }, onClick = {
                                     expanded = false
                                     state.select(option)
@@ -109,7 +115,7 @@ internal fun StatsScreen(
                     }
                 }
             }
-            if (state.opponents?.isEmpty() == true && state.error == null) {
+            if (state.opponents?.isEmpty() == true && opponent == null && state.error == null) {
                 item {
                     Card(Modifier.fillMaxWidth(), colors = uchivaCardColors(), border = uchivaCardBorder()) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -201,6 +201,16 @@
   font-size: 0.75rem;
   font-weight: 750;
 }
+.uchiva-avatar-sm {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.625rem;
+}
+.uchiva-avatar-lg {
+  width: 3.25rem;
+  height: 3.25rem;
+  font-size: 1.05rem;
+}
 .uchiva-avatar img {
   position: absolute;
   inset: 0;

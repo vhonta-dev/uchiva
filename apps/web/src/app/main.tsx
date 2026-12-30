@@ -29,6 +29,7 @@ import {
   CompetitionsPage,
 } from "@/pages/competitions";
 import { PlayersPage } from "@/pages/players";
+import { ProfilePage } from "@/pages/profile";
 import { Approval, Registration } from "@/pages/registration";
 import { SocialSignIn } from "@/pages/sign-in";
 import { StatsPage } from "@/pages/stats";
@@ -225,20 +226,12 @@ function ProductApp() {
           {intl.formatMessage({ id: "app.name" })}
         </NavLink>
         <div className="flex items-center gap-2">
-          <div className={registered ? "hidden lg:block" : "block"}>
-            <LanguagePicker variant="header" />
-          </div>
-          {registered && (
-            <MobileNavigation
-              showSections={!showTabs}
-              owner={owner.isSuccess}
-              signOut={appSessionsEnabled() ? signOut : undefined}
-            />
-          )}
-          {(registered || me.data) && appSessionsEnabled() && (
+          {!registered && <LanguagePicker variant="header" />}
+          {registered && !showTabs && <MobileNavigation />}
+          {!registered && me.data && appSessionsEnabled() && (
             <button
               type="button"
-              className={`${registered ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center rounded-md border px-3`}
+              className="inline-flex min-h-11 items-center rounded-md border px-3"
               onClick={signOut}
             >
               {intl.formatMessage({ id: "app.signOut" })}
@@ -253,7 +246,7 @@ function ProductApp() {
             : undefined
         }
       >
-        {registered && <DesktopNavigation owner={owner.isSuccess} />}
+        {registered && <DesktopNavigation />}
         <main className="min-w-0">
           {registered && me.data?.player && (
             <GameInvitationBanner
@@ -290,6 +283,16 @@ function ProductApp() {
               <Route
                 path="/players"
                 element={<PlayersPage profile={me.data.player} />}
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProfilePage
+                    profile={me.data.player}
+                    owner={owner.isSuccess}
+                    signOut={appSessionsEnabled() ? signOut : undefined}
+                  />
+                }
               />
               <Route
                 path="/stats"

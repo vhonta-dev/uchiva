@@ -19,11 +19,9 @@
   "app.refresh": "Оновити",
   "app.refreshing": "Оновлення…",
   "app.saving": "Збереження…",
-
   "language.label": "Мова",
   "language.pickerAria": "Вибрати мову",
   "language.auto": "Мова браузера ({language})",
-
   "nav.mainAria": "Основна навігація",
   "nav.menuAria": "Меню навігації",
   "nav.accountAria": "Меню акаунта",
@@ -32,31 +30,26 @@
   "nav.players": "Гравці",
   "nav.stats": "Статистика",
   "nav.admin": "Керування акаунтами",
-
   "invitation.aria": "Запрошення до гри",
   "invitation.message": "Запрошення до гри у змаганні {competition}",
   "invitation.open": "Відкрити гру",
   "invitation.dismiss": "Приховати",
-
   "alerts.iosInstallHint": "Щоб отримувати сповіщення про зміну рук, додайте цю панель на Початковий екран: натисніть «Поділитися», потім «На Початковий екран». Відкрийте її звідти й увійдіть.",
   "alerts.enabling": "Увімкнення сповіщень…",
   "alerts.disabling": "Вимкнення сповіщень…",
   "alerts.disable": "Вимкнути сповіщення про зміну рук",
   "alerts.enable": "Увімкнути сповіщення про зміну рук",
   "alerts.activeStatus": "Сповіщення про зміну рук увімкнено для цього пристрою.",
-
   "status.open": "Відкрито",
   "status.ended": "Завершено",
   "status.in_progress": "Триває",
   "status.finished": "Завершено",
   "status.abandoned": "Перервано",
-
   "registration.heading": "Реєстрація гравця",
   "registration.verifiedEmail": "Підтверджена електронна пошта",
   "registration.displayName": "Ім’я для відображення",
   "registration.submitting": "Реєстрація…",
   "registration.submit": "Зареєструватися",
-
   "approval.heading": "Підтвердження акаунта",
   "approval.status.rejected": "Ваш запит відхилено.",
   "approval.status.suspended": "Ваш акаунт наразі призупинено.",
@@ -66,7 +59,6 @@
   "approval.signInToCheck": "Увійдіть знову, щоб перевірити актуальний статус підтвердження.",
   "approval.checking": "Перевірка…",
   "approval.check": "Перевірити статус",
-
   "deletion.heading": "Видалення акаунта Uchiva",
   "deletion.queued": "Ваш запит на видалення додано в чергу. Вихід з акаунта виконано, а очищення даних продовжиться у фоновому режимі.",
   "deletion.verifyPrompt": "Підтвердьте акаунт Google або Apple, який хочете видалити. Увійдіть повторно, навіть якщо сесія Uchiva вже активна.",
@@ -81,7 +73,6 @@
   "deletion.submitting": "Надсилання…",
   "deletion.submit": "Видалити акаунт",
   "deletion.infoLink": "Інформація про видалення та допомога зі входом",
-
   "admin.heading": "Керування акаунтами",
   "admin.loading": "Завантаження запитів…",
   "admin.ownerOnly": "Керувати запитами на підтвердження може лише власник Uchiva.",
@@ -108,7 +99,6 @@
   "admin.firebaseUid": "Firebase UID",
   "admin.ownershipConfirm": "Я незалежно підтвердив(ла) право власності на оригінальний акаунт.",
   "admin.linkSubmit": "Прив’язати",
-
   "players.heading": "Гравці",
   "players.yourProfileAria": "Ваш профіль",
   "players.editProfile": "Редагувати профіль",
@@ -129,7 +119,6 @@
   "players.searchLabel": "Знайти гравця за ім’ям",
   "players.searching": "Пошук…",
   "players.noMatches": "Гравців не знайдено.",
-
   "avatarCrop.legend": "Обрізати фото профілю",
   "avatarCrop.previewAria": "Попередній перегляд фото профілю",
   "avatarCrop.zoom": "Масштаб",
@@ -140,7 +129,6 @@
   "avatarCrop.prepareError": "Не вдалося підготувати фото. Спробуйте ще раз.",
   "avatarCrop.save": "Зберегти фото",
   "avatarCrop.reset": "Скинути обрізання",
-
   "competitions.heading": "Змагання",
   "competitions.new": "Нове змагання",
   "competitions.loading": "Завантаження змагань…",
@@ -192,7 +180,6 @@
   "competitions.backToList": "До змагань",
   "competitions.backToOne": "До змагання",
   "competitions.playerFallback": "Гравець",
-
   "competitionDetail.startGameHeading": "Почати гру",
   "competitionDetail.operatingBadge": "Оператор · Ви ведете рахунок",
   "competitionDetail.players": "Гравці",
@@ -242,13 +229,11 @@
   "competitionDetail.toTarget": "До {target}",
   "competitionDetail.courtsideTag": "· Біля столу",
   "competitionDetail.operatorTag": "· Оп: {name}",
-
   "game.result.won": "Перемога: {name}",
   "game.result.wins": "{name} перемагає",
   "game.result.abandoned": "Перервано",
   "game.result.tied": "Нічия",
   "game.result.inProgress": "Триває",
-
   "scoreboard.aria": "Табло",
   "scoreboard.courtsideAria": "Табло біля столу",
   "scoreboard.durationUnavailable": "Тривалість недоступна",
@@ -318,14 +303,12 @@
   "scoreboard.gameNotFound": "Цю гру не знайдено у змаганні.",
   "scoreboard.target.pointFor": "Очко для {name}",
   "scoreboard.target.abandon": "Перервати гру",
-
   "history.heading": "Історія гри",
   "history.unavailable": "Історія гри недоступна.",
   "history.retry": "Повторити історію",
   "history.loading": "Завантаження історії гри…",
   "history.empty": "Очок ще не записано.",
   "history.playerScored": "{name} здобув(ла) очко",
-
   "progression.heading": "Динаміка розіграшів",
   "progression.rallyOf": "Розіграш {rally} із {total}",
   "progression.rallyIndex": "Розіграш {rally}",
@@ -347,7 +330,6 @@
   "progression.moment.finalLead": "{name} виходить уперед назавжди",
   "progression.moment.finalScore": "Фінальний рахунок",
   "progression.moment.won": "Перемога: {name}",
-
   "stats.heading": "Особисті зустрічі",
   "stats.opponent": "Суперник",
   "stats.loadingOpponents": "Завантаження суперників…",
@@ -437,7 +419,6 @@
   "stats.col.difference": "Різниця",
   "stats.col.time": "Час",
   "stats.openScoreboard": "Відкрити табло",
-
   "error.generic": "Запит не виконано. Спробуйте ще раз.",
   "error.network": "Не вдалося підключитися до сервера. Спробуйте ще раз.",
   "error.unexpectedResponse": "Сервер повернув неочікувану відповідь. Спробуйте ще раз.",
@@ -452,7 +433,6 @@
   "error.pushSetupFailed": "Цей браузер не зміг налаштувати сповіщення. Спробуйте ще раз.",
   "error.pushBlocked": "Сповіщення заблоковано. Дозвольте їх для Uchiva в налаштуваннях пристрою та спробуйте ще раз.",
   "error.invitationOpenFailed": "Не вдалося відкрити цю гру. Спробуйте ще раз.",
-
   "error.api.input.invalid_body": "Перевірте введені дані та спробуйте ще раз.",
   "error.api.input.display_name_required": "Введіть ім’я для відображення.",
   "error.api.input.display_name_max_length": "Введіть ім’я довжиною до {maxLength} символів.",
@@ -493,7 +473,6 @@
   "error.api.game.rematch.unavailable": "Ця гра більше недоступна для реваншу.",
   "error.api.database.unavailable": "База даних тимчасово недоступна.",
   "error.api.profile.save_failed": "Не вдалося зберегти профіль гравця.",
-
   "error.code.INVALID_FRIEND_TARGET": "Оберіть іншого гравця.",
   "error.code.INVALID_SCORING_PLAYER": "Оберіть гравця цієї гри.",
   "error.code.SCORING_MODE_UNAVAILABLE": "Рахунок з двох годинників потребує двох зареєстрованих гравців, які ведуть власну гру.",
@@ -544,5 +523,27 @@
   "error.code.LIVE_UPDATES_UNAVAILABLE": "Оновлення наживо тимчасово недоступні.",
   "error.code.PUSH_UNAVAILABLE": "Сповіщення про зміну рук не налаштовано.",
   "error.code.SESSION_RENEWAL_UNAVAILABLE": "Оновлення сесії тимчасово недоступне.",
-  "error.code.SESSION_SIGNING_UNAVAILABLE": "Вхід тимчасово недоступний."
+  "error.code.SESSION_SIGNING_UNAVAILABLE": "Вхід тимчасово недоступний.",
+  "app.privacyPolicy": "Політика конфіденційності",
+  "nav.profile": "Профіль",
+  "profile.heading": "Мій профіль",
+  "profile.edit": "Змінити",
+  "profile.sportLabel": "Настільний теніс",
+  "profile.statsHeading": "Статистика настільного тенісу",
+  "profile.headToHead": "Особисті зустрічі",
+  "profile.loadingStats": "Завантаження статистики…",
+  "profile.wins": "Перемоги",
+  "profile.losses": "Поразки",
+  "profile.winRate": "Відсоток перемог",
+  "profile.streakWins": "{count, plural, one {# перемога} few {# перемоги} many {# перемог} other {# перемоги}}",
+  "profile.streakLosses": "{count, plural, one {# поразка} few {# поразки} many {# поразок} other {# поразки}}",
+  "profile.friendsHeading": "Друзі",
+  "profile.seeAll": "Усі ({count})",
+  "profile.noFriendsYet": "Ще немає друзів.",
+  "profile.findFriends": "Знайти друзів",
+  "profile.otherFriends": "{count, plural, one {+# інший друг} few {+# інші друзі} many {+# інших друзів} other {+# інші друзі}}",
+  "profile.settingsHeading": "Налаштування",
+  "profile.accountHeading": "Обліковий запис",
+  "profile.signOutConfirmTitle": "Вийти з облікового запису?",
+  "profile.signOutConfirmBody": "Вам потрібно буде увійти знову, щоб отримати доступ до змагань і статистики."
 }

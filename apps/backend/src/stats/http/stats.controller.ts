@@ -7,6 +7,11 @@ import { StatsService } from "../stats.service.ts";
 export class StatsController {
   constructor(@Inject(StatsService) private readonly stats: StatsService) {}
 
+  @Get("summary")
+  summary(@VerifiedPlayer() player: PlayerRow | undefined) {
+    return this.stats.summary(player);
+  }
+
   @Get("opponents")
   opponents(@VerifiedPlayer() player: PlayerRow | undefined) {
     return this.stats.opponents(player);

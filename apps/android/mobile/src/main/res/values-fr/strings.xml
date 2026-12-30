@@ -419,4 +419,36 @@
         <item quantity="many">Les %1$d parties en cours seront marquées comme abandonnées. Leurs scores seront enregistrés.</item>
         <item quantity="other">Les %1$d parties en cours seront marquées comme abandonnées. Leurs scores seront enregistrés.</item>
     </plurals>
+    <string name="tab_profile">Profil</string>
+    <string name="profile_heading">Mon profil</string>
+    <string name="profile_edit">Modifier</string>
+    <string name="profile_sport_label">Tennis de table</string>
+    <string name="profile_stats_heading">Statistiques de tennis de table</string>
+    <string name="profile_head_to_head">Face-à-face</string>
+    <string name="profile_loading_stats">Chargement des statistiques…</string>
+    <string name="profile_wins">Victoires</string>
+    <string name="profile_losses">Défaites</string>
+    <string name="profile_win_rate">Taux de victoire</string>
+    <string name="profile_current_streak">Série en cours</string>
+    <string name="profile_recent_form_a11y">Forme récente : %1$s</string>
+    <string name="profile_friends_heading">Amis</string>
+    <string name="profile_see_all">Tout voir (%1$d)</string>
+    <string name="profile_no_friends_yet">Aucun ami pour le moment.</string>
+    <string name="profile_find_friends">Trouver des amis</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d victoire</item>
+        <item quantity="other">%1$d victoires</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d défaite</item>
+        <item quantity="other">%1$d défaites</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d autre ami</item>
+        <item quantity="other">+%1$d autres amis</item>
+    </plurals>
+    <string name="profile_settings_heading">Paramètres</string>
+    <string name="profile_account_heading">Compte</string>
+    <string name="profile_sign_out_confirm_title">Se déconnecter ?</string>
+    <string name="profile_sign_out_confirm_body">Vous devrez vous reconnecter pour accéder à vos compétitions et statistiques.</string>
 </resources>

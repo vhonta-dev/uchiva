@@ -419,4 +419,36 @@
         <item quantity="many">Las %1$d partidas en curso se marcarán como abandonadas. Sus marcadores se guardarán.</item>
         <item quantity="other">Las %1$d partidas en curso se marcarán como abandonadas. Sus marcadores se guardarán.</item>
     </plurals>
+    <string name="tab_profile">Perfil</string>
+    <string name="profile_heading">Mi perfil</string>
+    <string name="profile_edit">Editar</string>
+    <string name="profile_sport_label">Tenis de mesa</string>
+    <string name="profile_stats_heading">Estadísticas de tenis de mesa</string>
+    <string name="profile_head_to_head">Cara a cara</string>
+    <string name="profile_loading_stats">Cargando estadísticas…</string>
+    <string name="profile_wins">Victorias</string>
+    <string name="profile_losses">Derrotas</string>
+    <string name="profile_win_rate">Porcentaje</string>
+    <string name="profile_current_streak">Racha actual</string>
+    <string name="profile_recent_form_a11y">Forma reciente: %1$s</string>
+    <string name="profile_friends_heading">Amigos</string>
+    <string name="profile_see_all">Ver todos (%1$d)</string>
+    <string name="profile_no_friends_yet">Aún no tienes amigos.</string>
+    <string name="profile_find_friends">Buscar amigos</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d victoria</item>
+        <item quantity="other">%1$d victorias</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d derrota</item>
+        <item quantity="other">%1$d derrotas</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d otro amigo</item>
+        <item quantity="other">+%1$d otros amigos</item>
+    </plurals>
+    <string name="profile_settings_heading">Configuración</string>
+    <string name="profile_account_heading">Cuenta</string>
+    <string name="profile_sign_out_confirm_title">¿Cerrar sesión?</string>
+    <string name="profile_sign_out_confirm_body">Tendrás que iniciar sesión de nuevo para acceder a tus competiciones y estadísticas.</string>
 </resources>

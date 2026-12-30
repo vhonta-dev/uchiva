@@ -1,73 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useIntl } from "react-intl";
-import {
-  competitionDetailKey,
-  competitionsQuery,
-} from "@/entities/competition";
+import { Link } from "react-router";
 import {
   Avatar,
-  avatarQuery,
-  currentPlayerQuery,
   friendshipsQuery,
   type Player,
   PlayerSearch,
   type Profile,
-  type ProfileUpdate,
   type Relationship,
-  saveAvatar,
   updateFriendship,
-  updateProfile,
   usePlayerSearch,
 } from "@/entities/player";
-import { webSignedOut } from "@/shared/api/web-session";
 import { Loading, RequestError } from "@/shared/ui/request-state";
-import { AvatarCrop } from "./avatar-crop";
-import { ProfileEditor } from "./profile-editor";
 
 export function PlayersPage({ profile }: { profile: Profile }) {
   const intl = useIntl();
   const client = useQueryClient();
-  const [photo, setPhoto] = useState<File>();
-  const [editingPlayer, setEditingPlayer] = useState<string>();
-  const editProfile = useMutation({
-    mutationFn: ({ update }: { ownerId: string; update: ProfileUpdate }) =>
-      updateProfile(update),
-    onSuccess: async (saved, { ownerId }) => {
-      const { queryKey } = currentPlayerQuery;
-      const ownerIsCurrent = () =>
-        !webSignedOut() &&
-        client.getQueryData(queryKey)?.player?.id === ownerId;
-      if (saved.player.id !== ownerId || !ownerIsCurrent()) return;
-      await client.cancelQueries({ queryKey });
-      if (!ownerIsCurrent()) return;
-      client.setQueryData(queryKey, saved);
-      setEditingPlayer(undefined);
-      await Promise.all([
-        client.invalidateQueries({ queryKey }),
-        client.invalidateQueries({ queryKey: ["player-search"] }),
-        client.invalidateQueries({ queryKey: competitionsQuery.queryKey }),
-        client.invalidateQueries({ queryKey: competitionDetailKey }),
-      ]);
-    },
-  });
-  const selfPhoto = useQuery(avatarQuery(profile.id, profile.id));
-  const avatar = useMutation({
-    mutationFn: saveAvatar,
-    onSuccess: async (saved) => {
-      if (
-        webSignedOut() ||
-        client.getQueryData(currentPlayerQuery.queryKey)?.player?.id !==
-          saved.player.id
-      )
-        return;
-      setPhoto(undefined);
-      client.setQueryData(currentPlayerQuery.queryKey, saved);
-      await client.invalidateQueries({
-        queryKey: ["avatar", saved.player.id, saved.player.id],
-      });
-    },
-  });
   const search = usePlayerSearch(profile.id);
   const friendshipOptions = friendshipsQuery(profile.id);
   const friendships = useQuery(friendshipOptions);
@@ -99,6 +47,23 @@ export function PlayersPage({ profile }: { profile: Profile }) {
 
   function playerRow(player: Player, status?: Relationship["status"]) {
     const incoming = status === "incoming";
+    if (status === "friends") {
+      return (
+        <li key={player.id}>
+          <Link
+            to={`/stats?opponent=${encodeURIComponent(player.id)}`}
+            className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2 transition-colors hover:bg-secondary/60"
+          >
+            <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
+              <Avatar player={player} /> {player.displayName}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {intl.formatMessage({ id: "players.status.friends" })}
+            </span>
+          </Link>
+        </li>
+      );
+    }
     return (
       <li
         key={player.id}
@@ -107,14 +72,9 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
           <Avatar player={player} /> {player.displayName}
         </span>
-        {status === "friends" || status === "outgoing" ? (
+        {status === "outgoing" ? (
           <span className="text-sm text-muted-foreground">
-            {intl.formatMessage({
-              id:
-                status === "friends"
-                  ? "players.status.friends"
-                  : "players.status.requestSent",
-            })}
+            {intl.formatMessage({ id: "players.status.requestSent" })}
           </span>
         ) : (
           <button
@@ -149,86 +109,6 @@ export function PlayersPage({ profile }: { profile: Profile }) {
       <h1 className="text-2xl font-semibold">
         {intl.formatMessage({ id: "players.heading" })}
       </h1>
-      <section
-        className="panel space-y-3"
-        aria-label={intl.formatMessage({ id: "players.yourProfileAria" })}
-      >
-        <h2 className="flex items-center gap-2 font-semibold wrap-anywhere">
-          <Avatar player={profile} /> {profile.displayName}
-        </h2>
-        {editingPlayer === profile.id ? (
-          <ProfileEditor
-            key={profile.id}
-            profile={profile}
-            saving={editProfile.isPending}
-            error={editProfile.error}
-            save={(update) =>
-              editProfile.mutate({ ownerId: profile.id, update })
-            }
-            cancel={() => setEditingPlayer(undefined)}
-          />
-        ) : photo ? (
-          <AvatarCrop
-            file={photo}
-            saving={avatar.isPending}
-            save={avatar.mutate}
-            cancel={() => {
-              setPhoto(undefined);
-              avatar.reset();
-            }}
-          />
-        ) : (
-          <div className="flex flex-wrap items-end gap-3">
-            <button
-              type="button"
-              className="action"
-              disabled={avatar.isPending}
-              onClick={() => {
-                editProfile.reset();
-                setEditingPlayer(profile.id);
-              }}
-            >
-              {intl.formatMessage({ id: "players.editProfile" })}
-            </button>
-            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-input px-3 font-medium hover:bg-secondary focus-within:outline-2">
-              {intl.formatMessage({ id: "players.choosePhoto" })}
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/*"
-                disabled={avatar.isPending}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file) {
-                    avatar.reset();
-                    setPhoto(file);
-                  }
-                }}
-              />
-            </label>
-            {selfPhoto.isSuccess && (
-              <button
-                type="button"
-                className="min-h-11 rounded-md px-3 font-medium text-destructive hover:bg-secondary"
-                disabled={avatar.isPending}
-                onClick={() => avatar.mutate(null)}
-              >
-                {intl.formatMessage({ id: "players.removePhoto" })}
-              </button>
-            )}
-          </div>
-        )}
-        {avatar.isPending && (
-          <Loading>{intl.formatMessage({ id: "players.savingPhoto" })}</Loading>
-        )}
-        {avatar.error && <RequestError error={avatar.error} />}
-        <a
-          href="/delete-account"
-          className="text-sm text-destructive underline underline-offset-4"
-        >
-          {intl.formatMessage({ id: "app.deleteAccount" })}
-        </a>
-      </section>
       {friendships.isError && (
         <RequestError
           error={friendships.error}

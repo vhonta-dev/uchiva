@@ -429,4 +429,42 @@
         <item quantity="many">Усі %1$d незавершених ігор буде позначено як перервані. Їхні рахунки збережуться.</item>
         <item quantity="other">Усі %1$d незавершені гри буде позначено як перервані. Їхні рахунки збережуться.</item>
     </plurals>
+    <string name="tab_profile">Профіль</string>
+    <string name="profile_heading">Мій профіль</string>
+    <string name="profile_edit">Змінити</string>
+    <string name="profile_sport_label">Настільний теніс</string>
+    <string name="profile_stats_heading">Статистика настільного тенісу</string>
+    <string name="profile_head_to_head">Особисті зустрічі</string>
+    <string name="profile_loading_stats">Завантаження статистики…</string>
+    <string name="profile_wins">Перемоги</string>
+    <string name="profile_losses">Поразки</string>
+    <string name="profile_win_rate">Відсоток перемог</string>
+    <string name="profile_current_streak">Поточна серія</string>
+    <string name="profile_recent_form_a11y">Остання форма: %1$s</string>
+    <string name="profile_friends_heading">Друзі</string>
+    <string name="profile_see_all">Усі (%1$d)</string>
+    <string name="profile_no_friends_yet">Ще немає друзів.</string>
+    <string name="profile_find_friends">Знайти друзів</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d перемога</item>
+        <item quantity="few">%1$d перемоги</item>
+        <item quantity="many">%1$d перемог</item>
+        <item quantity="other">%1$d перемоги</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d поразка</item>
+        <item quantity="few">%1$d поразки</item>
+        <item quantity="many">%1$d поразок</item>
+        <item quantity="other">%1$d поразки</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d інший друг</item>
+        <item quantity="few">+%1$d інші друзі</item>
+        <item quantity="many">+%1$d інших друзів</item>
+        <item quantity="other">+%1$d інші друзі</item>
+    </plurals>
+    <string name="profile_settings_heading">Налаштування</string>
+    <string name="profile_account_heading">Обліковий запис</string>
+    <string name="profile_sign_out_confirm_title">Вийти з облікового запису?</string>
+    <string name="profile_sign_out_confirm_body">Вам потрібно буде увійти знову, щоб отримати доступ до змагань і статистики.</string>
 </resources>

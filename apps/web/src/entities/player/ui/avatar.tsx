@@ -8,9 +8,13 @@ import type { Player } from "../model/player";
 export function Avatar({
   player,
   guest = false,
+  size = "md",
+  className = "",
 }: {
   player: Pick<Player, "displayName"> & { id?: string; role?: string };
   guest?: boolean;
+  size?: "sm" | "md" | "lg";
+  className?: string;
 }) {
   const isGuest = guest || player.role === "guest";
   const viewer = useQuery({ ...currentPlayerQuery, enabled: false });
@@ -59,14 +63,20 @@ export function Avatar({
     .map((part) => Array.from(part)[0])
     .join("")
     .toUpperCase();
+  const sizeClass =
+    size === "lg"
+      ? "uchiva-avatar-lg"
+      : size === "sm"
+        ? "uchiva-avatar-sm"
+        : "";
   return (
     <span
       aria-hidden="true"
-      className={
+      className={`${
         isGuest
           ? "uchiva-avatar border border-dashed border-muted-foreground/60 bg-transparent text-muted-foreground"
           : "uchiva-avatar"
-      }
+      } ${sizeClass} ${className}`.trim()}
     >
       {url ? (
         <img src={url} alt="" onError={() => setFailedUrl(url)} />

@@ -7,3 +7,4 @@ export {
   pushSupported,
   registerServiceWorker,
 } from "./model/push";
+export { SwitchHandsAlerts } from "./ui/switch-hands-alerts";

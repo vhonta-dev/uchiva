@@ -95,4 +95,7 @@ export async function applyCompetitionWrite(
   if (needsRefresh) {
     scheduleCompetitionRefresh(client, id, viewerId);
   }
+  if (!("games" in saved) && saved.status === "finished") {
+    void client.invalidateQueries({ queryKey: ["stats", viewerId] });
+  }
 }

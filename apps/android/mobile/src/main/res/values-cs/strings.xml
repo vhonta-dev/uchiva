@@ -429,4 +429,42 @@
         <item quantity="many">Všech %1$d nedokončených her bude označeno jako přerušených. Jejich skóre se uloží.</item>
         <item quantity="other">Všech %1$d nedokončených her bude označeno jako přerušených. Jejich skóre se uloží.</item>
     </plurals>
+    <string name="tab_profile">Profil</string>
+    <string name="profile_heading">Můj profil</string>
+    <string name="profile_edit">Upravit</string>
+    <string name="profile_sport_label">Stolní tenis</string>
+    <string name="profile_stats_heading">Statistiky stolního tenisu</string>
+    <string name="profile_head_to_head">Vzájemné zápasy</string>
+    <string name="profile_loading_stats">Načítání statistik…</string>
+    <string name="profile_wins">Výhry</string>
+    <string name="profile_losses">Prohry</string>
+    <string name="profile_win_rate">Úspěšnost</string>
+    <string name="profile_current_streak">Aktuální série</string>
+    <string name="profile_recent_form_a11y">Poslední forma: %1$s</string>
+    <string name="profile_friends_heading">Přátelé</string>
+    <string name="profile_see_all">Zobrazit vše (%1$d)</string>
+    <string name="profile_no_friends_yet">Zatím žádní přátelé.</string>
+    <string name="profile_find_friends">Najít přátele</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d výhra</item>
+        <item quantity="few">%1$d výhry</item>
+        <item quantity="many">%1$d výhry</item>
+        <item quantity="other">%1$d výher</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d prohra</item>
+        <item quantity="few">%1$d prohry</item>
+        <item quantity="many">%1$d prohry</item>
+        <item quantity="other">%1$d proher</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d další přítel</item>
+        <item quantity="few">+%1$d další přátelé</item>
+        <item quantity="many">+%1$d další přátelé</item>
+        <item quantity="other">+%1$d dalších přátel</item>
+    </plurals>
+    <string name="profile_settings_heading">Nastavení</string>
+    <string name="profile_account_heading">Účet</string>
+    <string name="profile_sign_out_confirm_title">Odhlásit se?</string>
+    <string name="profile_sign_out_confirm_body">Pro přístup k soutěžím a statistikám se budete muset znovu přihlásit.</string>
 </resources>

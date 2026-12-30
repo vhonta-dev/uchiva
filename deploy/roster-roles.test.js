@@ -423,12 +423,16 @@ test("operator and guest roster roles work end-to-end across games, notification
   );
   assert.equal(history.rallies.length, 11);
 
-  // Stats opponent picker excludes guests.
+  // Stats opponent picker excludes guests, while personal profile summary includes finished guest games.
   const alexOpponents = await api("stats/opponents", { token: tokens.alex });
   assert.equal(
     alexOpponents.opponents.some((o) => o.id === jordan.id),
     false,
   );
+  const alexSummary = await api("stats/summary", { token: tokens.alex });
+  assert.equal(alexSummary.wins >= 1, true);
+  assert.equal(alexSummary.totalGames >= 1, true);
+  assert.equal(alexSummary.recentForm[0], "W");
 
   // Operator Maya can rematch the finished game.
   const rematch = await api(
