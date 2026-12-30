@@ -52,7 +52,7 @@ Shared domain terminology across Web, Android phone, Wear OS, iPhone, Apple Watc
 
 ## Translation guidelines
 
-1. Keep player, guest, and competition names verbatim; never decline or alter user-authored names programmatically. Use complete message templates so names sit in a natural grammatical slot.
+1. Keep player, guest, and competition names verbatim; never decline or alter user-authored names programmatically. Use complete message templates so names sit in a natural grammatical slot. Treat the brand name **Uchiva** as masculine in Slavic languages (`uk`, `cs`, `sk`, `pl`) and gender-neutral elsewhere (`en`, `de`, `fr`, `es`).
 2. Keep watch abbreviations ultra-compact (`SERVES`, `to 11`, `2W`, `free`) so nothing wraps or clips against round watch bezels (Wear OS and Apple Watch).
 3. Always verify plural categories (`one`, `few`, `many`, `other`) for Ukrainian, Czech, Slovak, and Polish.
 4. Keep error messages concise and actionable; never expose internal error codes or diagnostic stack details in first-party copy.

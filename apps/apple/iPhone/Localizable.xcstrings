@@ -168,25 +168,25 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva недоступна"
+            "value": "Uchiva недоступний"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva není dostupná"
+            "value": "Uchiva není dostupný"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nie je dostupná"
+            "value": "Uchiva nie je dostupný"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva jest niedostępna"
+            "value": "Uchiva jest niedostępny"
           }
         },
         "de": {
@@ -8112,25 +8112,25 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva не змогла отримати доступ до В’язки ключів. Розблокуйте iPhone і спробуйте ще раз."
+            "value": "Uchiva не зміг отримати доступ до В’язки ключів. Розблокуйте iPhone і спробуйте ще раз."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nemohla přistoupit ke Klíčence. Odemkněte iPhone a zkuste to znovu."
+            "value": "Uchiva nemohl přistoupit ke Klíčence. Odemkněte iPhone a zkuste to znovu."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nemohla pristúpiť ku Kľúčenke. Odomknite iPhone a skúste to znova."
+            "value": "Uchiva nemohol pristúpiť ku Kľúčenke. Odomknite iPhone a skúste to znova."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nie mogła uzyskać dostępu do pęku kluczy. Odblokuj iPhone’a i spróbuj ponownie."
+            "value": "Uchiva nie mógł uzyskać dostępu do pęku kluczy. Odblokuj iPhone’a i spróbuj ponownie."
           }
         },
         "de": {

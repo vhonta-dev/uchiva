@@ -1676,25 +1676,25 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva не змогла прочитати збережені дії годинника."
+            "value": "Uchiva не зміг прочитати збережені дії годинника."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nemohla načíst uložené akce hodinek."
+            "value": "Uchiva nemohl načíst uložené akce hodinek."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nemohla načítať uložené akcie hodiniek."
+            "value": "Uchiva nemohol načítať uložené akcie hodiniek."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uchiva nie mogła odczytać zapisanych akcji zegarka."
+            "value": "Uchiva nie mógł odczytać zapisanych akcji zegarka."
           }
         },
         "de": {
