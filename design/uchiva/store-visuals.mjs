@@ -998,14 +998,11 @@ function renderIosStatsHtml() {
 <body>
   ${IOS_STATUS_BAR}
   <div class="ios-navbar">
-    <div style="width:140px;">
-      <svg width="68" height="68" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" stroke="${colors.text}" stroke-width="1.6"/>
-        <circle cx="12" cy="9.2" r="3.2" stroke="${colors.text}" stroke-width="1.6"/>
-        <path d="M6.4 18.6a6.4 6.4 0 0 1 11.2 0" stroke="${colors.text}" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
+    <div class="ios-back">
+      <svg width="32" height="54" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>My Profile</span>
     </div>
-    <div class="ios-nav-title">Stats</div>
+    <div class="ios-nav-title">Head-to-head</div>
     <div class="ios-nav-spacer"></div>
   </div>
 
@@ -1099,8 +1096,8 @@ function renderIosStatsHtml() {
       <span>Players</span>
     </div>
     <div class="ios-tab active">
-      <svg width="68" height="68" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>
-      <span>Stats</span>
+      <svg width="68" height="68" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="7.5" r="3.8" fill="currentColor"/><path d="M4.5 20v-1.2C4.5 14.8 7.8 13 12 13s7.5 1.8 7.5 5.8V20" fill="currentColor"/></svg>
+      <span>Profile</span>
     </div>
   </div>
   <div class="ios-home"></div>
@@ -1299,7 +1296,7 @@ function renderIosProgressionHtml() {
   <div class="ios-navbar">
     <div class="ios-back">
       <svg width="32" height="54" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Stats</span>
+      <span>Head-to-head</span>
     </div>
     <div class="ios-nav-title">Game progression</div>
     <div class="ios-nav-spacer"></div>
@@ -2062,9 +2059,9 @@ function renderIpadTabBar(activeTab) {
         <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" stroke="currentColor" stroke-width="1.9"/><path d="M15.5 18.8a4.5 4.5 0 0 1 5.5-2.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
         <span>Players</span>
       </div>
-      <div class="ipad-ftab ${activeTab === "stats" ? "active" : ""}">
-        <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>
-        <span>Stats</span>
+      <div class="ipad-ftab ${activeTab === "profile" ? "active" : ""}">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="7.5" r="3.6" stroke="currentColor" stroke-width="1.9"/><path d="M5 20v-1c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5v1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span>Profile</span>
       </div>
     </div>
   `;
@@ -2681,7 +2678,10 @@ function renderIpadStatsHtml() {
 <body>
   ${IPAD_STATUS_BAR}
   <div class="stats-nav">
-    <div class="stats-title">Stats</div>
+    <div class="stats-title" style="display:flex;align-items:center;gap:18px;">
+      <svg width="24" height="40" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Head-to-head
+    </div>
     <div class="ipad-glass-pill" style="font-weight:600;font-size:32px;">
       <span style="color:${colors.mutedText};font-weight:500;">Opponent:</span>
       <span>Alex</span>
@@ -2758,7 +2758,7 @@ function renderIpadStatsHtml() {
       </div>
     </div>
   </div>
-  ${renderIpadTabBar("stats")}
+  ${renderIpadTabBar("profile")}
   <div class="ipad-home"></div>
 </body></html>`;
 }
@@ -2926,7 +2926,7 @@ function renderIpadProgressionHtml() {
   <div class="prog-nav">
     <div class="prog-back">
       <svg width="24" height="40" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Stats</span>
+      <span>Head-to-head</span>
     </div>
     <div class="prog-nav-title">Game progression</div>
     <div style="width:120px;"></div>
@@ -3660,12 +3660,12 @@ function renderAndroidTabletStatsHtml() {
 <body>
   ${ANDROID_TABLET_CHROME}
   <div class="topbar">
-    <div style="display:flex;align-items:center;gap:24px;">
-      <div class="title">Stats</div>
+    <div style="display:flex;align-items:center;gap:20px;">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5L5 12L12 19" stroke="${colors.text}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="title">Head-to-head</div>
       <div class="opp-chip">Opponent: Alex</div>
       <span style="font-size:19px;color:${colors.mutedText};">28 finished</span>
     </div>
-    <div class="at-avatar" style="background:${playerTints[0]};color:${colors.action};">M</div>
   </div>
 
   <div class="grid">
@@ -3725,12 +3725,6 @@ function renderAndroidTabletStatsHtml() {
         <div style="font-size:18px;color:${colors.chartAxis};">28 games · 6 periods shown · Dec 14: Maya 4 wins · Alex 1 win</div>
       </div>
     </div>
-  </div>
-
-  <div class="m3-nav">
-    <div class="m3-item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 21h8M12 17v4M6 4h12v4a6 6 0 0 1-12 0V4Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 6H4a2 2 0 0 0 0 4h2M18 6h2a2 2 0 0 1 0 4h-2" stroke="currentColor" stroke-width="1.9"/></svg>Competitions</div>
-    <div class="m3-item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" stroke="currentColor" stroke-width="1.9"/><path d="M15.5 18.8a4.5 4.5 0 0 1 5.5-2.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Players</div>
-    <div class="m3-item active"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>Stats</div>
   </div>
   ${ANDROID_TABLET_TASKBAR}
 </body></html>`;
