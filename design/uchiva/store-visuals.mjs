@@ -33,6 +33,10 @@ const ASSETS = {
     join(aboutAssetsDir, "iphone-scoreboard.png"),
     "image/png",
   ),
+  iphoneProfile: dataUri(
+    join(aboutAssetsDir, "iphone-profile.png"),
+    "image/png",
+  ),
   appleWatchScoreboard: dataUri(
     join(aboutAssetsDir, "apple-watch-scoreboard.png"),
     "image/png",
@@ -46,6 +50,7 @@ const ASSETS = {
     "image/png",
   ),
   androidStats: dataUri(join(rawPlayDir, "phone-stats.png"), "image/png"),
+  androidProfile: dataUri(join(rawPlayDir, "phone-profile.png"), "image/png"),
   androidProgression: dataUri(
     join(rawPlayDir, "phone-game-progression.png"),
     "image/png",
@@ -998,14 +1003,11 @@ function renderIosStatsHtml() {
 <body>
   ${IOS_STATUS_BAR}
   <div class="ios-navbar">
-    <div style="width:140px;">
-      <svg width="68" height="68" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" stroke="${colors.text}" stroke-width="1.6"/>
-        <circle cx="12" cy="9.2" r="3.2" stroke="${colors.text}" stroke-width="1.6"/>
-        <path d="M6.4 18.6a6.4 6.4 0 0 1 11.2 0" stroke="${colors.text}" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
+    <div class="ios-back">
+      <svg width="32" height="54" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>My Profile</span>
     </div>
-    <div class="ios-nav-title">Stats</div>
+    <div class="ios-nav-title">Head-to-head</div>
     <div class="ios-nav-spacer"></div>
   </div>
 
@@ -1099,8 +1101,8 @@ function renderIosStatsHtml() {
       <span>Players</span>
     </div>
     <div class="ios-tab active">
-      <svg width="68" height="68" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>
-      <span>Stats</span>
+      <svg width="68" height="68" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="7.5" r="3.8" fill="currentColor"/><path d="M4.5 20v-1.2C4.5 14.8 7.8 13 12 13s7.5 1.8 7.5 5.8V20" fill="currentColor"/></svg>
+      <span>Profile</span>
     </div>
   </div>
   <div class="ios-home"></div>
@@ -1299,7 +1301,7 @@ function renderIosProgressionHtml() {
   <div class="ios-navbar">
     <div class="ios-back">
       <svg width="32" height="54" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Stats</span>
+      <span>Head-to-head</span>
     </div>
     <div class="ios-nav-title">Game progression</div>
     <div class="ios-nav-spacer"></div>
@@ -2062,9 +2064,9 @@ function renderIpadTabBar(activeTab) {
         <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" stroke="currentColor" stroke-width="1.9"/><path d="M15.5 18.8a4.5 4.5 0 0 1 5.5-2.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
         <span>Players</span>
       </div>
-      <div class="ipad-ftab ${activeTab === "stats" ? "active" : ""}">
-        <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>
-        <span>Stats</span>
+      <div class="ipad-ftab ${activeTab === "profile" ? "active" : ""}">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="7.5" r="3.6" stroke="currentColor" stroke-width="1.9"/><path d="M5 20v-1c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5v1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span>Profile</span>
       </div>
     </div>
   `;
@@ -2681,7 +2683,10 @@ function renderIpadStatsHtml() {
 <body>
   ${IPAD_STATUS_BAR}
   <div class="stats-nav">
-    <div class="stats-title">Stats</div>
+    <div class="stats-title" style="display:flex;align-items:center;gap:18px;">
+      <svg width="24" height="40" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Head-to-head
+    </div>
     <div class="ipad-glass-pill" style="font-weight:600;font-size:32px;">
       <span style="color:${colors.mutedText};font-weight:500;">Opponent:</span>
       <span>Alex</span>
@@ -2758,7 +2763,206 @@ function renderIpadStatsHtml() {
       </div>
     </div>
   </div>
-  ${renderIpadTabBar("stats")}
+  ${renderIpadTabBar("profile")}
+  <div class="ipad-home"></div>
+</body></html>`;
+}
+
+function renderIpadProfileHtml() {
+  const formChips = ["W", "W", "W", "W", "L"]
+    .map((r) => {
+      const won = r === "W";
+      return `<span class="form-chip" style="background:${won ? colors.open : colors.abandoned};color:${won ? colors.openText : colors.abandonedText};">${r}</span>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  ${IPAD_BASE_CSS}
+  .prof-nav {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 16px 44px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .prof-title { font-size: 68px; font-weight: 700; letter-spacing: -0.025em; }
+  .prof-edit {
+    padding: 14px 30px;
+    border-radius: 999px;
+    background: ${colors.card};
+    border: 1.5px solid ${colors.border};
+    font-size: 30px;
+    font-weight: 600;
+    color: ${colors.action};
+  }
+  .id-card {
+    padding: 28px 34px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .avatar-lg {
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    font-weight: 700;
+    background: ${playerTints[0]};
+    color: ${colors.action};
+    border: 2px solid ${colors.border};
+  }
+  .avatar-sm {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+    background: ${colors.softSurface};
+    color: ${colors.text};
+    border: 1.5px solid ${colors.border};
+  }
+  .stats-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .stats-link { font-size: 30px; font-weight: 600; color: ${colors.action}; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 30px 24px;
+    border-bottom: 1.5px solid ${colors.border};
+  }
+  .kpi {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    border-right: 1.5px solid ${colors.border};
+  }
+  .kpi:last-child { border-right: none; }
+  .kpi-val {
+    font-family: ui-rounded, "SF Pro Rounded", sans-serif;
+    font-size: 56px;
+    font-weight: 700;
+    color: ${colors.text};
+  }
+  .kpi-lbl { font-size: 26px; color: ${colors.mutedText}; }
+  .stat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 26px 34px;
+    border-bottom: 1.5px solid ${colors.border};
+    font-size: 32px;
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .form-chips { display: flex; gap: 12px; }
+  .form-chip {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: 700;
+  }
+  .friend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 34px;
+    border-bottom: 1.5px solid ${colors.border};
+  }
+  .friend-row:last-child { border-bottom: none; }
+  .friend-left { display: flex; align-items: center; gap: 22px; font-size: 32px; font-weight: 600; }
+  .friend-tag { font-size: 28px; color: ${colors.mutedText}; }
+</style></head><body>
+  ${IPAD_STATUS_BAR}
+  <div class="prof-nav">
+    <div class="prof-title">My Profile</div>
+    <div class="prof-edit">Edit</div>
+  </div>
+
+  <div class="ipad-content" style="padding-top:16px;gap:34px;">
+    <div class="ipad-group">
+      <div class="id-card">
+        <div class="avatar-lg">M</div>
+        <div style="flex:1;">
+          <div style="font-size:40px;font-weight:700;">Maya</div>
+          <div style="font-size:30px;color:${colors.mutedText};margin-top:4px;">Table tennis</div>
+        </div>
+        ${CHEVRON_SVG}
+      </div>
+    </div>
+
+    <div>
+      <div class="stats-head">
+        <div class="ipad-section-label" style="margin:0;">Table tennis statistics</div>
+        <div class="stats-link">Head-to-head &rsaquo;</div>
+      </div>
+      <div class="ipad-group">
+        <div class="kpi-row">
+          <div class="kpi"><span class="kpi-val">17</span><span class="kpi-lbl">Wins</span></div>
+          <div class="kpi"><span class="kpi-val">11</span><span class="kpi-lbl">Losses</span></div>
+          <div class="kpi"><span class="kpi-val">61%</span><span class="kpi-lbl">Win rate</span></div>
+        </div>
+        <div class="stat-row">
+          <span style="color:${colors.mutedText};">Current streak</span>
+          <strong>4 wins</strong>
+        </div>
+        <div class="stat-row">
+          <span style="color:${colors.mutedText};">Recent form</span>
+          <div class="form-chips">${formChips}</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="stats-head">
+        <div class="ipad-section-label" style="margin:0;">Friends</div>
+        <div class="stats-link">See all (3)</div>
+      </div>
+      <div class="ipad-group">
+        <div class="friend-row">
+          <div class="friend-left"><span class="avatar-sm">A</span>Alex</div>
+          <span class="friend-tag">Friends</span>
+        </div>
+        <div class="friend-row">
+          <div class="friend-left"><span class="avatar-sm">N</span>Nina</div>
+          <span class="friend-tag">Friends</span>
+        </div>
+        <div class="friend-row">
+          <div class="friend-left"><span class="avatar-sm" style="width:56px;height:56px;font-size:22px;">S</span><span style="font-weight:500;color:${colors.mutedText};">+1 other friend</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="ipad-section-label">Settings</div>
+      <div class="ipad-group">
+        <div class="stat-row">
+          <span>Language</span>
+          <span style="color:${colors.mutedText};">English &rsaquo;</span>
+        </div>
+        <div class="stat-row">
+          <span>Live Activities</span>
+          <span style="color:${colors.mutedText};">Off on Apple Watch &rsaquo;</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  ${renderIpadTabBar("profile")}
   <div class="ipad-home"></div>
 </body></html>`;
 }
@@ -2926,7 +3130,7 @@ function renderIpadProgressionHtml() {
   <div class="prog-nav">
     <div class="prog-back">
       <svg width="24" height="40" viewBox="0 0 12 21" fill="none"><path d="M10.5 1.5L1.5 10.5L10.5 19.5" stroke="${colors.action}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Stats</span>
+      <span>Head-to-head</span>
     </div>
     <div class="prog-nav-title">Game progression</div>
     <div style="width:120px;"></div>
@@ -3660,12 +3864,12 @@ function renderAndroidTabletStatsHtml() {
 <body>
   ${ANDROID_TABLET_CHROME}
   <div class="topbar">
-    <div style="display:flex;align-items:center;gap:24px;">
-      <div class="title">Stats</div>
+    <div style="display:flex;align-items:center;gap:20px;">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5L5 12L12 19" stroke="${colors.text}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="title">Head-to-head</div>
       <div class="opp-chip">Opponent: Alex</div>
       <span style="font-size:19px;color:${colors.mutedText};">28 finished</span>
     </div>
-    <div class="at-avatar" style="background:${playerTints[0]};color:${colors.action};">M</div>
   </div>
 
   <div class="grid">
@@ -3726,11 +3930,144 @@ function renderAndroidTabletStatsHtml() {
       </div>
     </div>
   </div>
+  ${ANDROID_TABLET_TASKBAR}
+</body></html>`;
+}
 
-  <div class="m3-nav">
-    <div class="m3-item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 21h8M12 17v4M6 4h12v4a6 6 0 0 1-12 0V4Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 6H4a2 2 0 0 0 0 4h2M18 6h2a2 2 0 0 1 0 4h-2" stroke="currentColor" stroke-width="1.9"/></svg>Competitions</div>
-    <div class="m3-item"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" stroke="currentColor" stroke-width="1.9"/><path d="M15.5 18.8a4.5 4.5 0 0 1 5.5-2.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Players</div>
-    <div class="m3-item active"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="6" y="11" width="3.2" height="8.5" rx="1" fill="currentColor"/><rect x="10.8" y="6" width="3.2" height="13.5" rx="1" fill="currentColor"/><rect x="15.6" y="9" width="3.2" height="10.5" rx="1" fill="currentColor"/></svg>Stats</div>
+function renderAndroidTabletProfileHtml() {
+  const formChips = ["W", "W", "W", "W", "L"]
+    .map((r) => {
+      const won = r === "W";
+      return `<span class="fchip" style="background:${won ? colors.open : colors.abandoned};color:${won ? colors.openText : colors.abandonedText};">${r}</span>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  ${ANDROID_TABLET_BASE_CSS}
+  .topbar {
+    height: 78px;
+    padding: 0 46px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .title { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; }
+  .edit-btn { font-size: 22px; font-weight: 600; color: ${colors.action}; }
+  .grid {
+    padding: 8px 46px 26px;
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 26px;
+    height: calc(1000px - 44px - 78px - 58px);
+  }
+  .col { display: flex; flex-direction: column; gap: 20px; }
+  .id-card { padding: 24px 28px; display: flex; align-items: center; gap: 20px; }
+  .avatar-lg {
+    width: 78px; height: 78px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 700;
+    background: ${playerTints[0]}; color: ${colors.action}; border: 1.5px solid ${colors.border};
+  }
+  .avatar-sm {
+    width: 50px; height: 50px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700;
+    background: ${colors.softSurface}; color: ${colors.text}; border: 1.5px solid ${colors.border};
+  }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+  .sec-lbl { font-size: 22px; font-weight: 600; color: ${colors.mutedText}; }
+  .sec-link { font-size: 20px; font-weight: 600; color: ${colors.action}; }
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: 24px 16px; border-bottom: 1.5px solid ${colors.border};
+  }
+  .kpi { display: flex; flex-direction: column; align-items: center; gap: 6px; border-right: 1.5px solid ${colors.border}; }
+  .kpi:last-child { border-right: none; }
+  .kpi-val { font-size: 40px; font-weight: 700; }
+  .kpi-lbl { font-size: 18px; color: ${colors.mutedText}; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 26px; border-bottom: 1.5px solid ${colors.border}; font-size: 21px;
+  }
+  .row:last-child { border-bottom: none; }
+  .fchips { display: flex; gap: 8px; }
+  .fchip {
+    width: 36px; height: 36px; border-radius: 9px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700;
+  }
+</style></head><body>
+  ${ANDROID_TABLET_CHROME}
+  <div class="topbar">
+    <div class="title">My Profile</div>
+    <div class="edit-btn">Edit</div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="at-card id-card">
+        <div class="avatar-lg">M</div>
+        <div>
+          <div style="font-size:28px;font-weight:700;">Maya</div>
+          <div style="font-size:20px;color:${colors.mutedText};margin-top:3px;">Table tennis</div>
+        </div>
+      </div>
+
+      <div class="sec-head">
+        <span class="sec-lbl">Table tennis statistics</span>
+        <span class="sec-link">Head-to-head</span>
+      </div>
+      <div class="at-card">
+        <div class="kpi-row">
+          <div class="kpi"><span class="kpi-val">17</span><span class="kpi-lbl">Wins</span></div>
+          <div class="kpi"><span class="kpi-val">11</span><span class="kpi-lbl">Losses</span></div>
+          <div class="kpi"><span class="kpi-val">61%</span><span class="kpi-lbl">Win rate</span></div>
+        </div>
+        <div class="row">
+          <span style="color:${colors.mutedText};">Current streak</span>
+          <strong>4 wins</strong>
+        </div>
+        <div class="row">
+          <span style="color:${colors.mutedText};">Recent form</span>
+          <div class="fchips">${formChips}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="sec-head">
+        <span class="sec-lbl">Friends</span>
+        <span class="sec-link">See all (3)</span>
+      </div>
+      <div class="at-card">
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:16px;font-weight:600;"><span class="avatar-sm">A</span>Alex</div>
+          <span style="color:${colors.mutedText};">Friends</span>
+        </div>
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:16px;font-weight:600;"><span class="avatar-sm">N</span>Nina</div>
+          <span style="color:${colors.mutedText};">Friends</span>
+        </div>
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:14px;color:${colors.mutedText};"><span class="avatar-sm" style="width:40px;height:40px;font-size:16px;">S</span>+1 other friend</div>
+        </div>
+      </div>
+
+      <div class="sec-head">
+        <span class="sec-lbl">Settings</span>
+      </div>
+      <div class="at-card">
+        <div class="row">
+          <span>Language</span>
+          <span style="color:${colors.mutedText};">English</span>
+        </div>
+        <div class="row">
+          <span>Privacy policy</span>
+          <span style="color:${colors.mutedText};">&rsaquo;</span>
+        </div>
+      </div>
+    </div>
   </div>
   ${ANDROID_TABLET_TASKBAR}
 </body></html>`;
@@ -4312,6 +4649,7 @@ async function main() {
       competition: `data:image/png;base64,${iosCompetitionBuf.toString("base64")}`,
       stats: `data:image/png;base64,${iosStatsBuf.toString("base64")}`,
       progression: `data:image/png;base64,${iosProgressionBuf.toString("base64")}`,
+      profile: ASSETS.iphoneProfile,
     };
 
     // 2. Apple App Store Icon (1024x1024, 24-bit RGB PNG, no alpha)
@@ -4403,6 +4741,13 @@ async function main() {
         subtitle: "Scrub lead margins, exact scores, and turning points.",
         phoneScreenUri: iosScreens.progression,
       },
+      {
+        name: "06-my-profile.png",
+        theme: "dark",
+        headline: "Your record at a glance",
+        subtitle: "Track wins, streaks, recent form, friends, and settings.",
+        phoneScreenUri: iosScreens.profile,
+      },
     ];
 
     for (const [slot, width, height] of [
@@ -4455,6 +4800,11 @@ async function main() {
       1668,
       2224,
     );
+    const ipadProfileBuf = await renderer.render(
+      renderIpadProfileHtml(),
+      1668,
+      2224,
+    );
 
     const ipadSlides = [
       {
@@ -4492,6 +4842,13 @@ async function main() {
         headline: "Inspect every rally",
         subtitle: "Scrub lead margins, exact scores, and turning points.",
         screenUri: `data:image/png;base64,${ipadProgressionBuf.toString("base64")}`,
+      },
+      {
+        name: "06-my-profile.png",
+        theme: "dark",
+        headline: "Your record at a glance",
+        subtitle: "Track wins, streaks, recent form, friends, and settings.",
+        screenUri: `data:image/png;base64,${ipadProfileBuf.toString("base64")}`,
       },
     ];
 
@@ -4579,6 +4936,13 @@ async function main() {
         subtitle: "Scrub lead margins and inspect key turning points.",
         phoneScreenUri: ASSETS.androidProgression,
       },
+      {
+        name: "06-my-profile.png",
+        theme: "dark",
+        headline: "Your record at a glance",
+        subtitle: "Track wins, streaks, recent form, friends, and settings.",
+        phoneScreenUri: ASSETS.androidProfile,
+      },
     ];
 
     for (const slide of playSlides) {
@@ -4625,6 +4989,11 @@ async function main() {
       1600,
       1000,
     );
+    const androidTabletProfileBuf = await renderer.render(
+      renderAndroidTabletProfileHtml(),
+      1600,
+      1000,
+    );
 
     const playTabletSlides = [
       {
@@ -4663,6 +5032,13 @@ async function main() {
         headline: "Review every rally",
         subtitle: "Scrub lead margins and inspect key turning points.",
         screenUri: `data:image/png;base64,${androidTabletProgressionBuf.toString("base64")}`,
+      },
+      {
+        name: "06-my-profile.png",
+        theme: "dark",
+        headline: "Your record at a glance",
+        subtitle: "Track wins, streaks, recent form, friends, and settings.",
+        screenUri: `data:image/png;base64,${androidTabletProfileBuf.toString("base64")}`,
       },
     ];
 

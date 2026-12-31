@@ -12,6 +12,12 @@ type OpponentRow = {
   display_name: string;
 };
 
+export type PlayerSummaryRow = {
+  id: string;
+  winner_id: string | null;
+  created_at: string;
+};
+
 export type TimedCommand = Pick<
   CorrectionCommandRow,
   "command_id" | "kind" | "target_command_id" | "player_id"
@@ -59,6 +65,19 @@ export class StatsDao {
       FROM opponents AS o JOIN active_players AS p ON p.id = o.id
       GROUP BY p.id, p.display_name
       ORDER BY lower(p.display_name), p.id
+    `.compile(queries),
+    );
+  }
+
+  playerSummary(viewerId: string) {
+    return this.database.query(
+      sql<PlayerSummaryRow>`
+      SELECT id, winner_id, created_at
+      FROM available_competition_games
+      WHERE (first_player_id = ${viewerId}::uuid OR second_player_id = ${viewerId}::uuid)
+        AND status = 'finished'
+        AND winner_id IS NOT NULL
+      ORDER BY created_at DESC, id DESC
     `.compile(queries),
     );
   }

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type IntlShape, useIntl } from "react-intl";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { competitionGameHref } from "@/entities/competition";
+import { friendshipsQuery } from "@/entities/player";
 import { formatElapsedMs, formatPercent, formatWeekday } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
 import { headToHeadQuery, opponentsQuery } from "../api/stats.queries";
@@ -412,25 +413,55 @@ function PairStats({
 
 export function StatsPage({ viewer }: { viewer: Opponent }) {
   const intl = useIntl();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get("opponent") ?? "";
   const query = useQuery(opponentsQuery(viewer.id));
-  const [selectedId, setSelectedId] = useState("");
+  const friendships = useQuery({
+    ...friendshipsQuery(viewer.id),
+    enabled: Boolean(requestedId),
+  });
+  const [pickedId, setPickedId] = useState("");
   const opponents = query.data?.opponents ?? [];
+  const activeId = pickedId || requestedId;
+  const matchedOpponent = opponents.find(({ id }) => id === activeId);
+  const requestedFriend =
+    !matchedOpponent && activeId
+      ? friendships.data?.relationships.find(
+          ({ playerId, status }) =>
+            playerId === activeId && status === "friends",
+        )
+      : undefined;
   const selected =
-    opponents.find(({ id }) => id === selectedId) ?? opponents[0];
+    matchedOpponent ?? (!requestedFriend ? opponents[0] : undefined);
+  const pickerOptions = requestedFriend
+    ? [
+        {
+          id: requestedFriend.playerId,
+          displayName: requestedFriend.displayName,
+        },
+        ...opponents,
+      ]
+    : opponents;
   return (
     <div className="space-y-4">
       <header className="panel flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           {intl.formatMessage({ id: "stats.heading" })}
         </h1>
-        {selected && (
+        {pickerOptions.length > 0 && (
           <label className="field w-full sm:w-56">
             {intl.formatMessage({ id: "stats.opponent" })}
             <select
-              value={selected.id}
-              onChange={(event) => setSelectedId(event.target.value)}
+              value={selected?.id ?? requestedFriend?.playerId ?? ""}
+              onChange={(event) => {
+                const next = event.target.value;
+                setPickedId(next);
+                setSearchParams(next ? { opponent: next } : {}, {
+                  replace: true,
+                });
+              }}
             >
-              {opponents.map(({ id, displayName }) => (
+              {pickerOptions.map(({ id, displayName }) => (
                 <option key={id} value={id}>
                   {displayName}
                 </option>
@@ -439,7 +470,8 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
           </label>
         )}
       </header>
-      {query.isPending ? (
+      {query.isPending ||
+      (requestedId && !matchedOpponent && friendships.isPending) ? (
         <Loading>
           {intl.formatMessage({ id: "stats.loadingOpponents" })}
         </Loading>
@@ -455,6 +487,13 @@ export function StatsPage({ viewer }: { viewer: Opponent }) {
           )}
           {selected ? (
             <PairStats key={selected.id} viewer={viewer} opponent={selected} />
+          ) : requestedFriend ? (
+            <p className="panel">
+              {intl.formatMessage(
+                { id: "stats.noFinishedWith" },
+                { name: requestedFriend.displayName },
+              )}
+            </p>
           ) : (
             <p className="panel">
               {intl.formatMessage({ id: "stats.noFinishedYet" })}

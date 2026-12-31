@@ -21,8 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,26 +56,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.vhonta.uchiva.mobile.R
 import dev.vhonta.uchiva.mobile.data.network.apiOrigin
 import dev.vhonta.uchiva.mobile.data.players.ApprovalStatus
-import dev.vhonta.uchiva.mobile.data.players.Player
 import dev.vhonta.uchiva.mobile.data.session.SignInProvider
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionDetailScreen
 import dev.vhonta.uchiva.mobile.ui.competitions.CompetitionScoreboard
 import dev.vhonta.uchiva.mobile.ui.competitions.Competitions
-import dev.vhonta.uchiva.mobile.ui.i18n.AppLanguageStore
 import dev.vhonta.uchiva.mobile.ui.i18n.LanguagePickerDialog
 import dev.vhonta.uchiva.mobile.ui.i18n.LanguagePillButton
 import dev.vhonta.uchiva.mobile.ui.i18n.asString
 import dev.vhonta.uchiva.mobile.ui.invitations.GameInvitationNotice
 import dev.vhonta.uchiva.mobile.ui.players.Directory
-import dev.vhonta.uchiva.mobile.ui.players.PlayerAvatar
+import dev.vhonta.uchiva.mobile.ui.profile.ProfileScreen
 import dev.vhonta.uchiva.mobile.ui.session.Registration
 import dev.vhonta.uchiva.mobile.ui.stats.StatsScreen
 import dev.vhonta.uchiva.mobile.ui.theme.LocalUchivaPalette
@@ -109,15 +103,17 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
     val current = competitions.competition
     val liveId = current?.summary?.id?.takeIf { viewingGame && competitions.foreground && current.summary.isOpen }
     val statsGameId = model.stats.game?.id.takeIf { page == UchivaViewModel.Page.Stats }
-    val showTabs = profile != null && !viewingGame && statsGameId == null
+    val showTabs = profile != null && (page == UchivaViewModel.Page.Competitions || page == UchivaViewModel.Page.Players || page == UchivaViewModel.Page.Profile)
+    val showStatsTopBar = profile != null && page == UchivaViewModel.Page.Stats && statsGameId == null
     val useNavigationRail = showTabs && LocalConfiguration.current.screenWidthDp >= 600
     val tabDestinations = listOf(
         Triple(UchivaViewModel.Page.Competitions, R.drawable.ic_competitions, R.string.tab_competitions),
         Triple(UchivaViewModel.Page.Players, R.drawable.ic_players, R.string.tab_players),
-        Triple(UchivaViewModel.Page.Stats, R.drawable.ic_stats, R.string.tab_stats),
+        Triple(UchivaViewModel.Page.Profile, R.drawable.ic_profile, R.string.tab_profile),
     )
     var showCreateCompetition by rememberSaveable { mutableStateOf(false) }
     var showStartGame by rememberSaveable { mutableStateOf(false) }
+    var editingProfile by rememberSaveable(profile?.id) { mutableStateOf(false) }
 
     LaunchedEffect(profile?.id, competitions.foreground) {
         if (profile == null || !competitions.foreground) return@LaunchedEffect
@@ -128,7 +124,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
     }
     BackHandler(enabled = page == UchivaViewModel.Page.CompetitionDetail) { model.show(UchivaViewModel.Page.Competitions) }
     BackHandler(enabled = page == UchivaViewModel.Page.Scoreboard) { model.backFromScoreboard() }
-    BackHandler(enabled = page == UchivaViewModel.Page.Stats && model.stats.game != null) { model.stats.closeGame() }
+    BackHandler(enabled = page == UchivaViewModel.Page.Stats) { model.backFromStats() }
 
     if (profile == null) {
         AuthShell(
@@ -155,7 +151,7 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                                 when (page) {
                                     UchivaViewModel.Page.Competitions -> R.string.tab_competitions
                                     UchivaViewModel.Page.Players -> R.string.tab_players
-                                    UchivaViewModel.Page.Stats -> R.string.tab_stats
+                                    UchivaViewModel.Page.Profile -> R.string.profile_heading
                                     else -> R.string.app_name
                                 },
                             ),
@@ -163,20 +159,37 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                         )
                     },
                     actions = {
-                        AccountMenuButton(
-                            profile = profile,
-                            languageStore = model.language,
-                            loadAvatar = model.directory::avatar,
-                            busy = model.busy,
-                            signOut = model::signOut,
-                            openPrivacyPolicy = openPrivacyPolicy,
-                            openDeletionPage = openDeletionPage,
-                            openLanguagePicker = { showLanguagePicker = true },
-                        )
+                        if (page == UchivaViewModel.Page.Profile) {
+                            TextButton(onClick = { editingProfile = true }, enabled = !model.busy) {
+                                Text(stringResource(R.string.profile_edit), color = palette.action)
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = palette.canvas,
                         titleContentColor = palette.text,
+                    ),
+                )
+            } else if (showStatsTopBar) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            stringResource(R.string.profile_head_to_head),
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = model::backFromStats) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_back),
+                                contentDescription = stringResource(R.string.action_back),
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = palette.canvas,
+                        titleContentColor = palette.text,
+                        navigationIconContentColor = palette.text,
                     ),
                 )
             }
@@ -261,11 +274,31 @@ internal fun UchivaScreen(model: UchivaViewModel, signIn: (SignInProvider) -> Un
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (page) {
                         UchivaViewModel.Page.Players -> Directory(
-                            model.directory, profile, model.busy, model.message?.asString(),
+                            directory = model.directory,
+                            profile = profile,
+                            busy = model.busy,
                             refresh = { model.show(UchivaViewModel.Page.Players) },
+                            updateFriendship = model::updateFriendship,
+                            onOpenFriendStats = { friend -> model.openHeadToHead(UchivaViewModel.Page.Players, friend) },
+                        )
+                        UchivaViewModel.Page.Profile -> ProfileScreen(
+                            profile = profile,
+                            directory = model.directory,
+                            stats = model.profileStats,
+                            languageStore = model.language,
+                            busy = model.busy,
+                            message = model.message?.asString(),
+                            editingProfile = editingProfile,
+                            onEditingChange = { editingProfile = it },
+                            refresh = { model.show(UchivaViewModel.Page.Profile) },
                             saveProfile = { update, onSaved -> model.saveProfile(profile.id, update, onSaved) },
                             saveAvatar = model::saveAvatar,
-                            updateFriendship = model::updateFriendship,
+                            onOpenHeadToHead = { friend -> model.openHeadToHead(UchivaViewModel.Page.Profile, friend) },
+                            onOpenPlayers = { model.show(UchivaViewModel.Page.Players) },
+                            openLanguagePicker = { showLanguagePicker = true },
+                            openPrivacyPolicy = openPrivacyPolicy,
+                            openDeletionPage = openDeletionPage,
+                            signOut = model::signOut,
                         )
                         UchivaViewModel.Page.Competitions -> Competitions(
                             state = competitions,
@@ -454,82 +487,6 @@ private fun AuthShell(
                 TextButton(onClick = openPrivacyPolicy) { Text(stringResource(R.string.auth_privacy_policy)) }
                 TextButton(onClick = openDeletionPage) { Text(stringResource(R.string.auth_delete_account)) }
             }
-        }
-    }
-}
-
-@Composable
-private fun AccountMenuButton(
-    profile: Player,
-    languageStore: AppLanguageStore,
-    loadAvatar: suspend (String) -> android.graphics.Bitmap?,
-    busy: Boolean,
-    signOut: () -> Unit,
-    openPrivacyPolicy: () -> Unit,
-    openDeletionPage: () -> Unit,
-    openLanguagePicker: () -> Unit,
-) {
-    val palette = LocalUchivaPalette.current
-    val effectiveLanguage = languageStore.effectiveLanguage
-    val accountMenuCd = stringResource(R.string.account_menu_cd)
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.padding(end = 4.dp)) {
-        IconButton(
-            onClick = { expanded = true },
-            enabled = !busy,
-            modifier = Modifier.semantics { contentDescription = accountMenuCd },
-        ) {
-            PlayerAvatar(
-                loadAvatar = loadAvatar,
-                player = profile,
-                size = 32.dp,
-                containerColor = palette.playerTints[0],
-                contentColor = palette.action,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(profile.displayName, fontWeight = FontWeight.SemiBold) },
-                enabled = false,
-                onClick = {},
-            )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.language_picker_title)) },
-                trailingIcon = {
-                    Text(
-                        "${effectiveLanguage.flag} ${effectiveLanguage.nativeName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.mutedText,
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    openLanguagePicker()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.auth_privacy_policy)) },
-                onClick = {
-                    expanded = false
-                    openPrivacyPolicy()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.auth_delete_account)) },
-                onClick = {
-                    expanded = false
-                    openDeletionPage()
-                },
-            )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.auth_sign_out), color = MaterialTheme.colorScheme.error) },
-                onClick = {
-                    expanded = false
-                    signOut()
-                },
-            )
         }
     }
 }

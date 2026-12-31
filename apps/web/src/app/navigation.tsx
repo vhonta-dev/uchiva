@@ -2,14 +2,12 @@ import { Popover } from "radix-ui";
 import { useState } from "react";
 import { useIntl } from "react-intl";
 import { NavLink } from "react-router";
-import { LanguagePicker } from "@/shared/i18n";
 import { Icon } from "@/shared/ui/icon";
-import { SwitchHandsAlerts } from "./switch-hands-alerts";
 
 const sections = [
   { to: "/competitions", labelId: "nav.competitions", icon: "competitions" },
   { to: "/players", labelId: "nav.players", icon: "players" },
-  { to: "/stats", labelId: "nav.stats", icon: "stats" },
+  { to: "/profile", labelId: "nav.profile", icon: "profile" },
 ] as const;
 
 function NavigationLinks({
@@ -42,15 +40,7 @@ function NavigationLinks({
   );
 }
 
-export function MobileNavigation({
-  showSections,
-  signOut,
-  owner,
-}: {
-  showSections: boolean;
-  owner: boolean;
-  signOut: (() => void) | undefined;
-}) {
+export function MobileNavigation() {
   const intl = useIntl();
   const [open, setOpen] = useState(false);
   return (
@@ -60,11 +50,9 @@ export function MobileNavigation({
           <button
             type="button"
             className="inline-flex size-11 items-center justify-center rounded-md hover:bg-white/15 focus-visible:outline-2"
-            aria-label={intl.formatMessage({
-              id: showSections ? "nav.menuAria" : "nav.accountAria",
-            })}
+            aria-label={intl.formatMessage({ id: "nav.menuAria" })}
           >
-            <Icon name={showSections ? "menu" : "account"} />
+            <Icon name="menu" />
           </button>
         </Popover.Trigger>
         <Popover.Portal>
@@ -74,36 +62,7 @@ export function MobileNavigation({
             sideOffset={8}
             className="z-40 w-60 rounded-xl border bg-card p-2 text-card-foreground shadow-md lg:hidden"
           >
-            {showSections && (
-              <NavigationLinks onNavigate={() => setOpen(false)} />
-            )}
-            <div className={showSections ? "mt-2 border-t pt-2" : ""}>
-              <LanguagePicker variant="menu" onSelect={() => setOpen(false)} />
-            </div>
-            <div className="mt-2 border-t pt-2">
-              <SwitchHandsAlerts />
-            </div>
-            {owner && (
-              <NavLink
-                className="nav-link"
-                to="/admin/players"
-                onClick={() => setOpen(false)}
-              >
-                {intl.formatMessage({ id: "nav.admin" })}
-              </NavLink>
-            )}
-            {signOut && (
-              <button
-                type="button"
-                className="nav-link w-full text-destructive"
-                onClick={() => {
-                  setOpen(false);
-                  signOut();
-                }}
-              >
-                {intl.formatMessage({ id: "app.signOut" })}
-              </button>
-            )}
+            <NavigationLinks onNavigate={() => setOpen(false)} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -119,19 +78,10 @@ export function MobileTabBar() {
   );
 }
 
-export function DesktopNavigation({ owner }: { owner: boolean }) {
-  const intl = useIntl();
+export function DesktopNavigation() {
   return (
     <aside className="panel sticky top-6 hidden self-start lg:block">
       <NavigationLinks />
-      {owner && (
-        <NavLink className="nav-link" to="/admin/players">
-          {intl.formatMessage({ id: "nav.admin" })}
-        </NavLink>
-      )}
-      <div className="mt-2 border-t pt-2">
-        <SwitchHandsAlerts />
-      </div>
     </aside>
   );
 }

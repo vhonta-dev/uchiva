@@ -409,4 +409,36 @@
         <item quantity="one">%1$d unfinished game will be marked Abandoned. Its score will be saved.</item>
         <item quantity="other">All %1$d unfinished games will be marked Abandoned. Their scores will be saved.</item>
     </plurals>
+    <string name="tab_profile">Profile</string>
+    <string name="profile_heading">My Profile</string>
+    <string name="profile_edit">Edit</string>
+    <string name="profile_sport_label">Table tennis</string>
+    <string name="profile_stats_heading">Table tennis statistics</string>
+    <string name="profile_head_to_head">Head-to-head</string>
+    <string name="profile_loading_stats">Loading statistics…</string>
+    <string name="profile_wins">Wins</string>
+    <string name="profile_losses">Losses</string>
+    <string name="profile_win_rate">Win rate</string>
+    <string name="profile_current_streak">Current streak</string>
+    <string name="profile_recent_form_a11y">Recent form: %1$s</string>
+    <string name="profile_friends_heading">Friends</string>
+    <string name="profile_see_all">See all (%1$d)</string>
+    <string name="profile_no_friends_yet">No friends yet.</string>
+    <string name="profile_find_friends">Find friends</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d win</item>
+        <item quantity="other">%1$d wins</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d loss</item>
+        <item quantity="other">%1$d losses</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d other friend</item>
+        <item quantity="other">+%1$d other friends</item>
+    </plurals>
+    <string name="profile_settings_heading">Settings</string>
+    <string name="profile_account_heading">Account</string>
+    <string name="profile_sign_out_confirm_title">Sign out?</string>
+    <string name="profile_sign_out_confirm_body">You will need to sign in again to access your competitions and stats.</string>
 </resources>

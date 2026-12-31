@@ -19,11 +19,9 @@
   "app.refresh": "Obnoviť",
   "app.refreshing": "Obnovuje sa…",
   "app.saving": "Ukladá sa…",
-
   "language.label": "Jazyk",
   "language.pickerAria": "Vybrať jazyk",
   "language.auto": "Predvolený prehliadač ({language})",
-
   "nav.mainAria": "Hlavná navigácia",
   "nav.menuAria": "Navigačná ponuka",
   "nav.accountAria": "Ponuka účtu",
@@ -32,31 +30,26 @@
   "nav.players": "Hráči",
   "nav.stats": "Štatistiky",
   "nav.admin": "Správa účtov",
-
   "invitation.aria": "Pozvánka do hry",
   "invitation.message": "Pozvánka do hry v súťaži {competition}",
   "invitation.open": "Otvoriť hru",
   "invitation.dismiss": "Zavrieť",
-
   "alerts.iosInstallHint": "Pre upozornenia na výmenu rúk pridajte tento prehľad na Plochu: klepnite na Zdieľať a potom Pridať na plochu. Otvorte ho odtiaľ a prihláste sa.",
   "alerts.enabling": "Zapínanie upozornení…",
   "alerts.disabling": "Vypínanie upozornení…",
   "alerts.disable": "Vypnúť upozornenia na výmenu rúk",
   "alerts.enable": "Zapnúť upozornenia na výmenu rúk",
   "alerts.activeStatus": "Upozornenia na výmenu rúk sú na tomto zariadení zapnuté.",
-
   "status.open": "Otvorená",
   "status.ended": "Ukončená",
   "status.in_progress": "Naživo",
   "status.finished": "Dohrané",
   "status.abandoned": "Prerušené",
-
   "registration.heading": "Registrácia hráča",
   "registration.verifiedEmail": "Overený e-mail",
   "registration.displayName": "Zobrazované meno",
   "registration.submitting": "Registruje sa…",
   "registration.submit": "Registrovať sa",
-
   "approval.heading": "Schválenie účtu",
   "approval.status.rejected": "Vaša žiadosť bola zamietnutá.",
   "approval.status.suspended": "Váš účet je momentálne pozastavený.",
@@ -66,7 +59,6 @@
   "approval.signInToCheck": "Prihláste sa znova na overenie aktuálneho stavu schválenia.",
   "approval.checking": "Kontroluje sa…",
   "approval.check": "Skontrolovať schválenie",
-
   "deletion.heading": "Vymazanie účtu Uchiva",
   "deletion.queued": "Vaša žiadosť o vymazanie je zaradená do frontu. Účet bol odhlásený a odstránenie dát bude pokračovať na pozadí.",
   "deletion.verifyPrompt": "Overte účet Google alebo Apple, ktorý chcete vymazať. Prihláste sa znova, aj keď už máte aktívnu reláciu Uchiva.",
@@ -81,7 +73,6 @@
   "deletion.submitting": "Odosiela sa…",
   "deletion.submit": "Vymazať účet",
   "deletion.infoLink": "Informácie o vymazaní a pomoc s prihlásením",
-
   "admin.heading": "Správa účtov",
   "admin.loading": "Načítavanie žiadostí o účet…",
   "admin.ownerOnly": "Žiadosti o schválenie môže spravovať iba vlastník Uchiva.",
@@ -108,7 +99,6 @@
   "admin.firebaseUid": "Firebase UID",
   "admin.ownershipConfirm": "Nezávisle som overil(a) vlastníctvo pôvodného účtu.",
   "admin.linkSubmit": "Prepojiť identitu",
-
   "players.heading": "Hráči",
   "players.yourProfileAria": "Váš profil",
   "players.editProfile": "Upraviť profil",
@@ -129,7 +119,6 @@
   "players.searchLabel": "Nájsť hráča podľa mena",
   "players.searching": "Vyhľadáva sa…",
   "players.noMatches": "Žiadni zodpovedajúci hráči.",
-
   "avatarCrop.legend": "Orezať profilovú fotku",
   "avatarCrop.previewAria": "Náhľad profilovej fotky",
   "avatarCrop.zoom": "Priblíženie",
@@ -140,7 +129,6 @@
   "avatarCrop.prepareError": "Fotku sa nepodarilo pripraviť. Skúste to znova.",
   "avatarCrop.save": "Uložiť fotku",
   "avatarCrop.reset": "Obnoviť orezanie",
-
   "competitions.heading": "Súťaže",
   "competitions.new": "Nová súťaž",
   "competitions.loading": "Načítavanie súťaží…",
@@ -192,7 +180,6 @@
   "competitions.backToList": "Späť na súťaže",
   "competitions.backToOne": "Späť na súťaž",
   "competitions.playerFallback": "Hráč",
-
   "competitionDetail.startGameHeading": "Začať hru",
   "competitionDetail.operatingBadge": "Operátor · Zapisujete skóre",
   "competitionDetail.players": "Hráči",
@@ -242,13 +229,11 @@
   "competitionDetail.toTarget": "Do {target}",
   "competitionDetail.courtsideTag": "· Pri stole",
   "competitionDetail.operatorTag": "· Op: {name}",
-
   "game.result.won": "{name} vyhral(a)",
   "game.result.wins": "{name} vyhráva",
   "game.result.abandoned": "Prerušené",
   "game.result.tied": "Zhoda",
   "game.result.inProgress": "Prebieha",
-
   "scoreboard.aria": "Výsledková tabuľa",
   "scoreboard.courtsideAria": "Tabuľa pri stole",
   "scoreboard.durationUnavailable": "Trvanie nedostupné",
@@ -318,14 +303,12 @@
   "scoreboard.gameNotFound": "Túto hru sa v súťaži nepodarilo nájsť.",
   "scoreboard.target.pointFor": "Bod pre {name}",
   "scoreboard.target.abandon": "Ukončiť predčasne",
-
   "history.heading": "História hry",
   "history.unavailable": "História hry nie je k dispozícii.",
   "history.retry": "Skúsiť históriu znova",
   "history.loading": "Načítavanie histórie hry…",
   "history.empty": "Zatiaľ neboli zapísané žiadne body.",
   "history.playerScored": "{name} získal(a) bod",
-
   "progression.heading": "Priebeh výmen",
   "progression.rallyOf": "Výmena {rally} z {total}",
   "progression.rallyIndex": "Výmena {rally}",
@@ -347,7 +330,6 @@
   "progression.moment.finalLead": "{name} sa ujíma konečného vedenia",
   "progression.moment.finalScore": "Konečné skóre",
   "progression.moment.won": "{name} vyhral(a)",
-
   "stats.heading": "Vzájomné štatistiky",
   "stats.opponent": "Súper",
   "stats.loadingOpponents": "Načítavanie súperov…",
@@ -437,7 +419,6 @@
   "stats.col.difference": "Rozdiel",
   "stats.col.time": "Čas",
   "stats.openScoreboard": "Otvoriť tabuľu",
-
   "error.generic": "Požiadavka zlyhala. Skúste to znova.",
   "error.network": "Nepodarilo sa spojiť so serverom. Skúste to znova.",
   "error.unexpectedResponse": "Server vrátil neočakávanú odpoveď. Skúste to znova.",
@@ -452,7 +433,6 @@
   "error.pushSetupFailed": "Tento prehliadač nemohol nastaviť upozornenia. Skúste to znova.",
   "error.pushBlocked": "Oznámenia sú zablokované. Povoľte ich pre Uchiva v nastaveniach zariadenia a skúste to znova.",
   "error.invitationOpenFailed": "Túto hru sa nepodarilo otvoriť. Skúste to znova.",
-
   "error.api.input.invalid_body": "Skontrolujte zadané údaje a skúste to znova.",
   "error.api.input.display_name_required": "Zadajte zobrazované meno.",
   "error.api.input.display_name_max_length": "Zadajte zobrazované meno do {maxLength} znakov.",
@@ -493,7 +473,6 @@
   "error.api.game.rematch.unavailable": "Táto hra už nie je dostupná pre odvetu.",
   "error.api.database.unavailable": "Databáza je dočasne nedostupná.",
   "error.api.profile.save_failed": "Profil hráča sa nepodarilo uložiť.",
-
   "error.code.INVALID_FRIEND_TARGET": "Vyberte iného hráča.",
   "error.code.INVALID_SCORING_PLAYER": "Vyberte hráča v tejto hre.",
   "error.code.SCORING_MODE_UNAVAILABLE": "Zápis na dvoch hodinkách vyžaduje dvoch registrovaných hráčov zapisujúcich vlastnú hru.",
@@ -544,5 +523,27 @@
   "error.code.LIVE_UPDATES_UNAVAILABLE": "Živé aktualizácie sú dočasne nedostupné.",
   "error.code.PUSH_UNAVAILABLE": "Upozornenia na výmenu rúk nie sú nakonfigurované.",
   "error.code.SESSION_RENEWAL_UNAVAILABLE": "Obnovenie relácie je dočasne nedostupné.",
-  "error.code.SESSION_SIGNING_UNAVAILABLE": "Prihlásenie je dočasne nedostupné."
+  "error.code.SESSION_SIGNING_UNAVAILABLE": "Prihlásenie je dočasne nedostupné.",
+  "app.privacyPolicy": "Zásady ochrany súkromia",
+  "nav.profile": "Profil",
+  "profile.heading": "Môj profil",
+  "profile.edit": "Upraviť",
+  "profile.sportLabel": "Stolný tenis",
+  "profile.statsHeading": "Štatistiky stolného tenisu",
+  "profile.headToHead": "Vzájomné zápasy",
+  "profile.loadingStats": "Načítavanie štatistík…",
+  "profile.wins": "Výhry",
+  "profile.losses": "Prehry",
+  "profile.winRate": "Úspešnosť",
+  "profile.streakWins": "{count, plural, one {# výhra} few {# výhry} other {# výhier}}",
+  "profile.streakLosses": "{count, plural, one {# prehra} few {# prehry} other {# prehier}}",
+  "profile.friendsHeading": "Priatelia",
+  "profile.seeAll": "Zobraziť všetko ({count})",
+  "profile.noFriendsYet": "Zatiaľ žiadni priatelia.",
+  "profile.findFriends": "Nájsť priateľov",
+  "profile.otherFriends": "{count, plural, one {+# ďalší priateľ} few {+# ďalší priatelia} other {+# ďalších priateľov}}",
+  "profile.settingsHeading": "Nastavenia",
+  "profile.accountHeading": "Účet",
+  "profile.signOutConfirmTitle": "Odhlásiť sa?",
+  "profile.signOutConfirmBody": "Na prístup k súťažiam a štatistikám sa budete musieť znova prihlásiť."
 }

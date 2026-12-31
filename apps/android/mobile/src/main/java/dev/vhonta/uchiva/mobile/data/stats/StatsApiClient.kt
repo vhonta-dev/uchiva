@@ -5,7 +5,31 @@ import dev.vhonta.uchiva.mobile.data.network.apiRequest
 import dev.vhonta.uchiva.mobile.data.network.objects
 import org.json.JSONObject
 
+internal fun parseProfileStatsSummary(data: JSONObject): ProfileStatsSummary {
+    val streak = if (data.isNull("currentStreak")) null else data.optJSONObject("currentStreak")?.let {
+        ProfileStreak(it.getString("outcome") == "win", it.getInt("count"))
+    }
+    val formArray = data.optJSONArray("recentForm")
+    val form = buildList {
+        if (formArray != null) {
+            for (index in 0 until formArray.length()) {
+                add(formArray.getString(index) == "W")
+            }
+        }
+    }
+    return ProfileStatsSummary(
+        wins = data.getInt("wins"),
+        losses = data.getInt("losses"),
+        totalGames = data.getInt("totalGames"),
+        winRate = if (data.isNull("winRate")) null else data.getDouble("winRate"),
+        currentStreak = streak,
+        recentForm = form,
+    )
+}
+
 internal class StatsApiClient(private val token: String) {
+    fun summary(): ProfileStatsSummary = parseProfileStatsSummary(read("summary"))
+
     fun opponents(): List<StatsOpponent> = read("opponents").getJSONArray("opponents").objects {
         StatsOpponent(it.getString("id"), it.getString("displayName"))
     }

@@ -8,6 +8,7 @@ import {
   SESSION_GAP,
 } from "../apps/backend/src/stats/game-metrics.ts";
 import { headToHead } from "../apps/backend/src/stats/head-to-head.ts";
+import { playerStatsSummary } from "../apps/backend/src/stats/player-summary.ts";
 
 const start = Date.parse("2026-01-05T00:05:00Z");
 const at = (time) => new Date(time).toISOString();
@@ -257,4 +258,49 @@ test("local weekdays, hours, months and ISO weeks respect the zone and bucket sa
       ["2026-W01", "2026-W02"],
     );
   }
+});
+
+test("playerStatsSummary computes wins, losses, immediate win rate, win/loss streaks, tie-breaking, and 5-game form", () => {
+  assert.deepEqual(playerStatsSummary([], "viewer"), {
+    wins: 0,
+    losses: 0,
+    totalGames: 0,
+    winRate: null,
+    currentStreak: null,
+    recentForm: [],
+  });
+
+  assert.deepEqual(
+    playerStatsSummary(
+      [{ id: "g1", createdAt: "2026-01-05T00:05:00.000Z", winnerId: "viewer" }],
+      "viewer",
+    ),
+    {
+      wins: 1,
+      losses: 0,
+      totalGames: 1,
+      winRate: 1,
+      currentStreak: { outcome: "win", count: 1 },
+      recentForm: ["W"],
+    },
+  );
+
+  // Includes guest winners, handles losing streaks, caps recentForm at 5, and breaks timestamp ties by id DESC.
+  const games = [
+    { id: "0001", createdAt: "2026-01-05T00:01:00.000Z", winnerId: "viewer" },
+    { id: "0002", createdAt: "2026-01-05T00:02:00.000Z", winnerId: "guest-1" },
+    { id: "0003", createdAt: "2026-01-05T00:03:00.000Z", winnerId: "viewer" },
+    { id: "0004", createdAt: "2026-01-05T00:04:00.000Z", winnerId: "viewer" },
+    { id: "0005", createdAt: "2026-01-05T00:05:00.000Z", winnerId: "guest-1" },
+    { id: "0006", createdAt: "2026-01-05T00:05:00.000Z", winnerId: "other" },
+    { id: "0007", createdAt: "2026-01-05T00:05:00.000Z", winnerId: null },
+  ];
+  assert.deepEqual(playerStatsSummary(games, "viewer"), {
+    wins: 3,
+    losses: 3,
+    totalGames: 6,
+    winRate: 0.5,
+    currentStreak: { outcome: "loss", count: 2 },
+    recentForm: ["L", "L", "W", "W", "L"],
+  });
 });

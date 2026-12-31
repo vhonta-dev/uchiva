@@ -8,18 +8,18 @@ Provide registered players with top-level navigation to competitions and the pla
 
 ### Requirement: Navigate between competitions and players
 
-Web SHALL offer an accessible hamburger menu at mobile widths and a persistent sidebar at desktop and landscape tablet widths. Android phones SHALL offer Competitions, Players, and Stats in bottom navigation, contextual titles and back navigation in a Material top app bar, and account actions in a discoverable menu. On web and Android, Courtside Lock SHALL hide navigation and disable back actions until the scorer unlocks the scoreboard.
+Web SHALL offer a mobile tab bar (and mobile menu on non-tabbed screens) and a desktop/tablet sidebar for Competitions, Players, and Profile. Android SHALL offer Competitions, Players, and Profile in bottom navigation or a rail with contextual top-bar back navigation. Signed-in tabbed screens SHALL place settings and account actions in Profile without a top-bar account icon. Courtside Lock SHALL suppress navigation and back actions until unlocked.
 
 #### Scenario: Navigate on a phone
 
-- **WHEN** a registered player opens the mobile web navigation menu or uses the Android phone bottom navigation bar and top app bar account menu
-- **THEN** the app opens Competitions, Players, or the Android Stats destination and exposes Sign out, Delete account, and privacy actions
-- **AND** opening a detail screen on Android shows contextual back navigation in the top app bar and restores the previous screen on back
+- **WHEN** a registered player uses the mobile web tab bar or Android phone bottom navigation bar
+- **THEN** the app opens Competitions, Players, or Profile without a top-bar account menu icon, and Profile exposes Language, Privacy policy, Delete account, and confirmed Sign out
+- **AND** opening a detail or Head-to-Head Stats screen on Android shows contextual back navigation in the top app bar and restores the previous screen on back
 
 #### Scenario: Navigate on desktop web
 
 - **WHEN** a registered player uses the web app at desktop or landscape tablet width
-- **THEN** navigation destinations are visible in a sidebar and the link for the current section is identified
+- **THEN** Competitions, Players, and Profile are visible in a sidebar and the link for the current section is identified
 
 #### Scenario: Dismiss the web menu with a keyboard
 
@@ -29,20 +29,20 @@ Web SHALL offer an accessible hamburger menu at mobile widths and a persistent s
 #### Scenario: Suppress navigation while Courtside Lock is active on web or Android
 
 - **WHEN** a scorer enables Courtside Lock on a `courtside` scoreboard on web or Android phone or tablet
-- **THEN** top-level navigation menus, sidebars, and back navigation (including Android system back) are disabled until the user completes the hold-to-unlock gesture
+- **THEN** top-level navigation menus, sidebars, tab bars, and back navigation (including Android system back) are disabled until the user completes the hold-to-unlock gesture
 
 ### Requirement: Navigate the native iPhone app
 
-The native Apple app SHALL run on both iPhone and iPad and give signed-in players access to Competitions, Stats, and Players from its main navigation, with account and privacy actions discoverable from the app. A player SHALL be able to return from an unlocked scoreboard to its source view; while Courtside Lock is active, navigation bars, tab bars, and back-swipe gestures SHALL be suppressed until unlocked.
+The native Apple app SHALL run on iPhone and iPad with Competitions, Players, and Profile in main tab navigation, placing settings, privacy, account deletion, and confirmed sign out in Profile without a top-bar account icon. Players SHALL return from unlocked scoreboards or Head-to-Head Stats to the source view; Courtside Lock SHALL suppress bars and back-swipe until unlocked.
 
 #### Scenario: Move between phone destinations
 
 - **WHEN** a signed-in player opens the main navigation on iPhone or iPad
-- **THEN** the player can reach Competitions, Stats, Players, Sign out, Delete account, and the privacy policy
+- **THEN** the player can reach Competitions, Players, and Profile from the tab bar with no top-left account menu icon, and can reach Language, Live Activities, Privacy policy, Delete account, and confirmed Sign out from Profile
 
 #### Scenario: Return from the scoreboard
 
-- **WHEN** a player returns from an unlocked scoreboard opened from a competition or Stats
+- **WHEN** a player returns from an unlocked scoreboard opened from a competition or Head-to-Head Stats
 - **THEN** the app restores the source view and its relevant selection
 
 #### Scenario: Suppress navigation while Courtside Lock is active on iPhone or iPad

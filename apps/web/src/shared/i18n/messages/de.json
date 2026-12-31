@@ -19,11 +19,9 @@
   "app.refresh": "Aktualisieren",
   "app.refreshing": "Wird aktualisiert…",
   "app.saving": "Wird gespeichert…",
-
   "language.label": "Sprache",
   "language.pickerAria": "Sprache wählen",
   "language.auto": "Browser-Standard ({language})",
-
   "nav.mainAria": "Hauptnavigation",
   "nav.menuAria": "Navigationsmenü",
   "nav.accountAria": "Kontomenü",
@@ -32,31 +30,26 @@
   "nav.players": "Spieler",
   "nav.stats": "Statistiken",
   "nav.admin": "Kontoverwaltung",
-
   "invitation.aria": "Spieleinladung",
   "invitation.message": "Spieleinladung für {competition}",
   "invitation.open": "Spiel öffnen",
   "invitation.dismiss": "Verwerfen",
-
   "alerts.iosInstallHint": "Für Handwechsel-Hinweise fügen Sie dieses Dashboard zum Home-Bildschirm hinzu: Teilen tippen, dann Zum Home-Bildschirm. Von dort öffnen und anmelden.",
   "alerts.enabling": "Hinweise werden aktiviert…",
   "alerts.disabling": "Hinweise werden deaktiviert…",
   "alerts.disable": "Handwechsel-Hinweise deaktivieren",
   "alerts.enable": "Handwechsel-Hinweise aktivieren",
   "alerts.activeStatus": "Handwechsel-Hinweise sind auf diesem Gerät aktiviert.",
-
   "status.open": "Offen",
   "status.ended": "Beendet",
   "status.in_progress": "Live",
   "status.finished": "Fertig",
   "status.abandoned": "Abgebrochen",
-
   "registration.heading": "Als Spieler registrieren",
   "registration.verifiedEmail": "Bestätigte E-Mail",
   "registration.displayName": "Anzeigename",
   "registration.submitting": "Wird registriert…",
   "registration.submit": "Registrieren",
-
   "approval.heading": "Kontofreigabe",
   "approval.status.rejected": "Ihre Anfrage wurde abgelehnt.",
   "approval.status.suspended": "Ihr Konto ist derzeit gesperrt.",
@@ -66,7 +59,6 @@
   "approval.signInToCheck": "Melden Sie sich erneut an, um den aktuellen Freigabestatus zu prüfen.",
   "approval.checking": "Wird geprüft…",
   "approval.check": "Freigabe prüfen",
-
   "deletion.heading": "Uchiva-Konto löschen",
   "deletion.queued": "Ihr Löschantrag wurde eingereiht. Ihr Konto wurde abgemeldet und die Bereinigung läuft im Hintergrund weiter.",
   "deletion.verifyPrompt": "Bestätigen Sie das Google- oder Apple-Konto, das Sie löschen möchten. Melden Sie sich auch dann erneut an, wenn bereits eine Uchiva-Sitzung besteht.",
@@ -81,7 +73,6 @@
   "deletion.submitting": "Wird gesendet…",
   "deletion.submit": "Konto löschen",
   "deletion.infoLink": "Löschinformationen und Anmeldehilfe",
-
   "admin.heading": "Kontoverwaltung",
   "admin.loading": "Kontoanfragen werden geladen…",
   "admin.ownerOnly": "Nur der Uchiva-Eigentümer kann Freigabeanfragen verwalten.",
@@ -108,7 +99,6 @@
   "admin.firebaseUid": "Firebase-UID",
   "admin.ownershipConfirm": "Ich habe die Inhaberschaft des ursprünglichen Kontos unabhängig geprüft.",
   "admin.linkSubmit": "Identität verknüpfen",
-
   "players.heading": "Spieler",
   "players.yourProfileAria": "Ihr Profil",
   "players.editProfile": "Profil bearbeiten",
@@ -129,7 +119,6 @@
   "players.searchLabel": "Spieler nach Namen suchen",
   "players.searching": "Suche läuft…",
   "players.noMatches": "Keine passenden Spieler.",
-
   "avatarCrop.legend": "Profilfoto zuschneiden",
   "avatarCrop.previewAria": "Profilfoto-Vorschau",
   "avatarCrop.zoom": "Zoom",
@@ -140,7 +129,6 @@
   "avatarCrop.prepareError": "Dieses Foto konnte nicht vorbereitet werden. Versuchen Sie es erneut.",
   "avatarCrop.save": "Foto speichern",
   "avatarCrop.reset": "Zuschnitt zurücksetzen",
-
   "competitions.heading": "Wettbewerbe",
   "competitions.new": "Neuer Wettbewerb",
   "competitions.loading": "Wettbewerbe werden geladen…",
@@ -192,7 +180,6 @@
   "competitions.backToList": "Zurück zu Wettbewerben",
   "competitions.backToOne": "Zurück zum Wettbewerb",
   "competitions.playerFallback": "Spieler",
-
   "competitionDetail.startGameHeading": "Spiel starten",
   "competitionDetail.operatingBadge": "Bediener · Sie zählen",
   "competitionDetail.players": "Spieler",
@@ -242,13 +229,11 @@
   "competitionDetail.toTarget": "Bis {target}",
   "competitionDetail.courtsideTag": "· Tischmodus",
   "competitionDetail.operatorTag": "· Bed: {name}",
-
   "game.result.won": "{name} hat gewonnen",
   "game.result.wins": "{name} gewinnt",
   "game.result.abandoned": "Abgebrochen",
   "game.result.tied": "Unentschieden",
   "game.result.inProgress": "Läuft",
-
   "scoreboard.aria": "Anzeigetafel",
   "scoreboard.courtsideAria": "Tischmodus-Anzeigetafel",
   "scoreboard.durationUnavailable": "Dauer nicht verfügbar",
@@ -318,14 +303,12 @@
   "scoreboard.gameNotFound": "Dieses Spiel wurde im Wettbewerb nicht gefunden.",
   "scoreboard.target.pointFor": "Punkt für {name}",
   "scoreboard.target.abandon": "Spiel abbrechen",
-
   "history.heading": "Spielverlauf",
   "history.unavailable": "Spielverlauf nicht verfügbar.",
   "history.retry": "Verlauf erneut laden",
   "history.loading": "Spielverlauf wird geladen…",
   "history.empty": "Noch keine Punkte erfasst.",
   "history.playerScored": "{name} punktet",
-
   "progression.heading": "Ballwechsel-Verlauf",
   "progression.rallyOf": "Ballwechsel {rally} von {total}",
   "progression.rallyIndex": "Ballwechsel {rally}",
@@ -347,7 +330,6 @@
   "progression.moment.finalLead": "{name} übernimmt endgültige Führung",
   "progression.moment.finalScore": "Endstand",
   "progression.moment.won": "{name} hat gewonnen",
-
   "stats.heading": "Direktvergleich",
   "stats.opponent": "Gegner",
   "stats.loadingOpponents": "Gegner werden geladen…",
@@ -437,7 +419,6 @@
   "stats.col.difference": "Differenz",
   "stats.col.time": "Zeit",
   "stats.openScoreboard": "Anzeigetafel öffnen",
-
   "error.generic": "Anfrage fehlgeschlagen. Bitte erneut versuchen.",
   "error.network": "Server nicht erreichbar. Bitte erneut versuchen.",
   "error.unexpectedResponse": "Unerwartete Antwort vom Server. Bitte erneut versuchen.",
@@ -452,7 +433,6 @@
   "error.pushSetupFailed": "Dieser Browser konnte keine Hinweise einrichten. Bitte erneut versuchen.",
   "error.pushBlocked": "Benachrichtigungen sind blockiert. Erlauben Sie sie für Uchiva in den Geräteeinstellungen und versuchen Sie es erneut.",
   "error.invitationOpenFailed": "Dieses Spiel konnte nicht geöffnet werden. Bitte erneut versuchen.",
-
   "error.api.input.invalid_body": "Überprüfen Sie Ihre Eingabe und versuchen Sie es erneut.",
   "error.api.input.display_name_required": "Geben Sie einen Anzeigenamen ein.",
   "error.api.input.display_name_max_length": "Geben Sie einen Anzeigenamen mit bis zu {maxLength} Zeichen ein.",
@@ -493,7 +473,6 @@
   "error.api.game.rematch.unavailable": "Dieses Spiel ist nicht mehr für eine Revanche verfügbar.",
   "error.api.database.unavailable": "Die Datenbank ist vorübergehend nicht verfügbar.",
   "error.api.profile.save_failed": "Das Spielerprofil konnte nicht gespeichert werden.",
-
   "error.code.INVALID_FRIEND_TARGET": "Wählen Sie einen anderen Spieler.",
   "error.code.INVALID_SCORING_PLAYER": "Wählen Sie einen Spieler in diesem Spiel.",
   "error.code.SCORING_MODE_UNAVAILABLE": "Zwei-Uhren-Zählung erfordert zwei registrierte Spieler, die ihr eigenes Spiel zählen.",
@@ -544,5 +523,27 @@
   "error.code.LIVE_UPDATES_UNAVAILABLE": "Live-Updates sind vorübergehend nicht verfügbar.",
   "error.code.PUSH_UNAVAILABLE": "Handwechsel-Hinweise sind nicht konfiguriert.",
   "error.code.SESSION_RENEWAL_UNAVAILABLE": "Die Sitzungserneuerung ist vorübergehend nicht verfügbar.",
-  "error.code.SESSION_SIGNING_UNAVAILABLE": "Die Anmeldung ist vorübergehend nicht verfügbar."
+  "error.code.SESSION_SIGNING_UNAVAILABLE": "Die Anmeldung ist vorübergehend nicht verfügbar.",
+  "app.privacyPolicy": "Datenschutzerklärung",
+  "nav.profile": "Profil",
+  "profile.heading": "Mein Profil",
+  "profile.edit": "Bearbeiten",
+  "profile.sportLabel": "Tischtennis",
+  "profile.statsHeading": "Tischtennis-Statistiken",
+  "profile.headToHead": "Direktvergleich",
+  "profile.loadingStats": "Statistiken werden geladen…",
+  "profile.wins": "Siege",
+  "profile.losses": "Niederlagen",
+  "profile.winRate": "Siegquote",
+  "profile.streakWins": "{count, plural, one {# Sieg} other {# Siege}}",
+  "profile.streakLosses": "{count, plural, one {# Niederlage} other {# Niederlagen}}",
+  "profile.friendsHeading": "Freunde",
+  "profile.seeAll": "Alle anzeigen ({count})",
+  "profile.noFriendsYet": "Noch keine Freunde.",
+  "profile.findFriends": "Freunde finden",
+  "profile.otherFriends": "{count, plural, one {+# weiterer Freund} other {+# weitere Freunde}}",
+  "profile.settingsHeading": "Einstellungen",
+  "profile.accountHeading": "Konto",
+  "profile.signOutConfirmTitle": "Abmelden?",
+  "profile.signOutConfirmBody": "Du musst dich erneut anmelden, um auf deine Wettbewerbe und Statistiken zuzugreifen."
 }

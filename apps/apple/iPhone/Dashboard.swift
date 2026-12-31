@@ -2,10 +2,11 @@ import SwiftUI
 import UchivaCore
 
 struct Dashboard: View {
-    private enum Page: Hashable { case competitions, players, stats }
+    private enum Page: Hashable { case competitions, players, profile }
     private enum Route: Hashable {
         case competition(String)
         case game(GameReference, history: Bool)
+        case headToHead(opponentId: String?, opponentName: String?)
         case statsGame(StatsGame, opponent: String)
     }
 
@@ -16,11 +17,13 @@ struct Dashboard: View {
     @Binding var deepLinkGame: GameReference?
     @State private var competitions: CompetitionStore
     @State private var directory: Directory
+    @State private var profileStats: ProfileStatsStore
     @State private var competitionsPath: [Route] = []
     @State private var playersPath: [Route] = []
-    @State private var statsPath: [Route] = []
+    @State private var profilePath: [Route] = []
     @State private var page = Page.competitions
     @State private var creating = false
+    @State private var editingProfile = false
     @State private var actingOnInvitation = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -39,6 +42,7 @@ struct Dashboard: View {
         _deepLinkGame = deepLinkGame
         _competitions = State(initialValue: CompetitionStore(session: session, bridge: bridge))
         _directory = State(initialValue: Directory(session: session))
+        _profileStats = State(initialValue: ProfileStatsStore(session: session))
     }
 
     var body: some View {
@@ -48,7 +52,6 @@ struct Dashboard: View {
                     .navigationTitle(localized("tab.competitions", locale: locale))
                     .navigationBarTitleDisplayMode(.large)
                     .toolbar {
-                        ToolbarItem(placement: .topBarLeading) { menu }
                         ToolbarItem(placement: .primaryAction) {
                             Button(localized("action.new_competition", locale: locale), systemImage: "plus") {
                                 creating = true
@@ -63,32 +66,47 @@ struct Dashboard: View {
             .tag(Page.competitions)
 
             NavigationStack(path: $playersPath) {
-                PlayersView(directory: directory, player: player)
-                    .navigationTitle(localized("tab.players", locale: locale))
-                    .navigationBarTitleDisplayMode(.large)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) { menu }
-                    }
-                    .navigationDestination(for: Route.self) { route in
-                        destination(route, path: $playersPath)
-                    }
+                PlayersView(directory: directory, player: player) { friend in
+                    playersPath.append(.headToHead(opponentId: friend.id, opponentName: friend.displayName))
+                }
+                .navigationTitle(localized("tab.players", locale: locale))
+                .navigationBarTitleDisplayMode(.large)
+                .navigationDestination(for: Route.self) { route in
+                    destination(route, path: $playersPath)
+                }
             }
             .tabItem { Label(localized("tab.players", locale: locale), systemImage: "person.2") }
             .tag(Page.players)
 
-            NavigationStack(path: $statsPath) {
-                StatsView(session: session, viewer: player) { statsPath.append(.statsGame($0, opponent: $1)) }
-                    .navigationTitle(localized("tab.stats", locale: locale))
-                    .navigationBarTitleDisplayMode(.large)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) { menu }
+            NavigationStack(path: $profilePath) {
+                ProfileView(
+                    session: session,
+                    player: player,
+                    directory: directory,
+                    stats: profileStats,
+                    localeStore: localeStore,
+                    onEdit: { editingProfile = true },
+                    openHeadToHead: { friend in
+                        profilePath.append(.headToHead(opponentId: friend?.id, opponentName: friend?.displayName))
+                    },
+                    openPlayers: { page = .players }
+                )
+                .navigationTitle(localized("profile.heading", locale: locale))
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(localized("profile.edit", locale: locale)) {
+                            editingProfile = true
+                        }
+                        .foregroundStyle(UchivaColor.action)
                     }
-                    .navigationDestination(for: Route.self) { route in
-                        destination(route, path: $statsPath)
-                    }
+                }
+                .navigationDestination(for: Route.self) { route in
+                    destination(route, path: $profilePath)
+                }
             }
-            .tabItem { Label(localized("tab.stats", locale: locale), systemImage: "chart.bar.xaxis") }
-            .tag(Page.stats)
+            .tabItem { Label(localized("tab.profile", locale: locale), systemImage: "person.fill") }
+            .tag(Page.profile)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { invitationNotice }
         .sheet(isPresented: $creating) {
@@ -97,15 +115,20 @@ struct Dashboard: View {
                 competitionsPath = [.competition($0)]
             }
         }
+        .sheet(isPresented: $editingProfile) {
+            EditProfileSheet(player: player, directory: directory)
+        }
         .task(id: scenePhase) {
             if scenePhase == .active {
                 async let relationships: Void = directory.load()
+                if page == .profile { await profileStats.load() }
                 await competitions.pollInvitations()
                 await relationships
             }
         }
         .task(id: page) {
             if page != .players { await directory.load() }
+            if page == .profile { await profileStats.load() }
         }
         .onAppear { openPendingDeepLink() }
         .onChange(of: deepLinkGame) { _, _ in openPendingDeepLink() }
@@ -138,49 +161,20 @@ struct Dashboard: View {
                     if path.wrappedValue.last == route { _ = path.wrappedValue.popLast() }
                 }
             )
+        case let .headToHead(opponentId, opponentName):
+            let initialOpponent = opponentId.flatMap { id in
+                opponentName.map { Player(id: id, displayName: $0) }
+            }
+            StatsView(session: session, viewer: player, initialOpponent: initialOpponent) {
+                path.wrappedValue.append(.statsGame($0, opponent: $1))
+            }
+            .navigationTitle(localized("profile.head_to_head", locale: locale))
+            .navigationBarTitleDisplayMode(.inline)
         case let .statsGame(game, opponent):
             StatsGameView(game: game, viewer: player.displayName, opponent: opponent) {
                 path.wrappedValue.append(.game(game.game, history: true))
             }
         }
-    }
-
-    private var menu: some View {
-        Menu {
-            Text(player.displayName)
-            Divider()
-            Menu {
-                LanguageMenuOptions(localeStore: localeStore)
-            } label: {
-                Text("\(localeStore.currentFlag) \(localized("language.title", locale: locale))")
-            }
-            Picker(
-                localized("menu.live_activities", locale: locale),
-                selection: Binding(
-                    get: { LiveActivityManager.shared.mode },
-                    set: { LiveActivityManager.shared.setMode($0) }
-                )
-            ) {
-                ForEach(LiveActivityMode.allCases) { mode in
-                    Text(mode.localizedTitle(locale: locale)).tag(mode)
-                }
-            }
-            Divider()
-            if let privacy = try? session.api.url("/privacy") {
-                Link(localized("link.privacy", locale: locale), destination: privacy)
-            }
-            if let deletion = try? session.api.url("/delete-account") {
-                Link(localized("link.delete_account", locale: locale), destination: deletion)
-            }
-            Divider()
-            Button(localized("menu.sign_out", locale: locale), role: .destructive) {
-                Task { await session.signOut() }
-            }
-        } label: {
-            Image(systemName: "person.crop.circle")
-                .accessibilityLabel(localized("menu.account_a11y", locale: locale))
-        }
-        .disabled(session.busy)
     }
 
     @ViewBuilder private var invitationNotice: some View {

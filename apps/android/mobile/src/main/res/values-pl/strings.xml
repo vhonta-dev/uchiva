@@ -429,4 +429,42 @@
         <item quantity="many">Wszystkie %1$d niedokończonych meczów zostanie oznaczonych jako przerwane. Ich wyniki zostaną zapisane.</item>
         <item quantity="other">Wszystkie %1$d niedokończonego meczu zostanie oznaczone jako przerwane. Ich wyniki zostaną zapisane.</item>
     </plurals>
+    <string name="tab_profile">Profil</string>
+    <string name="profile_heading">Mój profil</string>
+    <string name="profile_edit">Edytuj</string>
+    <string name="profile_sport_label">Tenis stołowy</string>
+    <string name="profile_stats_heading">Statystyki tenisa stołowego</string>
+    <string name="profile_head_to_head">Bezpośrednie mecze</string>
+    <string name="profile_loading_stats">Ładowanie statystyk…</string>
+    <string name="profile_wins">Wygrane</string>
+    <string name="profile_losses">Przegrane</string>
+    <string name="profile_win_rate">Skuteczność</string>
+    <string name="profile_current_streak">Obecna seria</string>
+    <string name="profile_recent_form_a11y">Ostatnia forma: %1$s</string>
+    <string name="profile_friends_heading">Znajomi</string>
+    <string name="profile_see_all">Zobacz wszystkich (%1$d)</string>
+    <string name="profile_no_friends_yet">Nie masz jeszcze znajomych.</string>
+    <string name="profile_find_friends">Znajdź znajomych</string>
+    <plurals name="profile_streak_wins">
+        <item quantity="one">%1$d wygrana</item>
+        <item quantity="few">%1$d wygrane</item>
+        <item quantity="many">%1$d wygranych</item>
+        <item quantity="other">%1$d wygranej</item>
+    </plurals>
+    <plurals name="profile_streak_losses">
+        <item quantity="one">%1$d przegrana</item>
+        <item quantity="few">%1$d przegrane</item>
+        <item quantity="many">%1$d przegranych</item>
+        <item quantity="other">%1$d przegranej</item>
+    </plurals>
+    <plurals name="profile_other_friends">
+        <item quantity="one">+%1$d inny znajomy</item>
+        <item quantity="few">+%1$d innych znajomych</item>
+        <item quantity="many">+%1$d innych znajomych</item>
+        <item quantity="other">+%1$d innych znajomych</item>
+    </plurals>
+    <string name="profile_settings_heading">Ustawienia</string>
+    <string name="profile_account_heading">Konto</string>
+    <string name="profile_sign_out_confirm_title">Wylogować się?</string>
+    <string name="profile_sign_out_confirm_body">Aby uzyskać dostęp do zawodów i statystyk, trzeba będzie zalogować się ponownie.</string>
 </resources>

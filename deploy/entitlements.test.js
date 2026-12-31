@@ -296,6 +296,18 @@ test("owner administration changes backend grants atomically and preserves appro
     token: pending.registrationToken,
     status: 401,
   });
+  await request("stats/summary", {
+    token: pending.registrationToken,
+    status: 401,
+  });
+  assert.deepEqual(await request("stats/summary", { token: playerToken }), {
+    wins: 0,
+    losses: 0,
+    totalGames: 0,
+    winRate: null,
+    currentStreak: null,
+    recentForm: [],
+  });
   await put(`players/${player.id}/tiers/plus`, {});
   const { player: opponent } = await auth.registerApproved(
     "opponent-entitlements@example.test",
@@ -322,6 +334,7 @@ test("owner administration changes backend grants atomically and preserves appro
     data: { status: "suspended" },
   });
   for (const path of [
+    "stats/summary",
     "stats/opponents",
     `stats/head-to-head?opponentId=${owner.id}`,
     `stats/head-to-head/games?opponentId=${owner.id}&before=${randomUUID()}`,

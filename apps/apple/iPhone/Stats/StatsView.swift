@@ -53,11 +53,12 @@ private struct HeadToHead: Decodable {
 struct StatsView: View {
     let session: SessionStore
     let viewer: Player
+    var initialOpponent: Player? = nil
     let open: (StatsGame, String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @State private var opponents: [Player]?
-    @State private var selected = ""
+    @State private var selected: String
     @State private var selectedRecord: HeadToHead?
     @State private var page: StatsPage?
     @State private var history: [String?] = [nil]
@@ -66,10 +67,31 @@ struct StatsView: View {
     @State private var lastError: Error?
     @State private var retry = 0
 
+    init(
+        session: SessionStore,
+        viewer: Player,
+        initialOpponent: Player? = nil,
+        open: @escaping (StatsGame, String) -> Void
+    ) {
+        self.session = session
+        self.viewer = viewer
+        self.initialOpponent = initialOpponent
+        self.open = open
+        _selected = State(initialValue: initialOpponent?.id ?? "")
+    }
+
+    private var pickerOpponents: [Player] {
+        let base = opponents ?? []
+        if let initialOpponent, !base.contains(where: { $0.id == initialOpponent.id }) {
+            return [initialOpponent] + base
+        }
+        return base
+    }
+
     var body: some View {
         List {
             if let opponents {
-                if opponents.isEmpty {
+                if pickerOpponents.isEmpty {
                     ContentUnavailableView(
                         localized("stats.empty.title", locale: locale),
                         systemImage: "chart.bar.xaxis",
@@ -78,7 +100,7 @@ struct StatsView: View {
                     .listRowBackground(Color.clear)
                 } else {
                     Picker(localized("game_setup.opponent", locale: locale), selection: $selected) {
-                        ForEach(opponents) { Text($0.displayName).tag($0.id) }
+                        ForEach(pickerOpponents) { Text($0.displayName).tag($0.id) }
                     }
                     .listRowBackground(UchivaColor.card)
                 }
@@ -87,7 +109,14 @@ struct StatsView: View {
             }
 
             if loadedOpponent == selected, let record = selectedRecord?.record,
-               let name = opponents?.first(where: { $0.id == selected })?.displayName {
+               let name = pickerOpponents.first(where: { $0.id == selected })?.displayName {
+                if record.games == 0 {
+                    ContentUnavailableView(
+                        localized("stats.no_games_with \(name)", locale: locale),
+                        systemImage: "chart.bar.xaxis"
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
                 Section(localized("stats.head_to_head", locale: locale)) {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 8))
@@ -185,6 +214,7 @@ struct StatsView: View {
                         .listRowBackground(UchivaColor.card)
                     }
                 }
+                }
             } else if loading {
                 ProgressView(localized("stats.loading_games", locale: locale)).listRowBackground(UchivaColor.card)
             }
@@ -251,7 +281,11 @@ struct StatsView: View {
         do {
             let result: Result = try await session.authorized { try await session.api.get("/api/stats/opponents", token: $0) }
             opponents = result.opponents
-            if !result.opponents.contains(where: { $0.id == selected }) { selected = result.opponents.first?.id ?? "" }
+            if selected.isEmpty {
+                selected = initialOpponent?.id ?? result.opponents.first?.id ?? ""
+            } else if selected != initialOpponent?.id && !result.opponents.contains(where: { $0.id == selected }) {
+                selected = result.opponents.first?.id ?? ""
+            }
             lastError = nil
         } catch is CancellationError { }
         catch { lastError = error }

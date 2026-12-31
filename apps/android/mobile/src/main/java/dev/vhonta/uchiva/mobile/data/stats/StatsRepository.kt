@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class StatsRepository {
+    suspend fun summary(token: String) =
+        withContext(Dispatchers.IO) { StatsApiClient(token).summary() }
+
     suspend fun opponents(token: String) =
         withContext(Dispatchers.IO) { StatsApiClient(token).opponents() }
 
@@ -15,6 +18,15 @@ internal class StatsRepository {
 }
 
 internal data class StatsOpponent(val id: String, val name: String)
+internal data class ProfileStreak(val won: Boolean, val count: Int)
+internal data class ProfileStatsSummary(
+    val wins: Int,
+    val losses: Int,
+    val totalGames: Int,
+    val winRate: Double?,
+    val currentStreak: ProfileStreak?,
+    val recentForm: List<Boolean>,
+)
 internal data class PlayerRecord(val wins: Int, val points: Int, val pointShare: Double?, val longestStreak: Int)
 internal data class WinStreak(val viewerWon: Boolean, val length: Int)
 internal data class StatsRally(val index: Int, val viewerScore: Int, val opponentScore: Int, val at: String)

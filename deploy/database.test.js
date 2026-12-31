@@ -764,9 +764,19 @@ test("NestJS player and competition API persists and authorizes requests through
         code: "APPLICATION_SESSION_REQUIRED",
       });
       assert.equal(databaseReads, readsBeforeUnauthenticated);
+      await request("stats/summary", {
+        status: 401,
+        code: "APPLICATION_SESSION_REQUIRED",
+      });
+      assert.equal(databaseReads, readsBeforeUnauthenticated);
 
       const readsBeforeUnregistered = databaseReads;
       await request(stats(alex), {
+        email: "unregistered@analytics.example.test",
+        status: 401,
+        code: "APPLICATION_SESSION_REQUIRED",
+      });
+      await request("stats/summary", {
         email: "unregistered@analytics.example.test",
         status: 401,
         code: "APPLICATION_SESSION_REQUIRED",
@@ -777,6 +787,22 @@ test("NestJS player and competition API persists and authorizes requests through
           id,
           displayName,
         })),
+      });
+      assert.deepEqual(await read("stats/summary", maya.email), {
+        wins: 2,
+        losses: 1,
+        totalGames: 3,
+        winRate: 2 / 3,
+        currentStreak: { outcome: "win", count: 1 },
+        recentForm: ["W", "L", "W"],
+      });
+      assert.deepEqual(await read("stats/summary", lee.email), {
+        wins: 0,
+        losses: 1,
+        totalGames: 1,
+        winRate: 0,
+        currentStreak: { outcome: "loss", count: 1 },
+        recentForm: ["L"],
       });
 
       const empty = await read(stats(lee, "invalid"), maya.email);
@@ -2602,6 +2628,14 @@ test("account deletion completes durable, verified erasure while unrelated scori
       ({ id }) => id !== departed.id,
     ),
   );
+  assert.deepEqual(await send("stats/summary", maya), {
+    wins: 0,
+    losses: 0,
+    totalGames: 0,
+    winRate: null,
+    currentStreak: null,
+    recentForm: [],
+  });
   assert.ok(
     (await send("players", maya)).players.every(({ id }) => id !== departed.id),
   );
