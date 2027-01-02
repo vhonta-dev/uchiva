@@ -26,9 +26,11 @@ Uchiva records detailed per-game outcomes and clutch rally metrics (`game_metric
 ## Capabilities
 
 ### New Capabilities
+
 - `player-achievements`: Sport-scoped achievement catalog, history-relative rule evaluation, durable background recalculation with backfill and revocation, self and friend-only visibility APIs, and web profile/friend views with dismissible unlock notifications.
 
 ### Modified Capabilities
+
 - `account-deletion`: Include achievement records and queued recalculation jobs in account erasure, and trigger asynchronous achievement recalculation for registered opponents whose shared finished games become unavailable when a player requests deletion.
 
 ## Impact

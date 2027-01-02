@@ -28,6 +28,7 @@ Current architecture and constraints shaping this design:
 ## Decisions
 
 ### 1. Code-Defined Sport-Keyed Rule Registry
+
 - **Choice**: Define achievement rules as typed TypeScript objects in `apps/backend/src/achievements/rules/`, organized in a registry keyed by `sport` (`type AchievementSport = "badminton"`). Each rule declares `{ key, sport, category, progression: "tiered" | "one-off", tiers: readonly { tier, threshold }[], evaluate(games) }`.
 - **Evaluation inputs**: Each evaluator receives the player's normalized list of eligible finished games from `available_competition_games` joined with `game_metrics` (player score, opponent score, `target`, `won`, `winnerDeficit`, `deuce`, `gpSaved`, `longestRun`, `endedAt`, `createdAt`, `opponentIsRegistered`). If a finished game's `game_metrics` row is missing (e.g. after a trigger invalidation), the evaluator service computes it on the fly from `game_commands` via `computeGameMetricsRow` so achievement results remain exact.
 - **Initial Badminton Rules (`sport: "badminton"`, `category: "match_performance"`)**:
@@ -38,10 +39,11 @@ Current architecture and constraints shaping this design:
   - `dominant_victory` (tiered: `bronze: 1`, `silver: 5`, `gold: 15`): count of games where `won && ((target === 21 && opponentScore <= 10) || (target === 11 && opponentScore <= 4))`.
   - `clean_sheet` (one-off: `milestone: 1`): count of games where `won && opponentScore === 0` (capped/evaluated against threshold `1`).
 - **Alternatives considered**:
-  - *DB JSON DSL*: Over-engineered for v1, harder to type-check against `game_metrics`, and adds query/parser surface.
-  - *Adding `sport` column to `competition_games` now*: Unnecessary schema churn across competitions/stats/native clients before a second sport exists; tagging achievement tables and DTOs with `sport: "badminton"` provides clean forward compatibility.
+  - _DB JSON DSL_: Over-engineered for v1, harder to type-check against `game_metrics`, and adds query/parser surface.
+  - _Adding `sport` column to `competition_games` now_: Unnecessary schema churn across competitions/stats/native clients before a second sport exists; tagging achievement tables and DTOs with `sport: "badminton"` provides clean forward compatibility.
 
 ### 2. PostgreSQL Schema & Migration (`0012-player-achievements.ts`)
+
 Three new tables referencing `players(id) ON DELETE CASCADE` (using native `uuid` keys consistent with migration `0008`):
 
 1. **`player_achievements`** — current evaluated progress and highest tier per `(player_id, sport, achievement_key)`:
@@ -80,7 +82,9 @@ Three new tables referencing `players(id) ON DELETE CASCADE` (using native `uuid
 - **Rationale for separate `player_achievement_unlocks` table**: Tiered achievements can unlock `bronze`, `silver`, and `gold` at different times (or even in one game) and later have `gold` revoked by an undo while `silver` remains unlocked and already acknowledged. Separating unlock rows preserves each tier's `unlocked_at` and `acknowledged_at` cleanly without JSON array mutation races.
 
 ### 3. Durable Queue, Coalescing & In-Process Background Worker
+
 - **Enqueue & Coalescing**:
+
   ```sql
   INSERT INTO achievement_recalculation_jobs (
     player_id, sport, generation, silent_backfill, available_at, updated_at
@@ -91,6 +95,7 @@ Three new tables referencing `players(id) ON DELETE CASCADE` (using native `uuid
     available_at = LEAST(achievement_recalculation_jobs.available_at, EXCLUDED.available_at),
     updated_at = EXCLUDED.updated_at
   ```
+
   - Note `silent_backfill = existing AND excluded`: if a player has a pending silent backfill job and finishes a live game before backfill runs, the coalesced job upgrades to `silent_backfill = false` so newly earned tiers are not silently swallowed (alternatively, only pre-existing historical unlocks are backfilled via the one-shot rollout script before live traffic).
 - **Claiming & Race-Free Completion**:
   - `AchievementRecalculationWorker` runs inside the NestJS backend (`OnModuleInit` / `OnModuleDestroy`), claiming **at most 1 job at a time** via `FOR UPDATE SKIP LOCKED` where `available_at <= now AND (lease_until IS NULL OR lease_until <= now)`, setting a 30-second lease (`lease_id`, `lease_until`) and recording the claimed `generation`.
@@ -105,11 +110,12 @@ Three new tables referencing `players(id) ON DELETE CASCADE` (using native `uuid
   - A `.unref()` fallback poll timer (every 15 seconds) handles crash recovery, lease expiry, multi-pod handoff, and jobs inserted by the backfill CLI.
   - Uses existing `PGPOOL_MAX=4` runtime pool (max 1 connection while executing a job, never holding a connection while idle). No second `LISTEN` client is opened.
 - **Alternatives considered**:
-  - *Separate K8s CronJob only*: Introduces minutes-to-hours delay for unlock banners and requires infra manifest changes in `vhonta-dev/infra`.
-  - *In-memory `setImmediate` queue*: Loses pending jobs on pod restart/deploy and has no retry durability.
-  - *Dedicated `LISTEN` connection*: Violates Cloud SQL's 7-connection budget (already occupied by `CompetitionEventsService`).
+  - _Separate K8s CronJob only_: Introduces minutes-to-hours delay for unlock banners and requires infra manifest changes in `vhonta-dev/infra`.
+  - _In-memory `setImmediate` queue_: Loses pending jobs on pod restart/deploy and has no retry durability.
+  - _Dedicated `LISTEN` connection_: Violates Cloud SQL's 7-connection budget (already occupied by `CompetitionEventsService`).
 
 ### 4. Transactional Enqueue Hooks & Account Deletion Integration
+
 - **`CompetitionsDao.recordPoint`**: Inside the existing `writeCompetition` transaction, when `command.numAffectedRows === 1n` and `updatedGame.status === "finished"`, enqueue recalculation jobs for each registered competitor (`competition_roster.player_id IS NOT NULL`) in that game; `CompetitionsService` calls `worker.wake()` after commit.
 - **`CompetitionsDao.correctGame`**: Inside the existing `writeCompetition` / `writeCompetitionWithPlayers` transaction, whenever a game either was `'finished'` before the correction (reopened/abandoned) or becomes `'finished'` after the correction (redo), enqueue recalculation jobs for each registered competitor; call `worker.wake()` after commit.
 - **`AccountDeletionDao.accept` & `reconcileDeletionReceipt`**: Inside the existing `database.write` transaction, query distinct active registered opponents who have at least one finished game with the deleting `playerId`, enqueue recalculation jobs (`silent_backfill = false`) for those opponents, and delete any queued jobs for `playerId` itself. Call `worker.wake()` after commit in `AccountDeletionService`.
@@ -117,20 +123,22 @@ Three new tables referencing `players(id) ON DELETE CASCADE` (using native `uuid
 - **Rollout Backfill CLI**: `apps/backend/src/achievements/run-backfill.ts` (invoked via `npm run backfill:achievements -w @uchiva/backend` under runtime role with `PGPOOL_MAX=1`) enqueues `silent_backfill = true` jobs for all active players with at least one finished game (`ON CONFLICT DO NOTHING` so live jobs are not downgraded) and supports draining queued jobs in bounded batches before exiting.
 
 ### 5. HTTP API Contracts & Authorization
+
 All routes sit under `/api` behind `ApplicationSessionGuard` and resolve the caller via `PlayersService.resolvePlayer(identity)` (active, approved player required):
 
-| Method & Path | Purpose | Authorization | Response Shape |
-| --- | --- | --- | --- |
-| `GET /api/achievements?sport=badminton` | Read caller's full achievement list (unlocked + locked + progress) | Approved active self | `{ sport, achievements: [{ key, sport, category, progression, tiers, progress, currentTier, nextThreshold, unlocks: [{ id, tier, unlockedAt, acknowledgedAt }] }] }` |
-| `GET /api/players/:playerId/achievements?sport=badminton` | Read an accepted friend's unlocked achievements only | Approved active caller + target is approved active accepted friend (`player_friendships.accepted_at IS NOT NULL`, matching `PlayersDao.avatarFor`); `404` otherwise | `{ sport, player: { id, displayName }, achievements: [{ key, sport, category, progression, currentTier, unlockedAt, unlocks: [{ tier, unlockedAt }] }] }` |
-| `GET /api/achievements/unacknowledged?sport=badminton` | Read caller's unread post-rollout unlocks for banner display | Approved active self | `{ unlocks: [{ id, sport, achievementKey, tier, unlockedAt }] }` |
-| `POST /api/achievements/unlocks/:unlockId/acknowledge` | Mark an unlock notification acknowledged | Approved active owner of `unlockId`; `404` otherwise | `{ acknowledged: true }` |
+| Method & Path                                             | Purpose                                                            | Authorization                                                                                                                                                       | Response Shape                                                                                                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/achievements?sport=badminton`                   | Read caller's full achievement list (unlocked + locked + progress) | Approved active self                                                                                                                                                | `{ sport, achievements: [{ key, sport, category, progression, tiers, progress, currentTier, nextThreshold, unlocks: [{ id, tier, unlockedAt, acknowledgedAt }] }] }` |
+| `GET /api/players/:playerId/achievements?sport=badminton` | Read an accepted friend's unlocked achievements only               | Approved active caller + target is approved active accepted friend (`player_friendships.accepted_at IS NOT NULL`, matching `PlayersDao.avatarFor`); `404` otherwise | `{ sport, player: { id, displayName }, achievements: [{ key, sport, category, progression, currentTier, unlockedAt, unlocks: [{ tier, unlockedAt }] }] }`            |
+| `GET /api/achievements/unacknowledged?sport=badminton`    | Read caller's unread post-rollout unlocks for banner display       | Approved active self                                                                                                                                                | `{ unlocks: [{ id, sport, achievementKey, tier, unlockedAt }] }`                                                                                                     |
+| `POST /api/achievements/unlocks/:unlockId/acknowledge`    | Mark an unlock notification acknowledged                           | Approved active owner of `unlockId`; `404` otherwise                                                                                                                | `{ acknowledged: true }`                                                                                                                                             |
 
 - Query parameter `sport` defaults to `"badminton"` and is validated against registered sports via `class-validator` (`400` for unsupported sport values).
 - `:playerId` and `:unlockId` are validated as UUIDs (`404` / `400` consistent with existing controllers).
 - Friend responses explicitly omit locked achievements, `progress`, `nextThreshold`, emails, and avatar keys.
 
 ### 6. Web App Boundaries, FSD Structure & Refresh Strategy
+
 - **Entity layer (`apps/web/src/entities/achievement/`)**:
   - `api/achievement.client.ts`: typed `request()` wrappers for the 4 endpoints.
   - `api/achievement.queries.ts`: TanStack Query definitions:
@@ -152,11 +160,11 @@ All routes sit under `/api` behind `ApplicationSessionGuard` and resolve the cal
 
 ### 7. Workspace & Target Mapping
 
-| Workspace / Target | Responsibility in This Change |
-| --- | --- |
-| `apps/backend` | Migration `0012-player-achievements.ts`, `achievements` NestJS module (rule registry, DAO, service, background worker, HTTP controller, backfill CLI), transactional enqueue hooks in `competitions` and `account-deletion`, PostgreSQL integration & unit tests. |
-| `apps/web` | `entities/achievement` client/queries/UI, `SelfAchievementsSection` and `FriendAchievementsDialog` on `PlayersPage`, `AchievementUnlockBanner` in `app/main.tsx`, scoreboard completion invalidation, 8-locale translations, showcase review (`about.html`). |
-| `apps/android/mobile`, `apps/android/wear`, `apps/apple` | No changes in this change (scoring continues to trigger backend recalculation transparently via `/api`). |
+| Workspace / Target                                       | Responsibility in This Change                                                                                                                                                                                                                                     |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/backend`                                           | Migration `0012-player-achievements.ts`, `achievements` NestJS module (rule registry, DAO, service, background worker, HTTP controller, backfill CLI), transactional enqueue hooks in `competitions` and `account-deletion`, PostgreSQL integration & unit tests. |
+| `apps/web`                                               | `entities/achievement` client/queries/UI, `SelfAchievementsSection` and `FriendAchievementsDialog` on `PlayersPage`, `AchievementUnlockBanner` in `app/main.tsx`, scoreboard completion invalidation, 8-locale translations, showcase review (`about.html`).      |
+| `apps/android/mobile`, `apps/android/wear`, `apps/apple` | No changes in this change (scoring continues to trigger backend recalculation transparently via `/api`).                                                                                                                                                          |
 
 ## Risks / Trade-offs
 
