@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { scheduleAchievementsRefresh } from "@/entities/achievement";
 import {
   abandonGame,
   applyCompetitionWrite,
@@ -23,6 +24,7 @@ import {
 import { Avatar } from "@/entities/player";
 import { ApiError } from "@/shared/api/request";
 import { formatCorrectionTargetLabel } from "@/shared/i18n";
+import { enterCourtsideLock } from "@/shared/lib/courtside-lock";
 import { Icon } from "@/shared/ui/icon";
 import { RequestError } from "@/shared/ui/request-state";
 import { StatusBadge } from "@/shared/ui/status-badge";
@@ -218,6 +220,7 @@ function Scoreboard({
     game.scoringMode === "courtside" && game.status === "in_progress",
   );
   const [courtsideLocked, setCourtsideLocked] = useState(initialLocked);
+  const previousStatusRef = useRef(game.status);
   const navigate = useNavigate();
   useScoreboardNavigation(competition, game, playerId);
   const refreshSaved = (saved: CompetitionGame) =>
@@ -226,6 +229,17 @@ function Scoreboard({
     if (game.status === "in_progress") setObservedLive(true);
     else setShowHistory(true);
   }, [game.status]);
+  useEffect(() => {
+    const previous = previousStatusRef.current;
+    previousStatusRef.current = game.status;
+    if (
+      previous !== game.status &&
+      (game.status === "finished" || previous === "finished")
+    ) {
+      return scheduleAchievementsRefresh(client, playerId);
+    }
+    return undefined;
+  }, [client, game.status, playerId]);
   const abandon = useMutation({
     mutationFn: () => abandonGame(competition.id, game.id),
     onSuccess: (saved) => {
@@ -326,6 +340,12 @@ function Scoreboard({
       setCourtsideLocked(false);
     }
   }, [courtside, live, gameOrganizer]);
+  useEffect(() => {
+    if (courtside && courtsideLocked) {
+      return enterCourtsideLock();
+    }
+    return undefined;
+  }, [courtside, courtsideLocked]);
   const correction = useGameCorrection(competition.id, game, playerId);
   const hasRematch = competition.games.some(
     ({ rematchOfId }) => rematchOfId === game.id,

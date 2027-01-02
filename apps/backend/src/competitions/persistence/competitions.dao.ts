@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "kysely";
+import { enqueueAchievementRecalculation } from "../../achievements/persistence/achievements.dao.ts";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
 import {
@@ -1207,6 +1208,20 @@ export class CompetitionsDao {
           const { rows: registeredCompetitors } = await competitionQueries
             .registeredCompetitors(point.competitionId, point.gameId)
             .execute(transaction);
+          const registeredCompetitorIds = registeredCompetitors.map(
+            (row) => row.id,
+          );
+          let achievementsQueued = false;
+          if (
+            updatedGame.status === "finished" &&
+            registeredCompetitorIds.length > 0
+          ) {
+            await enqueueAchievementRecalculation(
+              transaction,
+              registeredCompetitorIds,
+            );
+            achievementsQueued = true;
+          }
           const updated: CompetitionGameHistoryRow = {
             ...updatedGame,
             history_version: historyVersion,
@@ -1216,7 +1231,8 @@ export class CompetitionsDao {
             competition: undefined as CompetitionRow | undefined,
             action: undefined,
             updated,
-            registeredCompetitorIds: registeredCompetitors.map((row) => row.id),
+            registeredCompetitorIds,
+            achievementsQueued,
             applied: true as const,
             revision: awarded.revision,
           };
@@ -1401,7 +1417,13 @@ export class CompetitionsDao {
         .correct(operation, request, outcome === "reopened")
         .execute(transaction);
       let applied = false;
+      let touchedFinishedGame = false;
       if (recorded.numAffectedRows === 1n) {
+        const {
+          rows: [previousGame],
+        } = await sql<{ status: CompetitionGameRow["status"] }>`
+          SELECT status FROM competition_games WHERE id = ${gameId}::uuid
+        `.execute(transaction);
         const {
           rows: [updatedGame],
         } = await orderedWrites
@@ -1410,6 +1432,9 @@ export class CompetitionsDao {
         if (!updatedGame)
           throw new Error("A new correction must update its game");
         applied = true;
+        touchedFinishedGame =
+          previousGame?.status === "finished" ||
+          updatedGame.status === "finished";
         await historyWrites.corrected(operation).execute(transaction);
         if (outcome)
           await historyWrites[outcome](operation).execute(transaction);
@@ -1443,11 +1468,23 @@ export class CompetitionsDao {
       const { rows: registeredCompetitors } = await competitionQueries
         .registeredCompetitors(competitionId, gameId)
         .execute(transaction);
+      const registeredCompetitorIds = registeredCompetitors.map(
+        (row) => row.id,
+      );
+      let achievementsQueued = false;
+      if (touchedFinishedGame && registeredCompetitorIds.length > 0) {
+        await enqueueAchievementRecalculation(
+          transaction,
+          registeredCompetitorIds,
+        );
+        achievementsQueued = true;
+      }
       return {
         game,
         action,
         commands,
-        registeredCompetitorIds: registeredCompetitors.map((row) => row.id),
+        registeredCompetitorIds,
+        achievementsQueued,
         conflict: outcome === "reopened" && availability?.conflict === true,
         revision: applied ? version?.revision : undefined,
         currentRevision: version?.revision,

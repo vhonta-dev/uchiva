@@ -1,5 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import { AchievementRecalculationWorker } from "../achievements/achievement-recalculation.worker.ts";
 import { apiError } from "../api-errors.ts";
 import { publicPlayer } from "../players/player.view.ts";
 import { PushService } from "../push/push.service.ts";
@@ -232,6 +233,9 @@ export class CompetitionsService {
   constructor(
     @Inject(CompetitionsDao) private readonly dao: CompetitionsDao,
     @Inject(PushService) private readonly push: PushService,
+    @Optional()
+    @Inject(AchievementRecalculationWorker)
+    private readonly achievementsWorker?: AchievementRecalculationWorker,
   ) {}
 
   async activeGames(actorId: string) {
@@ -1008,10 +1012,14 @@ export class CompetitionsService {
       action,
       updated,
       registeredCompetitorIds,
+      achievementsQueued,
       applied,
       revision,
     } = await this.dao.recordPoint(point);
     if (applied) {
+      if (achievementsQueued) {
+        this.achievementsWorker?.wake();
+      }
       const saved = gameView(updated);
       if (saved.switchHands) {
         for (const recipientId of registeredCompetitorIds) {
@@ -1281,6 +1289,9 @@ export class CompetitionsService {
       throw staleCorrection();
     }
     requireMatchingCorrection(result.action, operation, request);
+    if (result.achievementsQueued) {
+      this.achievementsWorker?.wake();
+    }
     const view = gameView(updated);
     // A redo restores a point, so it can reach a boundary again. An undo only
     // returns to a score the players have already acted on.

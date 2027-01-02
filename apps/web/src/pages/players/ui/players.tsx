@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useIntl } from "react-intl";
 import {
+  FriendAchievementsDialog,
+  SelfAchievementsSection,
+} from "@/entities/achievement";
+import {
   competitionDetailKey,
   competitionsQuery,
 } from "@/entities/competition";
@@ -30,6 +34,7 @@ export function PlayersPage({ profile }: { profile: Profile }) {
   const client = useQueryClient();
   const [photo, setPhoto] = useState<File>();
   const [editingPlayer, setEditingPlayer] = useState<string>();
+  const [viewingFriend, setViewingFriend] = useState<Player | null>(null);
   const editProfile = useMutation({
     mutationFn: ({ update }: { ownerId: string; update: ProfileUpdate }) =>
       updateProfile(update),
@@ -107,14 +112,26 @@ export function PlayersPage({ profile }: { profile: Profile }) {
         <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
           <Avatar player={player} /> {player.displayName}
         </span>
-        {status === "friends" || status === "outgoing" ? (
+        {status === "friends" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">
+              {intl.formatMessage({ id: "players.status.friends" })}
+            </span>
+            <button
+              type="button"
+              className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary"
+              aria-label={intl.formatMessage(
+                { id: "achievements.friend.viewButtonAria" },
+                { name: player.displayName },
+              )}
+              onClick={() => setViewingFriend(player)}
+            >
+              {intl.formatMessage({ id: "achievements.friend.viewButton" })}
+            </button>
+          </div>
+        ) : status === "outgoing" ? (
           <span className="text-sm text-muted-foreground">
-            {intl.formatMessage({
-              id:
-                status === "friends"
-                  ? "players.status.friends"
-                  : "players.status.requestSent",
-            })}
+            {intl.formatMessage({ id: "players.status.requestSent" })}
           </span>
         ) : (
           <button
@@ -229,6 +246,7 @@ export function PlayersPage({ profile }: { profile: Profile }) {
           {intl.formatMessage({ id: "app.deleteAccount" })}
         </a>
       </section>
+      <SelfAchievementsSection viewerId={profile.id} />
       {friendships.isError && (
         <RequestError
           error={friendships.error}
@@ -270,6 +288,13 @@ export function PlayersPage({ profile }: { profile: Profile }) {
             .map((player) => playerRow(player))}
         </ul>
       </section>
+      <FriendAchievementsDialog
+        viewerId={profile.id}
+        friend={viewingFriend}
+        onOpenChange={(open) => {
+          if (!open) setViewingFriend(null);
+        }}
+      />
     </section>
   );
 }

@@ -45,6 +45,7 @@ import {
 } from "@/shared/api/web-session";
 import { I18nProvider, LanguagePicker } from "@/shared/i18n";
 import { Loading, RequestError } from "@/shared/ui/request-state";
+import { AchievementUnlockBanner } from "./achievement-unlock-banner";
 import { GameInvitationBanner } from "./game-invitation-banner";
 import {
   DesktopNavigation,
@@ -256,10 +257,16 @@ function ProductApp() {
         {registered && <DesktopNavigation owner={owner.isSuccess} />}
         <main className="min-w-0">
           {registered && me.data?.player && (
-            <GameInvitationBanner
-              key={me.data.player.id}
-              viewerId={me.data.player.id}
-            />
+            <>
+              <GameInvitationBanner
+                key={`invitations-${me.data.player.id}`}
+                viewerId={me.data.player.id}
+              />
+              <AchievementUnlockBanner
+                key={`achievements-${me.data.player.id}`}
+                viewerId={me.data.player.id}
+              />
+            </>
           )}
           {me.isPending ? (
             <Loading>
