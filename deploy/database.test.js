@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { AchievementRecalculationWorker } from "../apps/backend/dist/achievements/achievement-recalculation.worker.js";
 import { FirebaseIdentityService } from "../apps/backend/dist/infrastructure/firebase/firebase-identity.js";
 import { PushClient } from "../apps/backend/dist/infrastructure/push.client.js";
 import {
@@ -744,6 +745,12 @@ test("NestJS player and competition API persists and authorizes requests through
     "head-to-head analytics scope the effective history to the signed-in pair",
     async (analyticsTest) => {
       const fixture = await createAnalyticsFixture(request, database);
+      const achievementsWorker = app.get(AchievementRecalculationWorker);
+      const drainAchievements = async () => {
+        achievementsWorker.wake();
+        await achievementsWorker.waitForIdle();
+      };
+      await drainAchievements();
       const { maya, alex, june, lee, comeback, reverse, lastPointAt } = fixture;
       const stats = (opponent, zone = "America/Los_Angeles") =>
         `stats/head-to-head?${new URLSearchParams({ opponentId: opponent.id, timeZone: zone })}`;
@@ -875,6 +882,7 @@ test("NestJS player and competition API persists and authorizes requests through
       );
 
       const recentIds = await fixture.addPaginationGames();
+      await drainAchievements();
       const orderedIds = [...recentIds, ...all.games.map(({ id }) => id)];
       const firstPage = await browserRead(stats(alex));
       assert.equal(firstPage.record.games, 22);
