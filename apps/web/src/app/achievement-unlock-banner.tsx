@@ -53,18 +53,22 @@ export function AchievementUnlockBannerView({
     <aside
       aria-label={intl.formatMessage({ id: "achievements.banner.aria" })}
       data-achievement-unlock-id={unlock.id}
-      className="panel mb-4 flex flex-wrap items-center justify-between gap-3 border-primary/35"
+      className="panel mb-4 flex flex-col gap-3 border-primary/35 sm:flex-row sm:items-center sm:justify-between"
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-start gap-3 sm:items-center">
         <AchievementGlyph
           achievementKey={unlock.achievementKey}
           unlocked={true}
+          className="size-9 rounded-lg sm:size-10 sm:rounded-xl"
         />
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p
+            className="min-w-0 text-sm leading-snug wrap-anywhere sm:text-base"
+            role="status"
+          >
+            {message}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 wrap-anywhere" role="status">
-              {message}
-            </p>
             <AchievementBadge tier={unlock.tier} />
             {remainingCount > 0 && (
               <span className="text-xs font-medium text-muted-foreground">
@@ -77,10 +81,10 @@ export function AchievementUnlockBannerView({
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex shrink-0 gap-2">
         <button
           type="button"
-          className="min-h-11 rounded-md border px-3 text-sm font-medium hover:bg-secondary disabled:opacity-50"
+          className="min-h-11 w-full rounded-md border px-3.5 text-sm font-medium hover:bg-secondary disabled:opacity-50 sm:w-auto"
           aria-label={intl.formatMessage(
             { id: "achievements.banner.dismissAria" },
             { achievement: achievementName },

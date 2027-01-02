@@ -69,31 +69,35 @@ function SelfAchievementCard({
       data-achievement-key={achievement.key}
       data-unlocked={unlocked ? "true" : "false"}
       className={cn(
-        "flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors",
-        unlocked ? "border-border bg-card" : "border-border/70 bg-secondary/35",
+        "flex flex-col justify-between gap-3 rounded-xl border p-3.5 transition-colors sm:p-4",
+        unlocked ? "border-border bg-card" : "border-border/70 bg-card/70",
       )}
     >
-      <div className="flex items-start gap-3">
-        <AchievementGlyph
-          achievementKey={achievement.key}
-          unlocked={unlocked}
-        />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold leading-snug wrap-anywhere">
-              {title}
-            </h3>
-            <AchievementBadge tier={achievement.currentTier} />
-          </div>
-          {description && (
-            <p className="text-sm text-muted-foreground">{description}</p>
-          )}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2.5">
+          <AchievementGlyph
+            achievementKey={achievement.key}
+            unlocked={unlocked}
+            className="size-9 rounded-lg"
+          />
+          <h3 className="min-w-0 flex-1 font-semibold leading-snug wrap-anywhere">
+            {title}
+          </h3>
+          <AchievementBadge
+            tier={achievement.currentTier}
+            className="shrink-0"
+          />
         </div>
+        {description && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{progressCaption}</span>
+          <span className="tabular-nums">{progressCaption}</span>
           {latestUnlock && (
             <span>
               {intl.formatMessage(
@@ -145,15 +149,15 @@ export function SelfAchievementsView({
 
   return (
     <section
-      className="panel space-y-4"
+      className="space-y-3"
       aria-label={intl.formatMessage({ id: "achievements.sectionHeading" })}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">
+        <h2 className="text-base font-semibold text-muted-foreground">
           {intl.formatMessage({ id: "achievements.sectionHeading" })}
         </h2>
         {achievements && list.length > 0 && (
-          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {intl.formatMessage(
               { id: "achievements.unlockedSummary" },
               {
@@ -166,16 +170,26 @@ export function SelfAchievementsView({
       </div>
 
       {isPending && (
-        <Loading>{intl.formatMessage({ id: "achievements.loading" })}</Loading>
+        <div className="panel">
+          <Loading>
+            {intl.formatMessage({ id: "achievements.loading" })}
+          </Loading>
+        </div>
       )}
-      {error && <RequestError error={error} {...(retry ? { retry } : {})} />}
+      {error && (
+        <div className="panel">
+          <RequestError error={error} {...(retry ? { retry } : {})} />
+        </div>
+      )}
       {!isPending && !error && achievements && list.length === 0 && (
-        <p className="text-muted-foreground">
-          {intl.formatMessage({ id: "achievements.emptySelf" })}
-        </p>
+        <div className="panel">
+          <p className="text-muted-foreground">
+            {intl.formatMessage({ id: "achievements.emptySelf" })}
+          </p>
+        </div>
       )}
       {list.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
           {list.map((achievement) => (
             <SelfAchievementCard
               key={achievement.key}

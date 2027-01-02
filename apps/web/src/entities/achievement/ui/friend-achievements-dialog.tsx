@@ -65,7 +65,7 @@ export function FriendAchievementsContent({
         </p>
       )}
       {list.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
           {list.map((achievement) => {
             const { titleId, descriptionId, known } = achievementMessageIds(
               achievement.key,
@@ -80,36 +80,37 @@ export function FriendAchievementsContent({
               <li
                 key={achievement.key}
                 data-friend-achievement-key={achievement.key}
-                className="flex items-start gap-3 rounded-xl border bg-card p-3.5"
+                className="space-y-2 bg-card p-3.5"
               >
-                <AchievementGlyph
-                  achievementKey={achievement.key}
-                  unlocked={true}
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-semibold leading-snug wrap-anywhere">
-                      {title}
-                    </h3>
-                    <AchievementBadge tier={achievement.currentTier} />
-                  </div>
-                  {description && (
-                    <p className="text-sm text-muted-foreground">
-                      {description}
-                    </p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    {intl.formatMessage(
-                      { id: "achievements.unlockedOn" },
-                      {
-                        date: intl.formatDate(
-                          new Date(achievement.unlockedAt),
-                          { dateStyle: "medium" },
-                        ),
-                      },
-                    )}
-                  </p>
+                <div className="flex items-center gap-2.5">
+                  <AchievementGlyph
+                    achievementKey={achievement.key}
+                    unlocked={true}
+                    className="size-9 rounded-lg"
+                  />
+                  <h3 className="min-w-0 flex-1 font-semibold leading-snug wrap-anywhere">
+                    {title}
+                  </h3>
+                  <AchievementBadge
+                    tier={achievement.currentTier}
+                    className="shrink-0"
+                  />
                 </div>
+                {description && (
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {description}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {intl.formatMessage(
+                    { id: "achievements.unlockedOn" },
+                    {
+                      date: intl.formatDate(new Date(achievement.unlockedAt), {
+                        dateStyle: "medium",
+                      }),
+                    },
+                  )}
+                </p>
               </li>
             );
           })}
@@ -142,7 +143,7 @@ export function FriendAchievementsDialog({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-card p-5 shadow-xl focus:outline-none sm:p-6"
+          className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border bg-card p-4 shadow-xl focus:outline-none sm:p-6"
         >
           {friend && (
             <>
