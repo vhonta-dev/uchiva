@@ -84,7 +84,10 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       migrationName,
       status,
     ]),
-    [["0011-player-search", "Success"]],
+    [
+      ["0011-player-search", "Success"],
+      ["0012-player-achievements", "Success"],
+    ],
   );
   assert.deepEqual(
     (
@@ -111,7 +114,43 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
   await sql`DELETE FROM player_search_quotas WHERE player_id = ${migratedPlayer}`.execute(
     runtime,
   );
+  await sql`INSERT INTO player_achievements (player_id, sport, achievement_key, progress, current_tier, updated_at)
+    VALUES (${migratedPlayer}, 'table_tennis', 'clean_sheet', 1, 'milestone', '2026-01-01T00:00:00.000Z')`.execute(
+    runtime,
+  );
+  await sql`INSERT INTO player_achievement_unlocks (player_id, sport, achievement_key, tier, unlocked_at)
+    VALUES (${migratedPlayer}, 'table_tennis', 'clean_sheet', 'milestone', '2026-01-01T00:00:00.000Z')`.execute(
+    runtime,
+  );
+  await sql`INSERT INTO achievement_recalculation_jobs (player_id, sport, available_at, updated_at)
+    VALUES (${migratedPlayer}, 'table_tennis', 0, '2026-01-01T00:00:00.000Z')`.execute(
+    runtime,
+  );
   await sql`DELETE FROM players WHERE id = ${migratedPlayer}`.execute(runtime);
+  assert.deepEqual(
+    (
+      await sql`SELECT count(*)::int AS count FROM player_achievements WHERE player_id = ${migratedPlayer}`.execute(
+        runtime,
+      )
+    ).rows,
+    [{ count: 0 }],
+  );
+  assert.deepEqual(
+    (
+      await sql`SELECT count(*)::int AS count FROM player_achievement_unlocks WHERE player_id = ${migratedPlayer}`.execute(
+        runtime,
+      )
+    ).rows,
+    [{ count: 0 }],
+  );
+  assert.deepEqual(
+    (
+      await sql`SELECT count(*)::int AS count FROM achievement_recalculation_jobs WHERE player_id = ${migratedPlayer}`.execute(
+        runtime,
+      )
+    ).rows,
+    [{ count: 0 }],
+  );
   assert.deepEqual(await migrateToLatest(migration), []);
   const { rows: tables } = await sql`SELECT tablename FROM pg_tables
     WHERE schemaname='public' AND tablename NOT LIKE 'kysely_%' ORDER BY tablename`.execute(
@@ -121,6 +160,7 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
     tables.map(({ tablename }) => tablename),
     [
       "account_deletions",
+      "achievement_recalculation_jobs",
       "application_registration_grants",
       "application_session_consumed_tokens",
       "application_session_recoveries",
@@ -138,6 +178,8 @@ test("PostgreSQL 17 migrations enforce the production role and TLS boundary", as
       "game_invitations",
       "game_metrics",
       "game_scoring_mode_actions",
+      "player_achievement_unlocks",
+      "player_achievements",
       "player_approval_decisions",
       "player_friendships",
       "player_identity_recoveries",

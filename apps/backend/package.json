@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "migrate": "node dist/infrastructure/database/migrate.js",
+    "backfill:achievements": "node dist/achievements/run-backfill.js",
     "dev": "nest start --watch --path tsconfig.json --entryFile index",
     "start": "node --enable-source-maps dist/index.js",
     "check": "tsc -p tsconfig.json --noEmit"

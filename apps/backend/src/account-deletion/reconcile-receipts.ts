@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql, type Transaction } from "kysely";
+import { enqueueOpponentsForDeletedPlayer } from "../achievements/persistence/achievements.dao.ts";
 import { createPostgresDatabase } from "../infrastructure/database/postgres.ts";
 import type {
   DeletionReceipt,
@@ -130,6 +131,11 @@ export async function reconcileDeletionReceipt(
   await sql`DELETE FROM watch_readiness WHERE session_id IN (SELECT id FROM application_sessions WHERE revoked_at IS NOT NULL)`.execute(
     transaction,
   );
+  if (playerId) {
+    await enqueueOpponentsForDeletedPlayer(transaction, playerId, {
+      availableAt: Date.now(),
+    });
+  }
   return true;
 }
 

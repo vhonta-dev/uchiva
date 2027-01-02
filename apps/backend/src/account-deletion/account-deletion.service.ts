@@ -3,8 +3,10 @@ import {
   Injectable,
   Logger,
   type OnModuleDestroy,
+  Optional,
 } from "@nestjs/common";
 import { sql } from "kysely";
+import { AchievementRecalculationWorker } from "../achievements/achievement-recalculation.worker.ts";
 import { apiError } from "../api-errors.ts";
 import { AvatarStorage } from "../infrastructure/avatars/avatar-storage.client.ts";
 import { Database } from "../infrastructure/database/database.ts";
@@ -39,6 +41,9 @@ export class AccountDeletionService implements OnModuleDestroy {
     @Inject(FirebaseIdentityService)
     private readonly firebase: FirebaseIdentityService,
     @Inject(PlayerIdentityDao) private readonly identities: PlayerIdentityDao,
+    @Optional()
+    @Inject(AchievementRecalculationWorker)
+    private readonly achievementsWorker?: AchievementRecalculationWorker,
   ) {}
 
   async onModuleDestroy() {
@@ -149,6 +154,9 @@ export class AccountDeletionService implements OnModuleDestroy {
       owner,
     );
     if (!receipt) this.accountChanged();
+    if (playerId) {
+      this.achievementsWorker?.wake();
+    }
     // A successful acceptance always has a receipt independent of the database.
     // A failed receipt write leaves the durable job pending for retry.
     await this.storage.recordDeletion(receipt);

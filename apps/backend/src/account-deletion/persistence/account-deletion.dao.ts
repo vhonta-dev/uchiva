@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "kysely";
+import { enqueueOpponentsForDeletedPlayer } from "../../achievements/persistence/achievements.dao.ts";
 import { Database } from "../../infrastructure/database/database.ts";
 import { queries } from "../../infrastructure/database/schema.ts";
 import { reconcileDeletionReceipt } from "../reconcile-receipts.ts";
@@ -119,6 +120,9 @@ export class AccountDeletionDao {
         await sql`DELETE FROM watch_readiness WHERE session_id IN (SELECT id FROM application_sessions WHERE player_id=${playerId})`.execute(
           transaction,
         );
+        await enqueueOpponentsForDeletedPlayer(transaction, playerId, {
+          availableAt: now,
+        });
       } else {
         if (!uid || owner) return undefined;
         const {
@@ -399,6 +403,15 @@ export class AccountDeletionDao {
       ) AND ${lease(job)} RETURNING 1`.compile(queries),
       sql`DELETE FROM push_subscriptions WHERE id IN (
         SELECT id FROM push_subscriptions WHERE player_id = ${playerId} LIMIT 64
+      ) AND ${lease(job)} RETURNING 1`.compile(queries),
+      sql`DELETE FROM player_achievement_unlocks WHERE id IN (
+        SELECT id FROM player_achievement_unlocks WHERE player_id = ${playerId} LIMIT 64
+      ) AND ${lease(job)} RETURNING 1`.compile(queries),
+      sql`DELETE FROM player_achievements WHERE (player_id, sport, achievement_key) IN (
+        SELECT player_id, sport, achievement_key FROM player_achievements WHERE player_id = ${playerId} LIMIT 64
+      ) AND ${lease(job)} RETURNING 1`.compile(queries),
+      sql`DELETE FROM achievement_recalculation_jobs WHERE (player_id, sport) IN (
+        SELECT player_id, sport FROM achievement_recalculation_jobs WHERE player_id = ${playerId} LIMIT 64
       ) AND ${lease(job)} RETURNING 1`.compile(queries),
     ]);
     return groups.some((rows) => rows.length > 0);
